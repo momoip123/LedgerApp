@@ -201,7 +201,8 @@ class MainActivity : ComponentActivity() {
                                         ) { Toast.makeText(context, I18n.tr("已更新"), Toast.LENGTH_SHORT).show() }
                                     },
                                     onDelete = viewModel::deleteTransaction,
-                                    onScrolledChange = { contentScrolled = it }
+                                    onScrolledChange = { contentScrolled = it },
+                                    onBack = { tab = BottomTab.HOME }
                                 )
                                 BottomTab.CURRENCY -> CurrencyScreen(
                                     state = state,
@@ -260,20 +261,23 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // 顶部渐进模糊：铺满整条屏幕宽度，从屏幕顶端 22dp 逐渐过渡到 0
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .height(132.dp)
-                            .hazeTopBar(hazeState)
-                    ) {
-                        Column(
+                    // 统计页自带固定顶栏与周期筛选，不再叠加全局标题层
+                    if (tab != BottomTab.STATS) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .statusBarsPadding()
-                                .padding(start = 18.dp, end = 18.dp, top = 10.dp)
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(132.dp)
+                                .hazeTopBar(hazeState)
                         ) {
-                            LedgerHeader(title = headerTitle)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .statusBarsPadding()
+                                    .padding(start = 18.dp, end = 18.dp, top = 10.dp)
+                            ) {
+                                LedgerHeader(title = headerTitle)
+                            }
                         }
                     }
 

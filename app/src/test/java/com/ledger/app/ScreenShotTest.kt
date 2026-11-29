@@ -238,8 +238,32 @@ class ScreenShotTest {
 
     @Test
     fun stats() {
-        compose.setContent { LedgerTheme { Shell(BottomTab.STATS) { Box(Modifier.fillMaxSize().padding(top = TopContentInset)) { StatsScreen(sampleState()) } } } }
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    StatsScreen(sampleState())
+                    Column(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth()) {
+                        BottomBar(BottomTab.STATS, {}, true)
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/03-stats.png")
+    }
+
+    @Test
+    fun reportLower() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    StatsScreen(sampleState())
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNode(hasScrollAction()).performScrollToIndex(3)
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/03-stats-lower.png")
     }
 
     @Test

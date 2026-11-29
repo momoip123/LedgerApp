@@ -90,7 +90,8 @@ fun BillsStatsScreen(
     onDelete: (Long) -> Unit,
     onScrolledChange: (Boolean) -> Unit = {},
     initialTab: Int = 0,
-    showTabSwitch: Boolean = true
+    showTabSwitch: Boolean = true,
+    onBack: () -> Unit = {}
 ) {
     var detail by remember { mutableStateOf<TransactionEntity?>(null) }
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -134,7 +135,7 @@ fun BillsStatsScreen(
                 onScrolledChange = onScrolledChange
             )
         } else {
-            Box(Modifier.weight(1f)) { StatsScreen(state, onScrolledChange = onScrolledChange) }
+            Box(Modifier.weight(1f)) { StatsScreen(state, onScrolledChange = onScrolledChange, onBack = onBack) }
         }
     }
 
