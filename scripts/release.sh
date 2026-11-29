@@ -32,7 +32,8 @@ marker='| v1.5.0 |'
 row=f'| v{version} | 2026-11-29 | {note} |\n'
 if row not in s:
     s=s.replace(marker, row+marker, 1)
-s=s.replace('当前版本：**v1.5.0**（versionCode 5）', f'当前版本：**v{version}**（versionCode {code}）')
+import re
+s=re.sub(r'当前版本：\*\*v[0-9.]+\*\*（versionCode \d+）', f'当前版本：**v{version}**（versionCode {code}）', s, count=1)
 open(p,'w').write(s)
 PY
 echo "已发布 v${VERSION_NAME} -> releases/记账本-v${VERSION_NAME}.apk"
