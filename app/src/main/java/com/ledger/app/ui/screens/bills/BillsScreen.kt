@@ -96,7 +96,7 @@ fun BillsStatsScreen(
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var pendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
     var tab by remember { mutableStateOf(initialTab) }
-    Column(Modifier.fillMaxSize().padding(top = TopContentInset)) {
+    Column(Modifier.fillMaxSize()) {
         if (showTabSwitch) Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -215,7 +215,7 @@ private fun BillsList(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 132.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 132.dp, bottom = 156.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {

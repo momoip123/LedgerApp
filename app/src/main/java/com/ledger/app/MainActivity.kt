@@ -63,7 +63,10 @@ import com.ledger.app.ui.components.BottomTab
 import com.ledger.app.ui.components.LedgerHeader
 import com.ledger.app.ui.components.TopContentInset
 import com.ledger.app.ui.components.GlassHeaderScrim
-import com.ledger.app.ui.glass.StickyGlassHeader
+import com.ledger.app.ui.glass.hazeBottomBar
+import com.ledger.app.ui.glass.hazeTopBar
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.HazeState
 import com.ledger.app.ui.glass.GlassPerformance
 import com.ledger.app.ui.components.LiquidGlassLayer
 import com.ledger.app.ui.screens.add.AddScreen
@@ -159,16 +162,10 @@ class MainActivity : ComponentActivity() {
                     label = "addSheet"
                 )
 
+                val hazeState = remember { HazeState() }
                 Box(modifier = Modifier.fillMaxSize().ledgerBackdrop()) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .drawWithContent {
-                                    contentLayer.record { this@drawWithContent.drawContent() }
-                                    drawLayer(contentLayer)
-                                }
-                        ) {
+                    // 整个页面是模糊源，列表与滚动内容会从顶部标题、底部导航后面穿过
+                    Box(modifier = Modifier.fillMaxSize().hazeSource(hazeState)) {
                             // 页面直接铺在全局渐变上，不再套整页大圆角底板
                             if (tab != BottomTab.ADD) when (tab) {
                                 BottomTab.HOME -> BillsStatsScreen(
@@ -260,57 +257,49 @@ class MainActivity : ComponentActivity() {
                                 )
                                 BottomTab.ADD -> Unit
                             }
-                        }
-
                     }
 
-                    // 全局液态玻璃：底部导航与顶部标题共用内容图层模糊
-                    LiquidGlassLayer(
-                        contentLayer = contentLayer,
-                        // 顶部玻璃随滚动进入：列表滑到标题栏下方时才渐显模糊
-                        topActive = contentScrolled,
-                        topHeight = 92.dp,
-                        bottomHeight = 124.dp,
-                        topBlurRadius = 24.dp,
-                        topRegionLeft = 0.dp,
-                        topRegionTop = 0.dp,
-                        topRegionRight = 0.dp,
-                        topRegionBottom = 92.dp,
-                        topRegionCorner = 0.dp,
-                        bottomRegionLeft = 24.dp,
-                        bottomRegionRight = 24.dp,
-                        bottomRegionBottom = navBarDp + 12.dp,
-                        bottomRegionHeight = 56.dp,
-                        bottomRegionCorner = 28.dp,
-                        topContent = {
-                            StickyGlassHeader(
-                                modifier = Modifier.fillMaxHeight(),
-                                activated = contentScrolled,
-                                parentBlurred = GlassPerformance.blurEnabled
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 18.dp, vertical = 12.dp)
-                                ) {
-                                    LedgerHeader(title = headerTitle)
-                                }
-                            }
-                        },
-                        bottomContent = {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                BottomBar(
-                                    selected = tab,
-                                    onSelect = { tab = it },
-                                    scrolled = contentScrolled,
-                                    onAdd = { tab = BottomTab.ADD }
-                                )
-                                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-                            }
+                    // 顶部渐进模糊：铺满整条屏幕宽度，从屏幕顶端 22dp 逐渐过渡到 0
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(132.dp)
+                            .hazeTopBar(hazeState)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(start = 18.dp, end = 18.dp, top = 10.dp)
+                        ) {
+                            LedgerHeader(title = headerTitle)
                         }
-                    )
+                    }
 
-                    // 记账页覆盖整个界面，从下往上滑入；保存或返回时反向收回
+                    // 底部渐进模糊：覆盖底部导航与手势条，越靠屏幕下沿越强
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(104.dp)
+                            .hazeBottomBar(hazeState)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Bottom
+                        ) {
+                            BottomBar(
+                                selected = tab,
+                                onSelect = { tab = it },
+                                scrolled = contentScrolled,
+                                onAdd = { tab = BottomTab.ADD }
+                            )
+                            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                        }
+                    }
+
+                                        // 记账页覆盖整个界面，从下往上滑入；保存或返回时反向收回
                     if (tab == BottomTab.ADD || addProgress < 0.999f) {
                         Box(
                             modifier = Modifier

@@ -93,9 +93,10 @@ fun ProfileScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(start = 16.dp, end = 16.dp, top = TopContentInset, bottom = 132.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 156.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        Spacer(Modifier.height(132.dp))
         LedgerCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(

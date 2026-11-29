@@ -249,23 +249,10 @@ fun BottomBar(
     }
 
     // 外层留出 16dp 左右浮动边距和 12dp 底部安全留白；导航本体固定 56dp 高
-    val noGpuBlur = !GlassPerformance.blurEnabled
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(68.dp)
-            .background(
-                if (noGpuBlur) {
-                    // 无实时模糊时，用底部白雾接住滚动内容，避免导航下方露出文字
-                    Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0.30f),
-                        0.45f to Color.White.copy(alpha = 0.84f),
-                        1f to Color.White.copy(alpha = 0.99f)
-                    )
-                } else {
-                    Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-                }
-            )
     ) {
         val shape = RoundedCornerShape(28.dp)
         BoxWithConstraints(

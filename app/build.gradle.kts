@@ -13,8 +13,8 @@ android {
         applicationId = "com.ledger.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 11
-        versionName = "1.11.0"
+        versionCode = 12
+        versionName = "1.12.0"
     }
 
     buildTypes {
@@ -29,6 +29,7 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+        freeCompilerArgs += "-Xskip-metadata-version-check"
     }
     buildFeatures {
         compose = true
@@ -55,6 +56,9 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    // Haze 2.1.0 需要 AGP 9.1 / compileSdk 37，当前工程为 AGP 8.5 / SDK 34。
+    // 采用同作者、同 progressive API 的 Haze 1.3.1（Compose 1.7 世代），行为一致。
+    implementation("dev.chrisbanes.haze:haze:1.3.1")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")

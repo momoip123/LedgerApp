@@ -60,9 +60,11 @@ fun StatsScreen(state: LedgerState, onScrolledChange: (Boolean) -> Unit = {}) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 132.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 156.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 顶部留出标题区高度：内容从这里开始，向上滚动时会滑入渐进模糊区
+        Spacer(Modifier.height(132.dp))
         LedgerCard {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
