@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -255,15 +254,6 @@ fun StatsScreen(
         filtered.sortedByDescending { it.cnyCents }.map { transactionItem(it, mode) }
     }
 
-    val aiText = remember(summary, period, month) {
-        val diff = summary.momDiffCents
-        val direction = if (diff >= 0) "多" else "少"
-        val diffText = money(diff.absoluteValue)
-        val subject = if (mode == TransactionType.EXPENSE) "支出" else "收入"
-        val monthText = if (period == ReportPeriod.MONTH) "${month + 1}月" else summary.titlePrefix
-        "${monthText}${subject}合计 ¥${money(summary.totalCents)}，比上一周期${direction} ¥${diffText}。帮你拉出最近半年账单，看看比平常高多少？"
-    }
-
     Column(modifier = Modifier.fillMaxSize()) {
         ReportTopBar(onBack = onBack)
         PeriodTabs(selected = period, onSelect = { period = it; if (it == ReportPeriod.CUSTOM) showRangePicker = true })
@@ -291,7 +281,6 @@ fun StatsScreen(
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 160.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { AiSummaryBanner(text = aiText) }
             item { OverviewCard(summary = summary, mode = mode) }
             item { TrendCard(title = trendTitle, points = trend, mode = mode) }
             item {
@@ -377,30 +366,27 @@ private fun PeriodTabs(selected: ReportPeriod, onSelect: (ReportPeriod) -> Unit)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFFE8EFF8))
+            .padding(4.dp)
     ) {
         ReportPeriod.entries.forEach { p ->
             val active = p == selected
-            Column(
+            Box(
                 modifier = Modifier
                     .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (active) Navy else Color.Transparent)
                     .clickable { onSelect(p) }
-                    .padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     p.label,
-                    fontSize = 15.sp,
-                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Normal,
-                    color = if (active) Color(0xFF111111) else Color(0xFF9AA0A6)
-                )
-                Spacer(Modifier.height(5.dp))
-                Box(
-                    Modifier
-                        .width(32.dp)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(if (active) PrimaryBlue else Color.Transparent)
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (active) Color.White else Slate
                 )
             }
         }
@@ -433,7 +419,7 @@ private fun FilterBar(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(Color(0xFFE9EEF5))
+                .background(Color(0xFFE8EFF8))
                 .padding(3.dp)
         ) {
             listOf(TransactionType.EXPENSE, TransactionType.INCOME).forEach { type ->
@@ -441,16 +427,15 @@ private fun FilterBar(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (active) Color.White else Color.Transparent)
-                        .border(if (active) 1.dp else 0.dp, if (active) PrimaryBlue.copy(alpha = 0.35f) else Color.Transparent, RoundedCornerShape(50))
+                        .background(if (active) Navy else Color.Transparent)
                         .clickable { onMode(type) }
-                        .padding(horizontal = 13.dp, vertical = 6.dp)
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     Text(
                         type.label,
                         fontSize = 12.sp,
-                        color = if (active) PrimaryBlue else Color(0xFF8A9099),
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                        color = if (active) Color.White else Slate,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
@@ -469,36 +454,6 @@ private fun ReportCard(modifier: Modifier = Modifier, content: @Composable () ->
             .background(CardWhite)
             .padding(16.dp)
     ) { content() }
-}
-
-@Composable
-private fun AiSummaryBanner(text: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFFE8E4FF), Color(0xFFDDEBFF))))
-            .padding(16.dp)
-    ) {
-        Row(verticalAlignment = Alignment.Top) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF6E8CFF), Color(0xFF9B7BFF))),
-                        CircleShape),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Filled.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) }
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text("AI月度小结", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1D2433))
-                Spacer(Modifier.height(5.dp))
-                Text(text, fontSize = 12.sp, color = Color(0xFF4A5260), lineHeight = 18.sp)
-                Spacer(Modifier.height(7.dp))
-                Text("查看AI账单分析 ›", fontSize = 12.sp, color = PrimaryBlue, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
 }
 
 @Composable
@@ -662,18 +617,23 @@ private fun CategoryCard(
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), modifier = Modifier.weight(1f))
-                listOf("主分类" to false, "子分类" to true).forEach { (label, isSub) ->
-                    val active = subCategory == isSub
-                    Box(
-                        modifier = Modifier
-                            .padding(start = 6.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (active) Color.White else Color(0xFFF3F5F8))
-                            .border(if (active) 1.dp else 0.dp, if (active) PrimaryBlue.copy(alpha = 0.3f) else Color.Transparent, RoundedCornerShape(50))
-                            .clickable { onSubCategory(isSub) }
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        Text(label, fontSize = 10.sp, color = if (active) PrimaryBlue else HintGray)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFFE8EFF8))
+                        .padding(3.dp)
+                ) {
+                    listOf("主分类" to false, "子分类" to true).forEach { (label, isSub) ->
+                        val active = subCategory == isSub
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (active) Navy else Color.Transparent)
+                                .clickable { onSubCategory(isSub) }
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(label, fontSize = 10.sp, color = if (active) Color.White else Slate, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
