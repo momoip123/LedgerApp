@@ -106,7 +106,7 @@ fun StickyGlassHeader(
             .onGloballyPositioned { position = it.positionInRoot() }
             .drawWithContent {
                 if (progress > 0f) {
-                    // 1) 真实背景模糊：从全局背景图层裁出导航栏区域
+                    // 只做内容模糊，不铺任何白色背景板
                     if (useBackdropBlur && backdrop != null) {
                         blurLayer.record { drawLayer(backdrop) }
                         clipRect(right = size.width, bottom = size.height) {
@@ -115,31 +115,12 @@ fun StickyGlassHeader(
                             }
                         }
                     }
-                    // 2) 半透明白玻璃：上浓下淡，让下方的真实模糊透出来
-                    // 之前顶部 0.86 的白膜几乎盖住模糊，看起来像纯白挡板；
-                    // 这里压低到 0.58，并让 alpha 一路降到 0.14，保留磨砂透视感。
-                    val topAlpha = if (blurred) 0.32f else 0.98f
-                    val midAlpha = if (blurred) 0.20f else 0.94f
-                    val bottomAlpha = if (blurred) 0.06f else 0.82f
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = topAlpha * progress),
-                            0.56f to Color.White.copy(alpha = midAlpha * progress),
-                            0.86f to Color.White.copy(alpha = bottomAlpha * progress),
-                            1f to Color.White.copy(alpha = 0.04f * progress)
+                    // 旧系统没有实时模糊时，才用不透明浅色兜底保证文字可读
+                    if (!blurred) {
+                        drawRect(
+                            color = Color(0xFFF4F7FB).copy(alpha = 0.97f * progress)
                         )
-                    )
-                    // 3) 玻璃顶部内高光 + 底部极淡分隔线
-                    drawRect(
-                        color = Color.White.copy(alpha = 0.10f * progress),
-                        topLeft = Offset.Zero,
-                        size = Size(size.width, 1.dp.toPx())
-                    )
-                    drawRect(
-                        color = LineGray.copy(alpha = 0.16f * progress),
-                        topLeft = Offset(0f, size.height - 1.dp.toPx()),
-                        size = Size(size.width, 1.dp.toPx())
-                    )
+                    }
                 }
                 drawContent()
             }
