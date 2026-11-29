@@ -54,7 +54,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledger.app.data.model.CurrencyInfo
-import com.ledger.app.data.model.commonCurrencyCodes
 import com.ledger.app.data.model.currencyNames
 import com.ledger.app.data.model.fallbackRates
 import com.ledger.app.data.model.nameOf
@@ -102,8 +101,11 @@ fun CurrencyScreen(
     val baseCny = cnyPerUnit(base)
 
     val allCodes = remember(state.customCurrencies, base) {
-        (commonCurrencyCodes + currencyNames.keys.filter { it !in commonCurrencyCodes }.sorted() +
-            state.customCurrencies.map { it.code }).distinct().filter { it != base }
+        // 严格按 ISO 4217 货币代码字母升序排列
+        (currencyNames.keys + state.customCurrencies.map { it.code })
+            .distinct()
+            .filter { it != base }
+            .sorted()
     }
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     LaunchedEffect(scrolled) { onScrolledChange(scrolled) }
