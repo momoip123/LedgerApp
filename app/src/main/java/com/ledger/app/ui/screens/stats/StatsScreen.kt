@@ -24,15 +24,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.DateRangePicker
-import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -327,102 +326,297 @@ fun StatsScreen(
     }
 
     if (showRangePicker) {
-        val endDefault = remember {
-            Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
-            }.timeInMillis
+        val todayStart = remember { startOfDay(System.currentTimeMillis()) }
+        val defaultStart = remember { addDays(todayStart, -14) }
+        var selStart by remember {
+            mutableLongStateOf(if (customStart > 0) startOfDay(customStart) else defaultStart)
         }
-        val startDefault = remember {
-            (Calendar.getInstance().apply { timeInMillis = endDefault }).apply {
-                add(Calendar.DAY_OF_YEAR, -14); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
+        var selEnd by remember {
+            mutableLongStateOf(if (customEnd > 0) startOfDay(customEnd) else todayStart)
         }
-        val rangeState = rememberDateRangePickerState(
-            initialSelectedStartDateMillis = if (customStart > 0) customStart else startDefault,
-            initialSelectedEndDateMillis = if (customEnd > 0) customEnd else endDefault,
-            initialDisplayedMonthMillis = if (customStart > 0) customStart else startDefault
-        )
-        var quickDays by remember { mutableIntStateOf(15) }
+        var shownMonth by remember { mutableLongStateOf(monthStartOf(selStart)) }
+
+        val quickRanges = remember(todayStart) { buildQuickRanges(todayStart) }
+
+        fun selectDay(day: Long) {
+            if (selStart == selEnd) {
+                if (day != selStart) {
+                    val anchor = selStart
+                    selStart = minOf(anchor, day)
+                    selEnd = maxOf(anchor, day)
+                }
+            } else {
+                selStart = day
+                selEnd = day
+            }
+        }
+
         Dialog(
             onDismissRequest = { showRangePicker = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(26.dp),
                 color = Color.White,
-                tonalElevation = 2.dp
+                tonalElevation = 1.dp,
+                shadowElevation = 10.dp
             ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("选择日期范围", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
+                            Text("选择日期范围", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
+                            Spacer(Modifier.height(2.dp))
                             Text("自定义报表统计区间", fontSize = 11.sp, color = HintGray)
                         }
                         Box(
-                            modifier = Modifier.size(28.dp).clip(CircleShape).background(Color(0xFFF2F5F9)).clickable { showRangePicker = false },
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF6F7F9))
+                                .clickable { showRangePicker = false },
                             contentAlignment = Alignment.Center
-                        ) { Text("×", fontSize = 16.sp, color = Slate) }
+                        ) { Text("×", fontSize = 17.sp, color = Color(0xFF777777)) }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(7 to "近7天", 15 to "近15天", 30 to "近30天").forEach { (days, label) ->
-                            val active = quickDays == days
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (active) OptionBlue else Color(0xFFF2F5F9))
-                                    .clickable {
-                                        quickDays = days
-                                        val end = endDefault
-                                        val start = (Calendar.getInstance().apply { timeInMillis = end }).apply {
-                                            add(Calendar.DAY_OF_YEAR, -(days - 1))
-                                            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                                        }.timeInMillis
-                                        rangeState.setSelection(start, end)
+
+                    Spacer(Modifier.height(14.dp))
+
+                    // 月份切换
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${yearOf(shownMonth)}年${monthOf(shownMonth) + 1}月",
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF111111)
+                        )
+                        Spacer(Modifier.weight(1f))
+                        MonthArrow(Icons.Filled.KeyboardArrowLeft) { shownMonth = addMonths(shownMonth, -1) }
+                        Spacer(Modifier.width(8.dp))
+                        MonthArrow(Icons.Filled.KeyboardArrowRight) { shownMonth = addMonths(shownMonth, 1) }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth()) {
+                        listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
+                            Text(
+                                label,
+                                modifier = Modifier.weight(1f),
+                                textAlign = TextAlign.Center,
+                                fontSize = 11.sp,
+                                color = Color(0xFFA3A3A3)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+
+                    val daysInMonth = daysInMonthOf(shownMonth)
+                    val firstOffset = mondayFirstOffset(shownMonth)
+                    repeat(6) { week ->
+                        Row(Modifier.fillMaxWidth()) {
+                            repeat(7) { col ->
+                                val dayNumber = week * 7 + col - firstOffset + 1
+                                if (dayNumber in 1..daysInMonth) {
+                                    val dayTime = dayMillis(shownMonth, dayNumber)
+                                    val isStart = dayTime == selStart
+                                    val isEnd = dayTime == selEnd
+                                    val isEndpoint = isStart || isEnd
+                                    val inRange = dayTime in selStart..selEnd
+                                    val colInWeek = (mondayFirstOffset(dayTime))
+                                    val leftRound = isStart || colInWeek == 0 || dayNumber == 1
+                                    val rightRound = isEnd || colInWeek == 6 || dayNumber == daysInMonth
+                                    val rangeShape = RoundedCornerShape(
+                                        topStart = if (leftRound) 12.dp else 0.dp,
+                                        bottomStart = if (leftRound) 12.dp else 0.dp,
+                                        topEnd = if (rightRound) 12.dp else 0.dp,
+                                        bottomEnd = if (rightRound) 12.dp else 0.dp
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(42.dp)
+                                            .clickable { selectDay(dayTime) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (inRange && selStart != selEnd) {
+                                            Box(Modifier.fillMaxSize().clip(rangeShape).background(Color(0xFFE6EDF6)))
+                                        }
+                                        if (isEndpoint && selStart == selEnd) {
+                                            Box(Modifier.size(34.dp).clip(CircleShape).background(PrimaryBlue))
+                                        } else if (isEndpoint) {
+                                            Box(Modifier.size(34.dp).clip(CircleShape).background(PrimaryBlue))
+                                        } else if (dayTime == todayStart) {
+                                            Box(
+                                                Modifier.size(34.dp).clip(CircleShape)
+                                                    .border(1.dp, PrimaryBlue.copy(alpha = 0.55f), CircleShape)
+                                            )
+                                        }
+                                        Text(
+                                            "$dayNumber",
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isEndpoint) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isEndpoint) Color.White else Color(0xFF333333)
+                                        )
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (active) Color.White else Slate)
+                                } else {
+                                    Spacer(Modifier.weight(1f).height(42.dp))
+                                }
                             }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    DateRangePicker(
-                        state = rangeState,
-                        modifier = Modifier.fillMaxWidth().height(430.dp),
-                        showModeToggle = false,
-                        colors = DatePickerDefaults.colors(
-                            selectedDayContainerColor = OptionBlue,
-                            dayInSelectionRangeContainerColor = OptionBlue.copy(alpha = 0.18f),
-                            todayDateBorderColor = OptionBlue
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // 快捷区间：今天 / 明天 / 本周 / 下周 / 本月
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        quickRanges.forEach { quick ->
+                            val active = selStart == quick.start && selEnd == quick.end
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (active) Color(0xFFE6EDF6) else Color(0xFFF6F7F9))
+                                    .clickable {
+                                        selStart = quick.start
+                                        selEnd = quick.end
+                                        shownMonth = monthStartOf(quick.start)
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    quick.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) PrimaryBlue else Color(0xFF777777)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    // 已选择区间
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("已选择", fontSize = 11.sp, color = HintGray)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            if (selStart == selEnd) formatDay(selStart)
+                            else "${formatDay(selStart)} — ${formatDay(selEnd)}",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF111111),
+                            modifier = Modifier.weight(1f)
                         )
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { showRangePicker = false }) { Text("取消", color = HintGray) }
-                        Spacer(Modifier.width(4.dp))
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(OptionBlue)
+                                .background(Color(0xFFF0F4F8))
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text("共 ${daysBetween(selStart, selEnd) + 1} 天", fontSize = 10.sp, color = Color(0xFF5F6B7A))
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { showRangePicker = false }) {
+                            Text("取消", color = HintGray, fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(PrimaryBlue)
                                 .clickable {
-                                    val sMillis = rangeState.selectedStartDateMillis
-                                    val eMillis = rangeState.selectedEndDateMillis
-                                    if (sMillis != null && eMillis != null) {
-                                        customStart = sMillis
-                                        customEnd = eMillis + 86_399_999L
-                                        period = ReportPeriod.CUSTOM
-                                    }
+                                    customStart = selStart
+                                    customEnd = endOfDay(selEnd)
+                                    period = ReportPeriod.CUSTOM
                                     showRangePicker = false
                                 }
-                                .padding(horizontal = 18.dp, vertical = 9.dp)
-                        ) { Text("确定", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                                .padding(horizontal = 30.dp, vertical = 10.dp)
+                        ) {
+                            Text("确定", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
                     }
                 }
             }
         }
     }
+}
+
+private data class QuickRange(val label: String, val start: Long, val end: Long)
+
+@Composable
+private fun MonthArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(Color(0xFFF6F7F9))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = Color(0xFF555555), modifier = Modifier.size(18.dp))
+    }
+}
+
+private fun calOf(millis: Long): Calendar = Calendar.getInstance().apply { timeInMillis = millis }
+
+private fun startOfDay(millis: Long): Long = (calOf(millis)).apply {
+    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+}.timeInMillis
+
+private fun endOfDay(millis: Long): Long = (calOf(millis)).apply {
+    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
+}.timeInMillis
+
+private fun addDays(millis: Long, days: Int): Long = (calOf(millis)).apply {
+    add(Calendar.DAY_OF_YEAR, days)
+}.timeInMillis
+
+private fun monthStartOf(millis: Long): Long = (calOf(millis)).apply {
+    set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+}.timeInMillis
+
+private fun addMonths(millis: Long, months: Int): Long = (calOf(millis)).apply {
+    set(Calendar.DAY_OF_MONTH, 1)
+    add(Calendar.MONTH, months)
+}.timeInMillis
+
+private fun yearOf(millis: Long): Int = calOf(millis).get(Calendar.YEAR)
+
+private fun monthOf(millis: Long): Int = calOf(millis).get(Calendar.MONTH)
+
+private fun daysInMonthOf(monthMillis: Long): Int = calOf(monthMillis).getActualMaximum(Calendar.DAY_OF_MONTH)
+
+private fun dayMillis(monthMillis: Long, day: Int): Long = (calOf(monthMillis)).apply {
+    set(Calendar.DAY_OF_MONTH, day); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+}.timeInMillis
+
+private fun mondayFirstOffset(millis: Long): Int = (calOf(millis).get(Calendar.DAY_OF_WEEK) + 5) % 7
+
+private fun daysBetween(start: Long, end: Long): Int =
+    ((startOfDay(end) - startOfDay(start)) / 86_400_000L).toInt().coerceAtLeast(0)
+
+private fun formatDay(millis: Long): String =
+    SimpleDateFormat("yyyy/MM/dd", Locale.CHINA).format(Date(millis))
+
+private fun buildQuickRanges(today: Long): List<QuickRange> {
+    val weekStart = (calOf(today)).apply {
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        add(Calendar.DAY_OF_YEAR, -((get(Calendar.DAY_OF_WEEK) + 5) % 7))
+    }.timeInMillis
+    val nextWeekStart = addDays(weekStart, 7)
+    val monthFirst = monthStartOf(today)
+    val monthLast = dayMillis(monthFirst, daysInMonthOf(monthFirst))
+    return listOf(
+        QuickRange("今天", today, today),
+        QuickRange("明天", addDays(today, 1), addDays(today, 1)),
+        QuickRange("本周", weekStart, addDays(weekStart, 6)),
+        QuickRange("下周", nextWeekStart, addDays(nextWeekStart, 6)),
+        QuickRange("本月", monthFirst, monthLast)
+    )
 }
 
 @Composable

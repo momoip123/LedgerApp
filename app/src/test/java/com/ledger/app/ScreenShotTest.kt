@@ -17,6 +17,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
@@ -264,6 +265,21 @@ class ScreenShotTest {
         compose.waitForIdle()
         compose.onNode(hasScrollAction()).performScrollToIndex(3)
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/03-stats-lower.png")
+    }
+
+    @Test
+    fun customDateDialog() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    StatsScreen(sampleState())
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("自定义").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/32-custom-date.png")
     }
 
     @Test
