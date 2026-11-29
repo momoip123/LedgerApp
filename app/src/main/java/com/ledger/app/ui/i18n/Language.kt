@@ -30,6 +30,7 @@ private val TRANS: Map<String, List<String>> = mapOf(
     "首页" to listOf("Home", "ホーム", "홈", "Inicio", "Accueil", "Start", "Главная"),
     "统计" to listOf("Stats", "統計", "통계", "Estadísticas", "Statistiques", "Statistik", "Статистика"),
     "货币" to listOf("Currency", "通貨", "통화", "Moneda", "Devises", "Währungen", "Валюты"),
+    "汇率" to listOf("Exchange rates", "為替レート", "환율", "Tipo de cambio", "Taux de change", "Wechselkurse", "Курсы валют"),
     "我的" to listOf("Me", "マイ", "내 정보", "Mi cuenta", "Mon compte", "Profil", "Профиль"),
     "搜索交易 / 分类" to listOf("Search entries / category", "取引・カテゴリを検索", "거래/카테고리 검색", "Buscar movimientos", "Rechercher", "Einträge suchen", "Поиск записей"),
     "最近交易" to listOf("Recent entries", "最近の取引", "최근 거래", "Movimientos recientes", "Transactions récentes", "Letzte Einträge", "Последние операции"),

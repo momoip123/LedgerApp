@@ -432,28 +432,10 @@ private fun ReportTopBar(onBack: () -> Unit) {
             .fillMaxWidth()
             .statusBarsPadding()
             .height(56.dp)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.9f))
-                .clickable { onBack() },
-            contentAlignment = Alignment.Center
-        ) { Text("‹", fontSize = 24.sp, color = Color(0xFF333333), fontWeight = FontWeight.SemiBold) }
-        Spacer(Modifier.width(10.dp))
         Text("收支报表", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
-        Spacer(Modifier.weight(1f))
-        Box(
-            modifier = Modifier
-                .shadow(2.dp, RoundedCornerShape(50))
-                .clip(RoundedCornerShape(50))
-                .background(Color.White.copy(alpha = 0.96f))
-                .clickable { }
-                .padding(horizontal = 13.dp, vertical = 7.dp)
-        ) { Text("订阅设置", fontSize = 12.sp, color = Color(0xFF333333), fontWeight = FontWeight.Medium) }
     }
 }
 

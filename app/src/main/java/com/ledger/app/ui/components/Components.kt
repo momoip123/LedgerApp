@@ -220,7 +220,7 @@ enum class BottomTab(val label: String, val icon: ImageVector) {
     HOME("账单", Icons.Rounded.ReceiptLong),
     ADD("记账", Icons.Rounded.Add),
     STATS("统计", Icons.Rounded.PieChart),
-    CURRENCY("货币", Icons.Rounded.CurrencyExchange),
+    CURRENCY("汇率", Icons.Rounded.CurrencyExchange),
     PROFILE("我的", Icons.Rounded.Person)
 }
 

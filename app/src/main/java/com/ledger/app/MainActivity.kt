@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity() {
                 val headerTitle = when (tab) {
                     BottomTab.HOME -> "${I18n.tr("记账本")} · $monthLabel"
                     BottomTab.STATS -> I18n.tr("统计")
-                    BottomTab.CURRENCY -> I18n.tr("货币")
+                    BottomTab.CURRENCY -> I18n.tr("汇率")
                     BottomTab.PROFILE -> I18n.tr("我的")
                     BottomTab.ADD -> I18n.tr("记账")
                 }

@@ -73,10 +73,25 @@ fun TransactionDetailDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DetailLine("记账时间", time)
-                DetailLine("消费渠道", item.note.ifBlank { "未填写" })
-                DetailLine("分类", item.category)
-                if (item.dualCurrency && item.currency != "CNY") {
-                    DetailLine("原金额", formatAmount(item.cnyCents))
+                // 备注不再使用整行大灰框，压缩内边距并限制行数
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(AppBg)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text("备注", fontSize = 11.sp, color = Slate)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        item.note.ifBlank { "未填写" },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Navy,
+                        lineHeight = 17.sp,
+                        maxLines = 3,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
                 }
                 DetailLine("记账币种", "$symbol ${item.currency} · ${nameOf(item.currency, customCurrencies)}")
             }

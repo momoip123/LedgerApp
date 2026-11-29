@@ -14,56 +14,51 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
-import com.ledger.app.ui.i18n.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledger.app.data.model.CurrencyInfo
+import com.ledger.app.data.model.commonCurrencyCodes
+import com.ledger.app.data.model.currencyNames
+import com.ledger.app.data.model.fallbackRates
 import com.ledger.app.data.model.nameOf
 import com.ledger.app.data.model.symbolOf
 import com.ledger.app.ui.LedgerState
 import com.ledger.app.ui.components.CurrencyGridDialog
-import com.ledger.app.ui.components.LedgerCard
-import com.ledger.app.ui.components.TopContentInset
 import com.ledger.app.ui.components.DialogActionPills
+import com.ledger.app.ui.components.LedgerCard
 import com.ledger.app.ui.components.StackedDangerActions
 import com.ledger.app.ui.theme.LedgerGlass
-import com.ledger.app.ui.theme.glassPanel
 import com.ledger.app.ui.theme.AppBg
 import com.ledger.app.ui.theme.LineGray
-import com.ledger.app.ui.theme.Mint
 import com.ledger.app.ui.theme.Navy
 import com.ledger.app.ui.theme.Slate
-import com.ledger.app.ui.theme.SurfaceWhite
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -77,165 +72,157 @@ fun CurrencyScreen(
     onRemoveCustom: (String) -> Unit,
     onScrolledChange: (Boolean) -> Unit = {}
 ) {
-    var amountText by remember { mutableStateOf("1000") }
+    val base = state.converterCurrency
     var picker by remember { mutableStateOf(false) }
     var addDialog by remember { mutableStateOf(false) }
     var pendingRemoveCode by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
 
-    val target = state.converterCurrency
-    val amount = amountText.replace(",", "").toDoubleOrNull() ?: 0.0
-    val ratePerCny = if (target == "CNY") 1.0 else {
-        val cnyPerUnit = state.rates.rates[target]?.takeIf { it > 0 }?.let { 1.0 / it }
-            ?: state.customCurrencies.firstOrNull { it.code == target }?.cnyPerUnit
-        if (cnyPerUnit == null || cnyPerUnit <= 0.0) 0.0 else 1.0 / cnyPerUnit
+    val cnyPerUnit: (String) -> Double = { code ->
+        if (code == "CNY") 1.0 else {
+            state.rates.rates[code]?.takeIf { it > 0.0 }?.let { 1.0 / it }
+                ?: state.customCurrencies.firstOrNull { it.code == code }?.cnyPerUnit
+                ?: fallbackRates[code]?.takeIf { it > 0.0 }?.let { 1.0 / it }
+                ?: 0.0
+        }
     }
-    val converted = if (ratePerCny > 0.0) amount * ratePerCny else 0.0
+    val baseCny = cnyPerUnit(base)
 
-    val scrollState = rememberScrollState()
-    val thresholdPx = with(LocalDensity.current) { 24.dp.roundToPx() }
-    val scrolled by remember(thresholdPx) { derivedStateOf { scrollState.value > thresholdPx } }
+    val allCodes = remember(state.customCurrencies, base) {
+        (commonCurrencyCodes + currencyNames.keys.filter { it !in commonCurrencyCodes }.sorted() +
+            state.customCurrencies.map { it.code }).distinct().filter { it != base }
+    }
+    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     LaunchedEffect(scrolled) { onScrolledChange(scrolled) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 156.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxSize()) {
         Spacer(Modifier.height(88.dp))
-        LedgerCard {
-            Column {
-                Text("换算计算器", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
-                Spacer(Modifier.height(12.dp))
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(AppBg)
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        BasicTextField(
-                            value = amountText,
-                            onValueChange = { amountText = it.filter { c -> c.isDigit() || c == '.' }.take(10) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            textStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Navy),
-                            cursorBrush = SolidColor(Navy),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    Spacer(Modifier.size(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Navy)
-                            .clickable { picker = true }
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("CNY", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
-                            Spacer(Modifier.size(4.dp))
-                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
-                        }
+        // 基准货币选择
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White.copy(alpha = 0.94f))
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { picker = true },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFEAF3FF)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(symbolOf(base, state.customCurrencies), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF2E6BE6))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("基准货币", fontSize = 10.sp, color = Slate)
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("$base · ${nameOf(base, state.customCurrencies)}", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Filled.KeyboardArrowDown, null, tint = Slate, modifier = Modifier.size(17.dp))
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "↓ 自动换算 · 1 CNY ≈ ${String.format(Locale.CHINA, "%.2f", ratePerCny)} $target",
-                    fontSize = 11.sp,
-                    color = Slate,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Mint.copy(alpha = 0.15f))
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Text(String.format(Locale.CHINA, "%.2f", converted), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Navy)
-                    }
-                    Spacer(Modifier.size(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Mint)
-                            .clickable { picker = true }
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(target, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
-                            Spacer(Modifier.size(4.dp))
-                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
-                        }
-                    }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFFEAF3FF))
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text("切换", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E6BE6))
                 }
-                Spacer(Modifier.height(10.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "以下汇率均以 1 $base 为基准自动换算",
+                fontSize = 10.sp,
+                color = Slate
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("全球货币汇率", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    if (state.rates.online) "实时汇率 · ${formatUpdated(state.rates.updatedAt)} 更新" else "${state.rates.error ?: "未获取到汇率"}",
+                    if (state.rates.online) "实时汇率 · ${formatUpdated(state.rates.updatedAt)} 更新"
+                    else if (state.rates.rates.isNotEmpty()) "离线/参考汇率 · ${formatUpdated(state.rates.updatedAt)} 更新"
+                    else "参考汇率 · 配置接口后可实时刷新",
                     fontSize = 10.sp,
                     color = Slate
                 )
             }
-        }
-
-        LedgerCard {
-            Column {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.75f))
+                    .clickable(onClick = onRefresh)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("实时汇率 · 1CNY", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Navy, modifier = Modifier.weight(1f))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(AppBg)
-                            .clickable(onClick = onRefresh)
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "刷新", tint = Slate, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.size(4.dp))
-                            Text(if (state.rates.loading) "刷新中" else "刷新", fontSize = 11.sp, color = Slate)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                val codes = listOf("USD", "EUR", "JPY", "GBP", "HKD")
-                codes.forEach { code ->
-                    val unitPerCny = state.rates.rates[code]
-                    RateRow(
-                        symbol = symbolOf(code, state.customCurrencies),
-                        code = code,
-                        name = nameOf(code, state.customCurrencies),
-                        value = if (unitPerCny == null) "—" else String.format(Locale.CHINA, "%.3f %s", unitPerCny, code)
-                    )
-                }
-                state.customCurrencies.forEach { custom ->
-                    RateRow(
-                        symbol = custom.symbol,
-                        code = custom.code,
-                        name = custom.name,
-                        value = String.format(Locale.CHINA, "%.3f %s", if (custom.cnyPerUnit == 0.0) 0.0 else 1.0 / custom.cnyPerUnit, custom.code),
-                        onDelete = { pendingRemoveCode = custom.code }
-                    )
+                    Icon(Icons.Filled.Refresh, "刷新", tint = Slate, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (state.rates.loading) "刷新中" else "刷新", fontSize = 11.sp, color = Slate)
                 }
             }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .glassPanel(shape = RoundedCornerShape(50), shadow = 10.dp, strong = true)
-                .padding(vertical = 14.dp)
-                .clickable { addDialog = true },
-            contentAlignment = Alignment.Center
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 150.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("添加自定义货币", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Navy)
+            items(allCodes, key = { it }) { code ->
+                val isCustom = state.customCurrencies.any { it.code == code }
+                val targetCny = cnyPerUnit(code)
+                val value = if (baseCny > 0.0 && targetCny > 0.0) baseCny / targetCny else 0.0
+                RateRow(
+                    symbol = symbolOf(code, state.customCurrencies),
+                    code = code,
+                    name = nameOf(code, state.customCurrencies),
+                    value = if (value > 0.0) formatRate(value) else "—",
+                    isCustom = isCustom,
+                    onClick = { onSelectCurrency(code) },
+                    onDelete = if (isCustom) ({ pendingRemoveCode = code }) else null
+                )
+            }
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.72f))
+                        .clickable { addDialog = true }
+                        .padding(vertical = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("添加自定义货币", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Navy)
+                }
+            }
         }
+    }
+
+    if (picker) {
+        CurrencyGridDialog(
+            customCurrencies = state.customCurrencies,
+            selected = base,
+            onSelect = {
+                onSelectCurrency(it)
+                picker = false
+            },
+            onDismiss = { picker = false }
+        )
     }
 
     pendingRemoveCode?.let { code ->
@@ -244,14 +231,7 @@ fun CurrencyScreen(
             containerColor = LedgerGlass.dialogSurface,
             shape = RoundedCornerShape(24.dp),
             title = { Text("删除自定义货币？", color = Navy, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "$code：${com.ledger.app.ui.i18n.I18n.tr("删除后，历史账单仍会保留。")}",
-                    fontSize = 13.sp,
-                    color = Slate,
-                    lineHeight = 20.sp
-                )
-            },
+            text = { Text("$code：删除后，历史账单仍会保留。", fontSize = 13.sp, color = Slate, lineHeight = 20.sp) },
             confirmButton = {
                 StackedDangerActions(
                     cancelText = "取消",
@@ -264,18 +244,6 @@ fun CurrencyScreen(
                 )
             },
             dismissButton = {}
-        )
-    }
-
-    if (picker) {
-        CurrencyGridDialog(
-            customCurrencies = state.customCurrencies,
-            selected = target,
-            onSelect = {
-                onSelectCurrency(it)
-                picker = false
-            },
-            onDismiss = { picker = false }
         )
     }
 
@@ -293,29 +261,62 @@ fun CurrencyScreen(
 private fun formatUpdated(millis: Long): String =
     if (millis <= 0) "本机" else SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(millis))
 
+private fun formatRate(value: Double): String {
+    val text = when {
+        value >= 1000.0 -> String.format(Locale.CHINA, "%,.2f", value)
+        value >= 1.0 -> String.format(Locale.CHINA, "%.4f", value)
+        else -> String.format(Locale.CHINA, "%.6f", value)
+    }
+    return text.trimEnd('0').trimEnd('.')
+}
+
 @Composable
-private fun RateRow(symbol: String, code: String, name: String, value: String, onDelete: (() -> Unit)? = null) {
+private fun RateRow(
+    symbol: String,
+    code: String,
+    name: String,
+    value: String,
+    isCustom: Boolean,
+    onClick: () -> Unit,
+    onDelete: (() -> Unit)?
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp),
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.92f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("$symbol $code · $name", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy, modifier = Modifier.weight(1f))
-        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Navy)
+        Box(
+            modifier = Modifier.size(38.dp).clip(CircleShape).background(Color(0xFFF3F0FF)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(symbol.take(3), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF6E5BD6))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("$code · $name", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(3.dp))
+            Text(if (isCustom) "自定义货币" else "全球货币", fontSize = 9.sp, color = Slate)
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(value, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), maxLines = 1)
+            Spacer(Modifier.height(2.dp))
+            Text(code, fontSize = 9.sp, color = Slate)
+        }
         if (onDelete != null) {
-            Spacer(Modifier.size(6.dp))
+            Spacer(Modifier.width(8.dp))
             Icon(
                 Icons.Filled.Delete,
                 contentDescription = "删除",
                 tint = Slate,
-                modifier = Modifier
-                    .size(16.dp)
-                    .clickable(onClick = onDelete)
+                modifier = Modifier.size(16.dp).clickable(onClick = onDelete)
             )
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(LineGray.copy(alpha = 0.6f)))
 }
 
 @Composable
