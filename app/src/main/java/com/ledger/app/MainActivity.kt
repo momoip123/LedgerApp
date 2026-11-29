@@ -138,6 +138,13 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val monthLabel = SimpleDateFormat("M月", Locale.CHINA).format(Date())
+                val headerTitle = when (tab) {
+                    BottomTab.HOME -> "${I18n.tr("记账本")} · $monthLabel"
+                    BottomTab.STATS -> I18n.tr("统计")
+                    BottomTab.CURRENCY -> I18n.tr("货币")
+                    BottomTab.PROFILE -> I18n.tr("我的")
+                    BottomTab.ADD -> I18n.tr("记账")
+                }
                 var contentScrolled by remember { mutableStateOf(false) }
                 LaunchedEffect(tab) { contentScrolled = false }
                 val contentLayer = rememberGraphicsLayer()
@@ -261,6 +268,7 @@ class MainActivity : ComponentActivity() {
                         topActive = true,
                         topHeight = 92.dp,
                         bottomHeight = 124.dp,
+                        topBlurRadius = 18.dp,
                         topContent = {
                             StickyGlassHeader(
                                 modifier = Modifier.fillMaxHeight(),
@@ -270,9 +278,9 @@ class MainActivity : ComponentActivity() {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                        .padding(horizontal = 18.dp, vertical = 12.dp)
                                 ) {
-                                    LedgerHeader(monthLabel = monthLabel)
+                                    LedgerHeader(title = headerTitle)
                                 }
                             }
                         },

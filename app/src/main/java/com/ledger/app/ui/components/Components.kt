@@ -116,16 +116,16 @@ fun LedgerCard(
 }
 
 @Composable
-fun LedgerHeader(monthLabel: String) {
+fun LedgerHeader(title: String) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "记账本 · $monthLabel",
+            text = title,
             style = androidx.compose.ui.text.TextStyle(
-                fontSize = 28.sp,
+                fontSize = 27.sp,
                 fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "tnum"
             ),
-            color = Color(0xFF1A1A1A),
+            color = Color(0xFF0E2238),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -581,10 +581,11 @@ fun LiquidGlassLayer(
     topHeight: Dp,
     bottomHeight: Dp,
     topContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
-    bottomContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit
+    bottomContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+    topBlurRadius: Dp = 18.dp
 ) {
     val density = LocalDensity.current
-    val radius = with(density) { 60.dp.toPx() }
+    val radius = with(density) { topBlurRadius.toPx() }
     val blurEnabled = GlassPerformance.blurEnabled
     val blurLayer = rememberGraphicsLayer()
     if (blurEnabled) {
@@ -603,11 +604,28 @@ fun LiquidGlassLayer(
                     blurLayer.record { drawLayer(contentLayer) }
                     val topPx = topHeight.toPx()
                     if (topAlpha > 0f) {
-                        clipRect(right = size.width, bottom = topPx) {
+                        // 顶部主体区域：实打实的高斯模糊
+                        val fadePx = 16.dp.toPx().coerceAtMost(topPx * 0.28f)
+                        val solidBottom = (topPx - fadePx).coerceAtLeast(0f)
+                        clipRect(right = size.width, bottom = solidBottom) {
                             blurLayer.alpha = topAlpha
                             drawLayer(blurLayer)
-                            blurLayer.alpha = 1f
                         }
+                        // 底部 16dp 羽化：模糊层从实心渐隐到透明，与下方锐利列表自然衔接
+                        if (fadePx > 0f) {
+                            val steps = 8
+                            val slice = fadePx / steps
+                            for (i in 0 until steps) {
+                                clipRect(
+                                    top = solidBottom + slice * i,
+                                    bottom = solidBottom + slice * (i + 1)
+                                ) {
+                                    blurLayer.alpha = topAlpha * (1f - (i + 1f) / steps)
+                                    drawLayer(blurLayer)
+                                }
+                            }
+                        }
+                        blurLayer.alpha = 1f
                     }
                     val bottomPx = bottomHeight.toPx()
                     clipRect(top = size.height - bottomPx, bottom = size.height) {

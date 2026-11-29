@@ -54,8 +54,8 @@ import com.ledger.app.ui.theme.LineGray
  */
 object StickyGlassHeaderDefaults {
     val Threshold: Dp = 50.dp
-    val BlurRadius: Dp = 24.dp
-    val ContentInset: Dp = 96.dp
+    val BlurRadius: Dp = 18.dp
+    val ContentInset: Dp = 92.dp
 }
 
 @Composable
@@ -115,23 +115,29 @@ fun StickyGlassHeader(
                             }
                         }
                     }
-                    // 2) 半透明白玻璃：上浓下淡，避免变成一整块白色“挡板”
-                    // 标题区不做成独立白色挡板：只用很淡的白雾衔接背景，
-                    // 文字的遮挡主要交给外层 44dp 高斯模糊，视觉上更像整块页面。
-                    val topAlpha = if (blurred) 0.86f else 0.99f
-                    val midAlpha = if (blurred) 0.72f else 0.96f
-                    val bottomAlpha = if (blurred) 0.42f else 0.86f
+                    // 2) 半透明白玻璃：上浓下淡，让下方的真实模糊透出来
+                    // 之前顶部 0.86 的白膜几乎盖住模糊，看起来像纯白挡板；
+                    // 这里压低到 0.58，并让 alpha 一路降到 0.14，保留磨砂透视感。
+                    val topAlpha = if (blurred) 0.58f else 0.98f
+                    val midAlpha = if (blurred) 0.40f else 0.94f
+                    val bottomAlpha = if (blurred) 0.14f else 0.82f
                     drawRect(
                         Brush.verticalGradient(
                             0f to Color.White.copy(alpha = topAlpha * progress),
-                            0.58f to Color.White.copy(alpha = midAlpha * progress),
-                            1f to Color.White.copy(alpha = bottomAlpha * progress)
+                            0.56f to Color.White.copy(alpha = midAlpha * progress),
+                            0.86f to Color.White.copy(alpha = bottomAlpha * progress),
+                            1f to Color.White.copy(alpha = 0.04f * progress)
                         )
                     )
                     // 3) 玻璃顶部内高光 + 底部极淡分隔线
                     drawRect(
                         color = Color.White.copy(alpha = 0.10f * progress),
                         topLeft = Offset.Zero,
+                        size = Size(size.width, 1.dp.toPx())
+                    )
+                    drawRect(
+                        color = LineGray.copy(alpha = 0.16f * progress),
+                        topLeft = Offset(0f, size.height - 1.dp.toPx()),
                         size = Size(size.width, 1.dp.toPx())
                     )
                 }
