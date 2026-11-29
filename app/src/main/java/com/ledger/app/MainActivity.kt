@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,7 +63,7 @@ import com.ledger.app.ui.components.BottomTab
 import com.ledger.app.ui.components.LedgerHeader
 import com.ledger.app.ui.components.TopContentInset
 import com.ledger.app.ui.components.GlassHeaderScrim
-import com.ledger.app.ui.glass.StickyGlassHeader
+import com.ledger.app.ui.glass.PageGlassHeader
 import com.ledger.app.ui.glass.GlassPerformance
 import com.ledger.app.ui.components.LiquidGlassLayer
 import com.ledger.app.ui.screens.add.AddScreen
@@ -138,6 +139,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val monthLabel = SimpleDateFormat("M月", Locale.CHINA).format(Date())
+                val density = LocalDensity.current
+                val statusBarDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+                val navBarDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+                val headerGlassTop = statusBarDp + 6.dp
                 val headerTitle = when (tab) {
                     BottomTab.HOME -> "${I18n.tr("记账本")} · $monthLabel"
                     BottomTab.STATS -> I18n.tr("统计")
@@ -269,20 +274,22 @@ class MainActivity : ComponentActivity() {
                         topHeight = 92.dp,
                         bottomHeight = 124.dp,
                         topBlurRadius = 24.dp,
+                        topRegionLeft = 14.dp,
+                        topRegionTop = headerGlassTop,
+                        topRegionRight = 14.dp,
+                        topRegionBottom = headerGlassTop + 56.dp,
+                        topRegionCorner = 28.dp,
+                        bottomRegionLeft = 24.dp,
+                        bottomRegionRight = 24.dp,
+                        bottomRegionBottom = navBarDp + 12.dp,
+                        bottomRegionHeight = 56.dp,
+                        bottomRegionCorner = 28.dp,
                         topContent = {
-                            StickyGlassHeader(
-                                modifier = Modifier.fillMaxHeight(),
+                            PageGlassHeader(
+                                title = headerTitle,
                                 activated = contentScrolled,
-                                parentBlurred = GlassPerformance.blurEnabled
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 18.dp, vertical = 12.dp)
-                                ) {
-                                    LedgerHeader(title = headerTitle)
-                                }
-                            }
+                                glassTop = headerGlassTop
+                            )
                         },
                         bottomContent = {
                             Column(modifier = Modifier.fillMaxWidth()) {

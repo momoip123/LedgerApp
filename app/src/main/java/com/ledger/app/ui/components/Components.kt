@@ -60,6 +60,10 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -582,7 +586,17 @@ fun LiquidGlassLayer(
     bottomHeight: Dp,
     topContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
     bottomContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
-    topBlurRadius: Dp = 24.dp
+    topBlurRadius: Dp = 24.dp,
+    topRegionLeft: Dp = 0.dp,
+    topRegionTop: Dp = 0.dp,
+    topRegionRight: Dp = 0.dp,
+    topRegionBottom: Dp = topHeight,
+    topRegionCorner: Dp = 0.dp,
+    bottomRegionLeft: Dp = 0.dp,
+    bottomRegionRight: Dp = 0.dp,
+    bottomRegionBottom: Dp = 0.dp,
+    bottomRegionHeight: Dp = bottomHeight,
+    bottomRegionCorner: Dp = 0.dp
 ) {
     val density = LocalDensity.current
     val radius = with(density) { topBlurRadius.toPx() }
@@ -602,49 +616,37 @@ fun LiquidGlassLayer(
             .drawWithContent {
                 if (blurEnabled) {
                     blurLayer.record { drawLayer(contentLayer) }
-                    val topPx = topHeight.toPx()
                     if (topAlpha > 0f) {
-                        // 顶部主体区域：实打实的高斯模糊
-                        val fadePx = 20.dp.toPx().coerceAtMost(topPx * 0.3f)
-                        val solidBottom = (topPx - fadePx).coerceAtLeast(0f)
-                        clipRect(right = size.width, bottom = solidBottom) {
+                        val l = topRegionLeft.toPx()
+                        val t = topRegionTop.toPx()
+                        val r = size.width - topRegionRight.toPx()
+                        val b = topRegionBottom.toPx()
+                        val path = Path().apply {
+                            addRoundRect(
+                                RoundRect(
+                                    left = l, top = t, right = r, bottom = b,
+                                    cornerRadius = CornerRadius(topRegionCorner.toPx())
+                                )
+                            )
+                        }
+                        clipPath(path) {
                             blurLayer.alpha = topAlpha
                             drawLayer(blurLayer)
                         }
-                        // 底部 16dp 羽化：模糊层从实心渐隐到透明，与下方锐利列表自然衔接
-                        if (fadePx > 0f) {
-                            val steps = 8
-                            val slice = fadePx / steps
-                            for (i in 0 until steps) {
-                                clipRect(
-                                    top = solidBottom + slice * i,
-                                    bottom = solidBottom + slice * (i + 1)
-                                ) {
-                                    blurLayer.alpha = topAlpha * (1f - (i + 1f) / steps)
-                                    drawLayer(blurLayer)
-                                }
-                            }
-                        }
-                        blurLayer.alpha = 1f
                     }
-                    val bottomPx = bottomHeight.toPx()
-                    val bottomTop = size.height - bottomPx
-                    val bottomFade = 20.dp.toPx().coerceAtMost(bottomPx * 0.3f)
-                    // 底部导航上方 20dp 羽化，避免一条生硬的分界线
-                    if (bottomFade > 0f) {
-                        val steps = 8
-                        val slice = bottomFade / steps
-                        for (i in 0 until steps) {
-                            clipRect(
-                                top = bottomTop + slice * i,
-                                bottom = bottomTop + slice * (i + 1)
-                            ) {
-                                blurLayer.alpha = (i + 1f) / steps
-                                drawLayer(blurLayer)
-                            }
-                        }
+                    val bl = bottomRegionLeft.toPx()
+                    val br = size.width - bottomRegionRight.toPx()
+                    val bb = size.height - bottomRegionBottom.toPx()
+                    val bt = bb - bottomRegionHeight.toPx()
+                    val bottomPath = Path().apply {
+                        addRoundRect(
+                            RoundRect(
+                                left = bl, top = bt, right = br, bottom = bb,
+                                cornerRadius = CornerRadius(bottomRegionCorner.toPx())
+                            )
+                        )
                     }
-                    clipRect(top = bottomTop + bottomFade, bottom = size.height) {
+                    clipPath(bottomPath) {
                         blurLayer.alpha = 1f
                         drawLayer(blurLayer)
                     }

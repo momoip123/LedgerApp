@@ -55,6 +55,7 @@ import com.ledger.app.ui.theme.ledgerBackdrop
 import com.ledger.app.ui.theme.LedgerTheme
 import com.ledger.app.ui.glass.GlassDesignPreview
 import com.ledger.app.ui.glass.StickyGlassHeader
+import com.ledger.app.ui.glass.PageGlassHeader
 import com.ledger.app.ui.glass.StickyHeaderPreview
 import org.junit.Rule
 import org.junit.Test
@@ -106,11 +107,7 @@ class ScreenShotTest {
             Column(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth()) {
                 BottomBar(tab, {}, scrolled)
             }
-            StickyGlassHeader(activated = scrolled, parentBlurred = true) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    LedgerHeader("11月")
-                }
-            }
+            PageGlassHeader(title = "记账本 · 11月", activated = scrolled, glassTop = 0.dp)
         }
     }
 
