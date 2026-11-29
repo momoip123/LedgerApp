@@ -267,7 +267,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .fillMaxWidth()
-                                .height(132.dp)
+                                .height(88.dp)
                                 .hazeTopBar(hazeState)
                         ) {
                             Column(
@@ -286,7 +286,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .height(104.dp)
+                            .height(88.dp)
                             .hazeBottomBar(hazeState)
                     ) {
                         Column(

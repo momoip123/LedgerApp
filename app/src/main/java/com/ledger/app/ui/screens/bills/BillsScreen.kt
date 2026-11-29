@@ -216,7 +216,7 @@ private fun BillsList(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 132.dp, bottom = 156.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 88.dp, bottom = 156.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {

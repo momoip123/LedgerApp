@@ -25,8 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -61,6 +62,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.data.model.TransactionType
 import com.ledger.app.data.model.categoryOf
@@ -75,6 +78,8 @@ import kotlin.math.absoluteValue
 import kotlin.math.max
 
 private val PrimaryBlue = Color(0xFF2E6BE6)
+private val OptionBlue = Color(0xFF00A8FF)
+private val OptionTrack = Color(0xFFE8F3FC)
 private val CardWhite = Color(0xFFFFFFFF)
 private val HintGray = Color(0xFF999999)
 private val IncomeGreen = Color(0xFF14A06A)
@@ -256,7 +261,22 @@ fun StatsScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         ReportTopBar(onBack = onBack)
-        PeriodTabs(selected = period, onSelect = { period = it; if (it == ReportPeriod.CUSTOM) showRangePicker = true })
+        PeriodTabs(selected = period, onSelect = { p ->
+            period = p
+            if (p == ReportPeriod.CUSTOM) {
+                if (customStart <= 0L) {
+                    val end = Calendar.getInstance().apply {
+                        set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
+                    }
+                    val start = (end.clone() as Calendar).apply {
+                        add(Calendar.DAY_OF_YEAR, -14); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                    }
+                    customStart = start.timeInMillis
+                    customEnd = end.timeInMillis
+                }
+                showRangePicker = true
+            }
+        })
         FilterBar(
             label = periodLabel,
             mode = mode,
@@ -307,24 +327,100 @@ fun StatsScreen(
     }
 
     if (showRangePicker) {
-        val rangeState = rememberDateRangePickerState()
-        DatePickerDialog(
+        val endDefault = remember {
+            Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
+            }.timeInMillis
+        }
+        val startDefault = remember {
+            (Calendar.getInstance().apply { timeInMillis = endDefault }).apply {
+                add(Calendar.DAY_OF_YEAR, -14); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        }
+        val rangeState = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = if (customStart > 0) customStart else startDefault,
+            initialSelectedEndDateMillis = if (customEnd > 0) customEnd else endDefault,
+            initialDisplayedMonthMillis = if (customStart > 0) customStart else startDefault
+        )
+        var quickDays by remember { mutableIntStateOf(15) }
+        Dialog(
             onDismissRequest = { showRangePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    val s = rangeState.selectedStartDateMillis
-                    val e = rangeState.selectedEndDateMillis
-                    if (s != null && e != null) {
-                        customStart = s
-                        customEnd = e + 86_399_999L
-                        period = ReportPeriod.CUSTOM
-                    }
-                    showRangePicker = false
-                }) { Text("确定", color = PrimaryBlue, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { showRangePicker = false }) { Text("取消", color = HintGray) } }
+            properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            DateRangePicker(state = rangeState, modifier = Modifier.height(500.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = Color.White,
+                tonalElevation = 2.dp
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("选择日期范围", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
+                            Text("自定义报表统计区间", fontSize = 11.sp, color = HintGray)
+                        }
+                        Box(
+                            modifier = Modifier.size(28.dp).clip(CircleShape).background(Color(0xFFF2F5F9)).clickable { showRangePicker = false },
+                            contentAlignment = Alignment.Center
+                        ) { Text("×", fontSize = 16.sp, color = Slate) }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(7 to "近7天", 15 to "近15天", 30 to "近30天").forEach { (days, label) ->
+                            val active = quickDays == days
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (active) OptionBlue else Color(0xFFF2F5F9))
+                                    .clickable {
+                                        quickDays = days
+                                        val end = endDefault
+                                        val start = (Calendar.getInstance().apply { timeInMillis = end }).apply {
+                                            add(Calendar.DAY_OF_YEAR, -(days - 1))
+                                            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                                        }.timeInMillis
+                                        rangeState.setSelection(start, end)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (active) Color.White else Slate)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    DateRangePicker(
+                        state = rangeState,
+                        modifier = Modifier.fillMaxWidth().height(430.dp),
+                        showModeToggle = false,
+                        colors = DatePickerDefaults.colors(
+                            selectedDayContainerColor = OptionBlue,
+                            dayInSelectionRangeContainerColor = OptionBlue.copy(alpha = 0.18f),
+                            todayDateBorderColor = OptionBlue
+                        )
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { showRangePicker = false }) { Text("取消", color = HintGray) }
+                        Spacer(Modifier.width(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(OptionBlue)
+                                .clickable {
+                                    val sMillis = rangeState.selectedStartDateMillis
+                                    val eMillis = rangeState.selectedEndDateMillis
+                                    if (sMillis != null && eMillis != null) {
+                                        customStart = sMillis
+                                        customEnd = eMillis + 86_399_999L
+                                        period = ReportPeriod.CUSTOM
+                                    }
+                                    showRangePicker = false
+                                }
+                                .padding(horizontal = 18.dp, vertical = 9.dp)
+                        ) { Text("确定", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                    }
+                }
+            }
         }
     }
 }
@@ -368,7 +464,7 @@ private fun PeriodTabs(selected: ReportPeriod, onSelect: (ReportPeriod) -> Unit)
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFFE8EFF8))
+            .background(OptionTrack)
             .padding(4.dp)
     ) {
         ReportPeriod.entries.forEach { p ->
@@ -377,7 +473,7 @@ private fun PeriodTabs(selected: ReportPeriod, onSelect: (ReportPeriod) -> Unit)
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(50))
-                    .background(if (active) Navy else Color.Transparent)
+                    .background(if (active) OptionBlue else Color.White)
                     .clickable { onSelect(p) }
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
@@ -419,7 +515,7 @@ private fun FilterBar(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(Color(0xFFE8EFF8))
+                .background(OptionTrack)
                 .padding(3.dp)
         ) {
             listOf(TransactionType.EXPENSE, TransactionType.INCOME).forEach { type ->
@@ -427,7 +523,7 @@ private fun FilterBar(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (active) Navy else Color.Transparent)
+                        .background(if (active) OptionBlue else Color.White)
                         .clickable { onMode(type) }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
@@ -620,7 +716,7 @@ private fun CategoryCard(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xFFE8EFF8))
+                        .background(OptionTrack)
                         .padding(3.dp)
                 ) {
                     listOf("主分类" to false, "子分类" to true).forEach { (label, isSub) ->
@@ -628,7 +724,7 @@ private fun CategoryCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(if (active) Navy else Color.Transparent)
+                                .background(if (active) OptionBlue else Color.White)
                                 .clickable { onSubCategory(isSub) }
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {

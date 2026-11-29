@@ -103,7 +103,7 @@ fun CurrencyScreen(
             .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 156.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(132.dp))
+        Spacer(Modifier.height(88.dp))
         LedgerCard {
             Column {
                 Text("换算计算器", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
