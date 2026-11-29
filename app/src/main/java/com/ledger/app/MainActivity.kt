@@ -264,15 +264,15 @@ class MainActivity : ComponentActivity() {
                     // 全局液态玻璃：底部导航与顶部标题共用内容图层模糊
                     LiquidGlassLayer(
                         contentLayer = contentLayer,
-                        // 顶部玻璃常驻：即使滚动监听暂时没触发，也会持续对下层内容做模糊
-                        topActive = true,
+                        // 顶部玻璃随滚动进入：列表滑到标题栏下方时才渐显模糊
+                        topActive = contentScrolled,
                         topHeight = 92.dp,
                         bottomHeight = 124.dp,
                         topBlurRadius = 24.dp,
                         topContent = {
                             StickyGlassHeader(
                                 modifier = Modifier.fillMaxHeight(),
-                                activated = true,
+                                activated = contentScrolled,
                                 parentBlurred = GlassPerformance.blurEnabled
                             ) {
                                 Column(

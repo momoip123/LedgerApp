@@ -282,8 +282,8 @@ fun BottomBar(
                     // 有 GPU 实时模糊时保留 0.55 的玻璃透感；无模糊能力时加厚白膜，避免下层文字穿透
                     if (GlassPerformance.blurEnabled) {
                         Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = 0.48f),
-                            1f to Color.White.copy(alpha = 0.58f)
+                            0f to Color.White.copy(alpha = 0.30f),
+                            1f to Color.White.copy(alpha = 0.38f)
                         )
                     } else {
                         Brush.verticalGradient(
