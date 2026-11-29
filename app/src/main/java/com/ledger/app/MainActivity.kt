@@ -270,6 +270,18 @@ class MainActivity : ComponentActivity() {
                                 .height(88.dp)
                                 .hazeTopBar(hazeState)
                         ) {
+                            // 贴近页面青蓝渐变的顶部渐隐层：内容滑到标题后面时被柔化遮住，标题保持清晰
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0f to Color(0xFFEDF5FF).copy(alpha = 0.94f),
+                                            0.72f to Color(0xFFEDF5FF).copy(alpha = 0.86f),
+                                            1f to Color(0xFFEDF5FF).copy(alpha = 0f)
+                                        )
+                                    )
+                            )
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -289,6 +301,18 @@ class MainActivity : ComponentActivity() {
                             .height(88.dp)
                             .hazeBottomBar(hazeState)
                     ) {
+                        // 底部白色渐隐层：导航栏下方不再透出列表文字，边缘柔和过渡
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color(0xFFF8FBFD).copy(alpha = 0f),
+                                        0.5f to Color(0xFFF8FBFD).copy(alpha = 0.45f),
+                                        1f to Color(0xFFF8FBFD).copy(alpha = 0.95f)
+                                    )
+                                )
+                        )
                         Column(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = androidx.compose.foundation.layout.Arrangement.Bottom
