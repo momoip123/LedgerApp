@@ -1,0 +1,576 @@
+package com.ledger.app.ui.screens.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.animation.core.Animatable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import com.ledger.app.ui.i18n.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import kotlinx.coroutines.delay
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ledger.app.data.local.TransactionEntity
+import com.ledger.app.data.model.TransactionType
+import com.ledger.app.data.model.categoryOf
+import com.ledger.app.data.model.formatAmount
+import com.ledger.app.data.model.formatDateTime
+import com.ledger.app.data.model.formatSigned
+import com.ledger.app.data.model.nameOf
+import com.ledger.app.data.model.symbolOf
+import com.ledger.app.ui.LedgerState
+import com.ledger.app.data.model.categoriesFor
+import com.ledger.app.ui.components.AddFab
+import com.ledger.app.ui.components.CategoryBubble
+import com.ledger.app.ui.components.LedgerCard
+import com.ledger.app.ui.components.TopContentInset
+import com.ledger.app.ui.components.SectionTitle
+import com.ledger.app.ui.components.DialogActionPills
+import com.ledger.app.ui.components.StackedDangerActions
+import com.ledger.app.ui.components.TransactionDetailDialog
+import com.ledger.app.ui.theme.LedgerGlass
+import com.ledger.app.ui.theme.glassPanel
+import com.ledger.app.ui.theme.AppBg
+import com.ledger.app.ui.theme.BannerBg
+import com.ledger.app.ui.theme.Coral
+import com.ledger.app.ui.theme.LineGray
+import com.ledger.app.ui.theme.Mint
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+import com.ledger.app.ui.theme.Navy
+import com.ledger.app.ui.theme.Slate
+import com.ledger.app.ui.theme.SurfaceWhite
+
+@Composable
+fun HomeScreen(
+    state: LedgerState,
+    onAdd: () -> Unit,
+    onDelete: (Long) -> Unit,
+    onSaveEdit: (TransactionEntity, String, String, String, String, TransactionType) -> Unit,
+    onScrolledChange: (Boolean) -> Unit = {}
+) {
+    var query by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf<TransactionEntity?>(null) }
+    var detail by remember { mutableStateOf<TransactionEntity?>(null) }
+    var openingId by remember { mutableStateOf<Long?>(null) }
+    var pendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
+    val visible = remember(state.transactions, query) {
+        // 首页只展示最近 7 天（含今天），全部账单在「账单」页
+        val start = (java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+            add(java.util.Calendar.DAY_OF_YEAR, -6)
+        }).timeInMillis
+        val recent = state.transactions.filter { it.occurredAt >= start }.sortedByDescending { it.occurredAt }
+        if (query.isBlank()) recent
+        else recent.filter {
+            it.title.contains(query, true) || it.category.contains(query, true) || it.note.contains(query, true)
+        }
+    }
+
+    val listState = rememberLazyListState()
+    val thresholdPx = with(LocalDensity.current) { 24.dp.roundToPx() }
+    val scrolled by remember(thresholdPx) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > thresholdPx }
+    }
+    LaunchedEffect(scrolled) { onScrolledChange(scrolled) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = TopContentInset, bottom = 132.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 46.dp)
+                    .glassPanel(shape = RoundedCornerShape(50), shadow = 8.dp, strong = true)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = null, tint = Slate, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 13.sp, color = Navy),
+                    cursorBrush = SolidColor(Navy),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) {
+                            Text("搜索交易 / 分类", fontSize = 13.sp, color = Slate.copy(alpha = 0.8f))
+                        }
+                        inner()
+                    }
+                )
+            }
+        }
+        item {
+            SectionTitle("近 7 天", modifier = Modifier.padding(horizontal = 4.dp))
+            Text(
+                "点卡片查看详情 · 左滑删除",
+                fontSize = 11.sp,
+                color = Slate.copy(alpha = 0.75f),
+                modifier = Modifier.padding(start = 4.dp, top = 3.dp)
+            )
+        }
+        if (visible.isEmpty()) {
+            item {
+                LedgerCard {
+                    Text(
+                        if (query.isBlank()) "最近 7 天还没有账目，去「账单」页查看全部记录。" else "最近 7 天没有匹配「$query」的账目。",
+                        fontSize = 13.sp,
+                        color = Slate
+                    )
+                }
+            }
+        } else {
+            item {
+                LedgerCard(padding = PaddingValues(vertical = 4.dp)) {
+                    Column {
+                        visible.forEachIndexed { index, item ->
+                            SwipeableTransactionRow(
+                                item = item,
+                                symbol = symbolOf(item.currency, state.customCurrencies),
+                                expanded = openingId == item.id,
+                                onExpandedChange = { open -> openingId = if (open) item.id else null },
+                                onClick = {
+                                    if (openingId != null && openingId != item.id) {
+                                        openingId = null
+                                    } else {
+                                        detail = item
+                                    }
+                                },
+                                onRequestDelete = { pendingDelete = item }
+                            )
+                            if (index != visible.lastIndex) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 60.dp, end = 14.dp)
+                                        .height(1.dp)
+                                        .background(LineGray.copy(alpha = 0.7f))
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+        AddFab(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 18.dp, bottom = 120.dp),
+            onClick = onAdd
+        )
+    }
+
+    detail?.let { item ->
+        TransactionDetailDialog(
+            item = item,
+            customCurrencies = state.customCurrencies,
+            onClose = { detail = null },
+            onEdit = {
+                detail = null
+                editing = item
+            }
+        )
+    }
+
+    editing?.let { item ->
+        EditTransactionDialog(
+            item = item,
+            symbol = symbolOf(item.currency, state.customCurrencies),
+            currencyName = nameOf(item.currency, state.customCurrencies),
+            onDismiss = { editing = null },
+            onSave = { title, amountText, note, category, type ->
+                onSaveEdit(item, title, amountText, note, category, type)
+                editing = null
+            }
+        )
+    }
+
+    pendingDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            containerColor = LedgerGlass.dialogSurface,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("删除这笔账目？", color = Navy, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "「${item.title}」${formatSigned(item.cnyCents, TransactionType.valueOf(item.type))}\n删除后不可恢复。",
+                    fontSize = 13.sp,
+                    color = Slate,
+                    lineHeight = 20.sp
+                )
+            },
+            confirmButton = {
+                StackedDangerActions(
+                    cancelText = "取消",
+                    confirmText = "删除",
+                    onCancel = { pendingDelete = null },
+                    onConfirm = {
+                        onDelete(item.id)
+                        pendingDelete = null
+                    }
+                )
+            },
+            dismissButton = {}
+        )
+    }
+}
+
+@Composable
+private fun SwipeableTransactionRow(
+    item: TransactionEntity,
+    symbol: String,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    onRequestDelete: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val offset = remember(item.id) { Animatable(0f) }
+    val revealPx = with(LocalDensity.current) { 82.dp.toPx() }
+    LaunchedEffect(expanded, revealPx) {
+        offset.animateTo(if (expanded) -revealPx else 0f)
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        // 左滑后露出的删除按钮，点了才弹二次确认
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .width(82.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Coral.copy(alpha = 0.95f))
+                .clickable {
+                    onRequestDelete()
+                    onExpandedChange(false)
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Filled.Delete, contentDescription = "删除", tint = SurfaceWhite, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.height(3.dp))
+                Text("删除", color = SurfaceWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .pointerInput(item.id, revealPx) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            onExpandedChange(offset.value <= -revealPx * 0.45f)
+                        }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        scope.launch {
+                            offset.snapTo((offset.value + dragAmount).coerceIn(-revealPx, 0f))
+                        }
+                    }
+                }
+                .background(Color.White)
+                .clickable {
+                    if (expanded) onExpandedChange(false) else onClick()
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CategoryBubble(categoryOf(item.category), size = 40.dp)
+            Spacer(Modifier.size(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(item.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (item.dualCurrency && item.currency != "CNY")
+                        "${item.category} · ${formatDateTime(item.occurredAt)} · 原金额 ${formatAmount(item.cnyCents)}"
+                    else "${item.category} · ${formatDateTime(item.occurredAt)}",
+                    fontSize = 11.sp,
+                    color = Slate,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = if (item.dualCurrency && item.currency != "CNY")
+                    formatSigned(item.amountMinor, TransactionType.valueOf(item.type), symbol)
+                else formatSigned(item.cnyCents, TransactionType.valueOf(item.type)),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (item.type == TransactionType.INCOME.name) Mint else Coral
+            )
+        }
+    }
+}
+
+@Composable
+internal fun EditTransactionDialog(
+    item: TransactionEntity,
+    symbol: String,
+    currencyName: String,
+    onDismiss: () -> Unit,
+    onSave: (title: String, amountText: String, note: String, category: String, type: TransactionType) -> Unit
+) {
+    var title by remember(item.id) { mutableStateOf(item.title) }
+    var amount by remember(item.id) { mutableStateOf(formatAmount(item.amountMinor, false).replace(",", "")) }
+    var note by remember(item.id) { mutableStateOf(item.note) }
+    var category by remember(item.id) { mutableStateOf(item.category.substringBefore(" · ")) }
+    var type by remember(item.id) { mutableStateOf(TransactionType.valueOf(item.type)) }
+    var editTarget by remember { mutableStateOf<String?>(null) }
+    var draft by remember { mutableStateOf("") }
+
+    val valid = amount.replace(",", "").toDoubleOrNull()?.let { it > 0 } == true
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = LedgerGlass.dialogSurface,
+        shape = RoundedCornerShape(28.dp),
+        title = {
+            Column {
+                Text("编辑账目", color = Navy, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "记账币种：$symbol ${item.currency} · $currencyName" + if (item.dualCurrency) "（多币种）" else "",
+                    fontSize = 11.sp,
+                    color = Slate
+                )
+                if (item.dualCurrency && item.currency != "CNY") {
+                    Text("原金额：${formatAmount(item.cnyCents)}", fontSize = 11.sp, color = Slate)
+                }
+            }
+        },
+        text = {
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(TransactionType.EXPENSE to "支出", TransactionType.INCOME to "收入").forEach { (value, label) ->
+                        val active = type == value
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (!active) AppBg else if (value == TransactionType.EXPENSE) Coral else Mint)
+                                .clickable { type = value },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (active) SurfaceWhite else Slate)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                EditValueRow("消费备注", title.ifBlank { "未填写" }) {
+                    draft = title
+                    editTarget = "title"
+                }
+                Spacer(Modifier.height(8.dp))
+                EditValueRow("金额", amount.ifBlank { "0.00" }) {
+                    draft = amount
+                    editTarget = "amount"
+                }
+                Spacer(Modifier.height(8.dp))
+                EditValueRow("消费渠道", note.ifBlank { "未填写" }) {
+                    draft = note
+                    editTarget = "note"
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("分类", fontSize = 12.sp, color = Slate)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    categoriesFor(type).forEach { c ->
+                        EditCategoryChip(label = c.label, active = category == c.key) { category = c.key }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            DialogActionPills(
+                cancelText = "取消",
+                confirmText = "保存",
+                onCancel = onDismiss,
+                onConfirm = {
+                    if (valid) onSave(title.ifBlank { category }, amount, note, category, type)
+                },
+                confirmColor = if (type == TransactionType.EXPENSE) Coral else Mint,
+                enabled = valid
+            )
+        },
+        dismissButton = {}
+    )
+
+    if (editTarget != null) {
+        val target = editTarget
+        val isAmount = target == "amount"
+        val label = when (target) {
+            "title" -> "消费备注"
+            "amount" -> "金额"
+            else -> "消费渠道"
+        }
+        val focusRequester = remember { FocusRequester() }
+        val keyboard = LocalSoftwareKeyboardController.current
+        androidx.compose.runtime.LaunchedEffect(target) {
+            delay(180)
+            focusRequester.requestFocus()
+            keyboard?.show()
+        }
+        AlertDialog(
+            onDismissRequest = { editTarget = null },
+            containerColor = LedgerGlass.dialogSurface,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text(label, color = Navy, fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(AppBg)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { input ->
+                            draft = if (isAmount) input.filter { it.isDigit() || it == '.' }.take(10) else input.take(40)
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = if (isAmount) KeyboardType.Decimal else KeyboardType.Text),
+                        textStyle = TextStyle(fontSize = 14.sp, color = Navy),
+                        cursorBrush = SolidColor(Navy),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                        decorationBox = { inner ->
+                            if (draft.isEmpty()) {
+                                Text(if (isAmount) "0.00" else "未填写", fontSize = 14.sp, color = Slate.copy(alpha = 0.7f))
+                            }
+                            inner()
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                DialogActionPills(
+                    cancelText = "取消",
+                    confirmText = "确定",
+                    onCancel = { editTarget = null },
+                    onConfirm = {
+                        when (target) {
+                            "title" -> title = draft.trim()
+                            "amount" -> if (draft.toDoubleOrNull()?.let { it > 0 } == true) amount = draft.trim()
+                            else -> note = draft.trim()
+                        }
+                        editTarget = null
+                    }
+                )
+            },
+            dismissButton = {}
+        )
+    }
+}
+
+@Composable
+private fun EditValueRow(label: String, value: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(AppBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 12.sp, color = Slate, modifier = Modifier.weight(1f))
+        Text(
+            value,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Navy,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun EditCategoryChip(label: String, active: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (active) BannerBg else SurfaceWhite)
+            .border(1.dp, if (active) Mint else LineGray, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (active) Navy else Slate)
+    }
+}

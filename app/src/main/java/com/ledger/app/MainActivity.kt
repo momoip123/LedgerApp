@@ -1,0 +1,333 @@
+package com.ledger.app
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ledger.app.data.model.TransactionType
+import com.ledger.app.reminder.ReminderScheduler
+import com.ledger.app.ui.LedgerViewModel
+import com.ledger.app.ui.i18n.I18n
+import com.ledger.app.ui.components.BottomBar
+import com.ledger.app.ui.components.BottomTab
+import com.ledger.app.ui.components.LedgerHeader
+import com.ledger.app.ui.components.TopContentInset
+import com.ledger.app.ui.components.GlassHeaderScrim
+import com.ledger.app.ui.glass.StickyGlassHeader
+import com.ledger.app.ui.glass.GlassPerformance
+import com.ledger.app.ui.components.LiquidGlassLayer
+import com.ledger.app.ui.screens.add.AddScreen
+import com.ledger.app.ui.screens.currency.CurrencyScreen
+import com.ledger.app.ui.screens.home.HomeScreen
+import com.ledger.app.ui.screens.profile.ProfileScreen
+import com.ledger.app.ui.screens.bills.BillsStatsScreen
+import com.ledger.app.ui.theme.AppBg
+import com.ledger.app.ui.theme.ledgerBackdrop
+import com.ledger.app.ui.theme.LedgerTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        I18n.init(applicationContext)
+        enableEdgeToEdge()
+        setContent {
+            LedgerTheme {
+                val viewModel: LedgerViewModel = viewModel()
+                val state by viewModel.state.collectAsStateWithLifecycle()
+                val context = LocalContext.current
+                var tab by remember { mutableStateOf(BottomTab.HOME) }
+                var pendingExcel by remember { mutableStateOf(false) }
+                val pendingCategory: String? = null
+
+                val exportLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("*/*")
+                ) { uri: Uri? ->
+                    if (uri != null) {
+                        viewModel.exportBills(uri, pendingExcel) { ok ->
+                            val label = if (pendingExcel) "Excel" else "CSV"
+                            Toast.makeText(context, I18n.tr(if (ok) "账单已导出为 $label" else "导出失败"), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+
+                val importLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument()
+                ) { uri: Uri? ->
+                    if (uri != null) {
+                        viewModel.importBills(uri, pendingExcel) { count, error ->
+                            if (error != null) {
+                                Toast.makeText(context, I18n.tr(error), Toast.LENGTH_LONG).show()
+                            } else {
+                                Toast.makeText(context, I18n.tr("已导入 $count 笔账单"), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+
+                val notificationLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    viewModel.setReminderEnabled(granted)
+                    if (granted) {
+                        ReminderScheduler.schedule(context)
+                        Toast.makeText(context, I18n.tr("已开启每日 20:00 记账提醒"), Toast.LENGTH_SHORT).show()
+                    } else {
+                        ReminderScheduler.cancel(context)
+                        Toast.makeText(context, I18n.tr("未授权通知，提醒保持关闭"), Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                LaunchedEffect(state.reminderEnabled) {
+                    if (state.reminderEnabled) ReminderScheduler.schedule(context) else ReminderScheduler.cancel(context)
+                }
+
+                BackHandler(enabled = tab == BottomTab.ADD) {
+                    tab = BottomTab.HOME
+                }
+
+                val monthLabel = SimpleDateFormat("M月", Locale.CHINA).format(Date())
+                var contentScrolled by remember { mutableStateOf(false) }
+                LaunchedEffect(tab) { contentScrolled = false }
+                val contentLayer = rememberGraphicsLayer()
+
+                // 记账页从底部滑入/收回：0 = 完全展开，1 = 收在屏幕下方
+                val addProgress by animateFloatAsState(
+                    targetValue = if (tab == BottomTab.ADD) 0f else 1f,
+                    animationSpec = tween(340, easing = FastOutSlowInEasing),
+                    label = "addSheet"
+                )
+
+                Box(modifier = Modifier.fillMaxSize().ledgerBackdrop()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .drawWithContent {
+                                    contentLayer.record { this@drawWithContent.drawContent() }
+                                    drawLayer(contentLayer)
+                                }
+                        ) {
+                            // 页面直接铺在全局渐变上，不再套整页大圆角底板
+                            if (tab != BottomTab.ADD) when (tab) {
+                                BottomTab.HOME -> BillsStatsScreen(
+                                    state = state,
+                                    initialTab = 0,
+                                    showTabSwitch = false,
+                                    onSaveEdit = { original, title, amountText, note, category, type ->
+                                        viewModel.updateTransaction(
+                                            id = original.id,
+                                            title = title,
+                                            note = note,
+                                            amountText = amountText,
+                                            currency = original.currency,
+                                            type = type,
+                                            category = category,
+                                            occurredAt = original.occurredAt
+                                        ) {
+                                            Toast.makeText(context, I18n.tr("已更新"), Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onDelete = viewModel::deleteTransaction,
+                                    onScrolledChange = { contentScrolled = it }
+                                )
+                                BottomTab.STATS -> BillsStatsScreen(
+                                    state = state,
+                                    initialTab = 1,
+                                    showTabSwitch = false,
+                                    onSaveEdit = { original, title, amountText, note, category, type ->
+                                        viewModel.updateTransaction(
+                                            id = original.id, title = title, note = note,
+                                            amountText = amountText, currency = original.currency,
+                                            type = type, category = category, occurredAt = original.occurredAt
+                                        ) { Toast.makeText(context, I18n.tr("已更新"), Toast.LENGTH_SHORT).show() }
+                                    },
+                                    onDelete = viewModel::deleteTransaction,
+                                    onScrolledChange = { contentScrolled = it }
+                                )
+                                BottomTab.CURRENCY -> CurrencyScreen(
+                                    state = state,
+                                    onRefresh = viewModel::refreshRates,
+                                    onScrolledChange = { contentScrolled = it },
+                                    onSelectCurrency = viewModel::setConverterCurrency,
+                                    onAddCustom = { code, symbol, name, rate ->
+                                        viewModel.addCustomCurrency(code, symbol, name, rate)
+                                        Toast.makeText(context, I18n.tr("已添加 $code"), Toast.LENGTH_SHORT).show()
+                                    },
+                                    onRemoveCustom = viewModel::removeCustomCurrency
+                                )
+                                BottomTab.PROFILE -> ProfileScreen(
+                                    state = state,
+                                    onOpenCurrency = { tab = BottomTab.CURRENCY },
+                                    onScrolledChange = { contentScrolled = it },
+                                    onExport = { excel ->
+                                        pendingExcel = excel
+                                        val ext = if (excel) "xlsx" else "csv"
+                                        exportLauncher.launch("账单-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
+                                    },
+                                    onImport = { excel ->
+                                        pendingExcel = excel
+                                        importLauncher.launch(
+                                            arrayOf(
+                                                "text/csv",
+                                                "text/comma-separated-values",
+                                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                "application/octet-stream",
+                                                "*/*"
+                                            )
+                                        )
+                                    },
+                                    onSaveRateApi = { url, key ->
+                                        viewModel.saveRateApi(url, key)
+                                        Toast.makeText(context, I18n.tr("已保存汇率 API，正在刷新"), Toast.LENGTH_SHORT).show()
+                                    },
+                                    onReminderToggle = { enabled ->
+                                        if (enabled) {
+                                            val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                            if (needsPermission) {
+                                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            } else {
+                                                viewModel.setReminderEnabled(true)
+                                                ReminderScheduler.schedule(context)
+                                            }
+                                        } else {
+                                            viewModel.setReminderEnabled(false)
+                                            ReminderScheduler.cancel(context)
+                                        }
+                                    }
+                                )
+                                BottomTab.ADD -> Unit
+                            }
+                        }
+
+                    }
+
+                    // 全局液态玻璃：底部导航与顶部标题共用内容图层模糊
+                    LiquidGlassLayer(
+                        contentLayer = contentLayer,
+                        // 顶部玻璃常驻：即使滚动监听暂时没触发，也会持续对下层内容做模糊
+                        topActive = true,
+                        topHeight = 92.dp,
+                        bottomHeight = 124.dp,
+                        topContent = {
+                            StickyGlassHeader(
+                                modifier = Modifier.fillMaxHeight(),
+                                activated = true,
+                                parentBlurred = GlassPerformance.blurEnabled
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                ) {
+                                    LedgerHeader(monthLabel = monthLabel)
+                                }
+                            }
+                        },
+                        bottomContent = {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                BottomBar(
+                                    selected = tab,
+                                    onSelect = { tab = it },
+                                    scrolled = contentScrolled,
+                                    onAdd = { tab = BottomTab.ADD }
+                                )
+                                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                            }
+                        }
+                    )
+
+                    // 记账页覆盖整个界面，从下往上滑入；保存或返回时反向收回
+                    if (tab == BottomTab.ADD || addProgress < 0.999f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    translationY = addProgress * size.height
+                                    alpha = 1f - addProgress * 0.08f
+                                }
+                                .ledgerBackdrop()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                        ) {
+                            AddScreen(
+                                customCurrencies = state.customCurrencies,
+                                initialCategory = pendingCategory,
+                                onEditConsumed = { },
+                                onBack = { tab = BottomTab.HOME },
+                                cnyPerUnit = { code -> viewModel.cnyPerUnit(code, state.customCurrencies) },
+                                onSave = { type: TransactionType, category: String, amount: String, currency: String, title: String, note: String, occurredAt: Long, dual: Boolean ->
+                                    viewModel.addTransaction(
+                                        title = title,
+                                        note = note,
+                                        amountText = amount,
+                                        currency = currency,
+                                        type = type,
+                                        category = category,
+                                        occurredAt = occurredAt,
+                                        dualCurrency = dual
+                                    ) {
+                                        tab = BottomTab.HOME
+                                        Toast.makeText(context, I18n.tr("已保存"), Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

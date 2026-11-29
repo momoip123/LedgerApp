@@ -1,0 +1,256 @@
+package com.ledger.app.data
+
+import android.util.Xml
+import org.xmlpull.v1.XmlPullParser
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+/**
+ * 账单文件读写：CSV 与 Excel(.xlsx)。
+ * xlsx 采用最小可用的 OOXML 结构（inlineStr），不依赖第三方库，Excel / WPS / Numbers 均可打开。
+ */
+object BillFileIO {
+
+    const val MIME_CSV = "text/csv"
+    const val MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+    val HEADER = listOf("日期", "类型", "分类", "标题", "金额", "币种", "折合人民币", "备注")
+
+    fun writeCsv(rows: List<List<String>>, out: OutputStream) {
+        val sb = StringBuilder()
+        rows.forEach { row ->
+            sb.append(row.joinToString(",") { csvCell(it) }).append("\r\n")
+        }
+        out.write(sb.toString().toByteArray(Charsets.UTF_8))
+        out.flush()
+    }
+
+    /** 支付宝导出的 CSV 通常是 GBK，微信/本应用为 UTF-8；先严格试 UTF-8，失败再按 GBK 解 */
+    fun decodeText(bytes: ByteArray): String {
+        val utf8 = runCatching {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        }.getOrNull()
+        // 有些系统解码器不抛异常而是塞入替换符，出现 � 就按 GBK 再解一次
+        if (utf8 != null && !utf8.contains('\uFFFD')) return utf8
+        val gbk = String(bytes, java.nio.charset.Charset.forName("GBK"))
+        return if (gbk.contains('\uFFFD')) (utf8 ?: gbk) else gbk
+    }
+
+    /** 不看文件后缀，按内容判断：xlsx 是 zip（PK 开头），其余按 CSV 读 */
+    fun readRows(bytes: ByteArray): List<List<String>> {
+        val isZip = bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
+        return if (isZip) readXlsx(java.io.ByteArrayInputStream(bytes))
+        else readCsv(java.io.ByteArrayInputStream(bytes))
+    }
+
+    private fun csvCell(value: String): String {
+        val needsQuote = value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
+        val escaped = value.replace("\"", "\"\"")
+        return if (needsQuote) "\"$escaped\"" else escaped
+    }
+
+    fun writeXlsx(rows: List<List<String>>, out: OutputStream) {
+        ZipOutputStream(out).use { zip ->
+            fun entry(name: String, content: String) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(content.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            entry("[Content_Types].xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>""")
+            entry("_rels/.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>""")
+            entry("xl/workbook.xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheets><sheet name="账单" sheetId="1" r:id="rId1"/></sheets>
+</workbook>""")
+            entry("xl/_rels/workbook.xml.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+</Relationships>""")
+            entry("xl/worksheets/sheet1.xml", buildSheet(rows))
+        }
+        out.flush()
+    }
+
+    private fun buildSheet(rows: List<List<String>>): String {
+        val sb = StringBuilder()
+        sb.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+        sb.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
+        rows.forEachIndexed { r, row ->
+            sb.append("<row r=\"${r + 1}\">")
+            row.forEachIndexed { c, value ->
+                val ref = columnName(c) + (r + 1)
+                sb.append("<c r=\"$ref\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
+                sb.append(xmlEscape(value))
+                sb.append("</t></is></c>")
+            }
+            sb.append("</row>")
+        }
+        sb.append("</sheetData></worksheet>")
+        return sb.toString()
+    }
+
+    private fun columnName(index: Int): String {
+        var i = index
+        val sb = StringBuilder()
+        while (i >= 0) {
+            sb.insert(0, ('A' + (i % 26)))
+            i = i / 26 - 1
+        }
+        return sb.toString()
+    }
+
+    private fun xmlEscape(value: String): String = value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+
+    fun readCsv(input: InputStream): List<List<String>> {
+        val bytes = input.readBytes()
+        val text = decodeText(bytes).trimStart('\uFEFF')
+        val rows = mutableListOf<List<String>>()
+        var row = mutableListOf<String>()
+        val cell = StringBuilder()
+        var quoted = false
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            when {
+                quoted -> {
+                    if (ch == '"') {
+                        if (i + 1 < text.length && text[i + 1] == '"') {
+                            cell.append('"'); i++
+                        } else quoted = false
+                    } else cell.append(ch)
+                }
+                ch == '"' -> quoted = true
+                ch == ',' -> { row.add(cell.toString()); cell.clear() }
+                ch == '\n' -> {
+                    row.add(cell.toString().trimEnd('\r')); cell.clear()
+                    if (row.any { it.isNotBlank() }) rows.add(row)
+                    row = mutableListOf()
+                }
+                ch == '\r' -> Unit
+                else -> cell.append(ch)
+            }
+            i++
+        }
+        if (cell.isNotEmpty() || row.isNotEmpty()) {
+            row.add(cell.toString())
+            if (row.any { it.isNotBlank() }) rows.add(row)
+        }
+        return rows
+    }
+
+    fun readXlsx(input: InputStream): List<List<String>> {
+        var sheetXml: String? = null
+        var sharedXml: String? = null
+        ZipInputStream(input).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                val name = entry.name
+                if (name == "xl/worksheets/sheet1.xml") sheetXml = zip.readBytes().toString(Charsets.UTF_8)
+                if (name == "xl/sharedStrings.xml") sharedXml = zip.readBytes().toString(Charsets.UTF_8)
+                entry = zip.nextEntry
+            }
+        }
+        val sheet = sheetXml ?: return emptyList()
+        val shared = sharedXml?.let { parseSharedStrings(it) } ?: emptyList()
+        return parseSheet(sheet, shared)
+    }
+
+    private fun parseSharedStrings(xml: String): List<String> {
+        val result = mutableListOf<String>()
+        val parser = Xml.newPullParser()
+        parser.setInput(xml.reader())
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            if (event == XmlPullParser.START_TAG && parser.name == "si") {
+                result.add(readText(parser, "si"))
+            }
+            event = parser.next()
+        }
+        return result
+    }
+
+    private fun parseSheet(xml: String, shared: List<String>): List<List<String>> {
+        val rows = mutableListOf<List<String>>()
+        val parser = Xml.newPullParser()
+        parser.setInput(xml.reader())
+        var event = parser.eventType
+        var cells: MutableMap<Int, String>? = null
+        var type: String? = null
+        var col = 0
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> when (parser.name) {
+                    "row" -> cells = mutableMapOf()
+                    "c" -> {
+                        type = parser.getAttributeValue(null, "t")
+                        col = columnIndex(parser.getAttributeValue(null, "r"))
+                    }
+                    "t" -> if (cells != null) cells!![col] = parser.nextText()
+                    "v" -> if (cells != null) {
+                        val raw = parser.nextText()
+                        cells!![col] = if (type == "s") shared.getOrElse(raw.toIntOrNull() ?: -1) { raw } else raw
+                    }
+                }
+                XmlPullParser.END_TAG -> when (parser.name) {
+                    "row" -> {
+                        cells?.let {
+                            if (it.isNotEmpty()) {
+                                val size = it.keys.max() + 1
+                                rows.add((0 until size).map { index -> it[index] ?: "" })
+                            }
+                        }
+                        cells = null
+                    }
+                    "c" -> type = null
+                }
+            }
+            event = parser.next()
+        }
+        return rows
+    }
+
+    private fun columnIndex(ref: String?): Int {
+        if (ref.isNullOrBlank()) return 0
+        var value = 0
+        for (ch in ref) {
+            if (ch.isLetter()) value = value * 26 + (ch.uppercaseChar() - 'A' + 1)
+            else break
+        }
+        return (value - 1).coerceAtLeast(0)
+    }
+
+    private fun readText(parser: XmlPullParser, outerTag: String): String {
+        val sb = StringBuilder()
+        var depth = 0
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> if (parser.name == "t") {
+                    sb.append(parser.nextText())
+                }
+                XmlPullParser.END_TAG -> if (parser.name == outerTag) break
+            }
+            event = parser.next()
+        }
+        return sb.toString()
+    }
+}

@@ -1,0 +1,279 @@
+package com.ledger.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import com.ledger.app.ui.theme.Navy
+import com.ledger.app.ui.theme.SurfaceWhite
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.ledger.app.data.local.TransactionEntity
+import com.ledger.app.data.model.TransactionType
+import com.ledger.app.data.repository.RateState
+import com.ledger.app.ui.LedgerState
+import com.ledger.app.ui.i18n.AppLanguage
+import com.ledger.app.ui.i18n.I18n
+import com.ledger.app.ui.MonthStats
+import com.ledger.app.ui.components.BottomBar
+import com.ledger.app.ui.components.BottomTab
+import androidx.compose.foundation.layout.statusBarsPadding
+import com.ledger.app.ui.components.LedgerHeader
+import com.ledger.app.ui.components.TopContentInset
+import com.ledger.app.ui.screens.add.AddScreen
+import com.ledger.app.ui.screens.bills.BillsStatsScreen
+import com.ledger.app.ui.screens.currency.CurrencyScreen
+import com.ledger.app.ui.screens.home.HomeScreen
+import com.ledger.app.ui.screens.profile.ProfileScreen
+import com.ledger.app.ui.screens.stats.StatsScreen
+import com.ledger.app.ui.theme.AppBg
+import com.ledger.app.ui.theme.ledgerBackdrop
+import com.ledger.app.ui.theme.LedgerTheme
+import com.ledger.app.ui.glass.GlassDesignPreview
+import com.ledger.app.ui.glass.StickyGlassHeader
+import com.ledger.app.ui.glass.StickyHeaderPreview
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.Calendar
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [33], qualifiers = "w411dp-h891dp-xxhdpi")
+class ScreenShotTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun sampleState(): LedgerState {
+        val now = Calendar.getInstance()
+        fun at(dayOffset: Int, hour: Int, min: Int): Long = (now.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, dayOffset)
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, min)
+        }.timeInMillis
+        val items = listOf(
+            TransactionEntity(id = 1, title = "午餐 · 公司楼下", amountMinor = 3800, currency = "CNY", cnyPerUnit = 1.0, cnyCents = 3800, type = "EXPENSE", category = "餐饮", occurredAt = at(0, 12, 24)),
+            TransactionEntity(id = 2, title = "地铁通勤", amountMinor = 600, currency = "CNY", cnyPerUnit = 1.0, cnyCents = 600, type = "EXPENSE", category = "交通", occurredAt = at(0, 8, 12)),
+            TransactionEntity(id = 3, title = "月度工资", amountMinor = 1820000, currency = "CNY", cnyPerUnit = 1.0, cnyCents = 1820000, type = "INCOME", category = "收入", occurredAt = at(-10, 9, 0)),
+            TransactionEntity(id = 4, title = "超市采购", amountMinor = 28600, currency = "CNY", cnyPerUnit = 1.0, cnyCents = 28600, type = "EXPENSE", category = "购物", occurredAt = at(-1, 19, 40)),
+            TransactionEntity(id = 5, title = "电影票", amountMinor = 7800, currency = "CNY", cnyPerUnit = 1.0, cnyCents = 7800, type = "EXPENSE", category = "娱乐", occurredAt = at(-1, 18, 5)),
+            TransactionEntity(id = 6, title = "房租", amountMinor = 420000, currency = "CNY", cnyPerUnit = 1.0, cnyCents = 420000, type = "EXPENSE", category = "住房", occurredAt = at(-6, 10, 0)),
+            TransactionEntity(id = 7, title = "香港咖啡", amountMinor = 10000, currency = "HKD", cnyPerUnit = 0.93, cnyCents = 9300, type = "EXPENSE", category = "餐饮", occurredAt = at(-2, 15, 30), dualCurrency = true)
+        )
+        val expense = items.filter { it.type == "EXPENSE" }.sumOf { it.cnyCents }
+        return LedgerState(
+            transactions = items,
+            month = MonthStats(expenseCents = expense, incomeCents = 1820000, lastMonthExpenseCents = 1180000),
+            categoryTotals = mapOf("餐饮" to 3800L, "交通" to 600L, "购物" to 28600L, "住房" to 420000L, "娱乐" to 7800L),
+            trend = listOf("6月" to 0L, "7月" to 320000L, "8月" to 460000L, "9月" to 210000L, "10月" to 1180000L, "11月" to expense)
+                .map { com.ledger.app.ui.DailyTrendPoint(it.first, it.second) },
+            rates = RateState(rates = mapOf("CNY" to 1.0, "USD" to 0.138, "EUR" to 0.127, "JPY" to 20.68, "GBP" to 0.108, "HKD" to 1.07), updatedAt = System.currentTimeMillis(), online = true)
+        )
+    }
+
+    @Composable
+    private fun Shell(tab: BottomTab, scrolled: Boolean = true, content: @Composable () -> Unit) {
+        Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+            Box(Modifier.fillMaxSize()) { content() }
+            Column(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth()) {
+                BottomBar(tab, {}, scrolled)
+            }
+            StickyGlassHeader(activated = scrolled, parentBlurred = true) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    LedgerHeader("11月")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun bottomBarPreview() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth()) {
+                        BottomBar(BottomTab.HOME, {}, false)
+                    }
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/31-bottom-bar.png")
+    }
+
+    @Test
+    fun home() {
+        compose.setContent { LedgerTheme { Shell(BottomTab.HOME) { HomeScreen(sampleState(), {}, {}, { _, _, _, _, _, _ -> }) } } }
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/01-home.png")
+    }
+
+    @Test
+    fun homeTop() {
+        compose.setContent { LedgerTheme { Shell(BottomTab.HOME, scrolled = false) { HomeScreen(sampleState(), {}, {}, { _, _, _, _, _, _ -> }) } } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/01-home-top.png")
+    }
+
+
+
+
+
+    @Test
+    fun homeTw() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        I18n.set(ctx, AppLanguage.ZH_TW)
+        compose.setContent { LedgerTheme { Shell(BottomTab.HOME) { HomeScreen(sampleState(), {}, {}, { _, _, _, _, _, _ -> }) } } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/13-home-tw.png")
+        I18n.set(ctx, AppLanguage.ZH)
+    }
+
+
+
+    @Test
+    fun addMultiCurrencyPreview() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop().statusBarsPadding()) {
+                    AddScreen(emptyList(), null, {}, {}, { code ->
+                            when (code) {
+                                "HKD" -> 0.93
+                                "USD" -> 7.2
+                                "EUR" -> 7.8
+                                else -> 1.0
+                            }
+                        }, { _, _, _, _, _, _, _, _ -> })
+                }
+            }
+        }
+        compose.onNodeWithText("多币种记账").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("0.00").performTextInput("100")
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/15-add-multi.png")
+    }
+
+
+    @Test
+    fun currencyGrid() {
+        compose.setContent {
+            LedgerTheme {
+                Column(Modifier.fillMaxSize().background(SurfaceWhite).padding(14.dp)) {
+                    Text("选择货币", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
+                    Spacer(Modifier.height(12.dp))
+                    com.ledger.app.ui.components.CurrencyGridContent(emptyList(), "USD", {}, Modifier.height(700.dp))
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/09-currency-grid.png")
+    }
+
+
+
+
+
+
+
+    @Test
+    fun bills() {
+        compose.setContent { LedgerTheme { Shell(BottomTab.STATS) { BillsStatsScreen(sampleState(), { _, _, _, _, _, _ -> }, {}) } } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/12-bills.png")
+    }
+
+    @Test
+    fun billsOnly() {
+        compose.setContent {
+            LedgerTheme {
+                Shell(BottomTab.HOME) {
+                    BillsStatsScreen(sampleState(), { _, _, _, _, _, _ -> }, {}, initialTab = 0, showTabSwitch = false)
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/12-bills-only.png")
+    }
+
+    @Test
+    fun add() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop().statusBarsPadding()) {
+                    AddScreen(emptyList(), null, {}, {}, { 1.0 }, { _, _, _, _, _, _, _, _ -> })
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/02-add.png")
+    }
+
+
+
+    @Test
+    fun stats() {
+        compose.setContent { LedgerTheme { Shell(BottomTab.STATS) { Box(Modifier.fillMaxSize().padding(top = TopContentInset)) { StatsScreen(sampleState()) } } } }
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/03-stats.png")
+    }
+
+    @Test
+    fun currency() {
+        compose.setContent { LedgerTheme { Shell(BottomTab.CURRENCY) { CurrencyScreen(sampleState(), {}, {}, { _, _, _, _ -> }, {}) } } }
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/04-currency.png")
+    }
+
+
+    @Test
+    fun profile() {
+        compose.setContent { LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, {}, {}, {}) } } }
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/05-profile.png")
+    }
+
+
+    @Test
+    fun glassDesignPreview() {
+        compose.setContent { LedgerTheme { GlassDesignPreview() } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/27-glass-design.png")
+    }
+
+    @Test
+    fun stickyHeaderTop() {
+        compose.setContent { LedgerTheme { StickyHeaderPreview(scrolled = false) } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/28-sticky-header-top.png")
+    }
+
+    @Test
+    fun stickyHeaderScrolled() {
+        compose.setContent { LedgerTheme { StickyHeaderPreview(scrolled = true) } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/28-sticky-header-scrolled.png")
+    }
+}

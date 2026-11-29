@@ -1,0 +1,476 @@
+package com.ledger.app.ui.screens.bills
+
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ledger.app.data.local.TransactionEntity
+import com.ledger.app.data.model.TransactionType
+import com.ledger.app.data.model.categoryOf
+import com.ledger.app.data.model.formatAmount
+import com.ledger.app.data.model.formatSigned
+import com.ledger.app.data.model.nameOf
+import com.ledger.app.data.model.symbolOf
+import com.ledger.app.ui.LedgerState
+import com.ledger.app.ui.components.CategoryBubble
+import com.ledger.app.ui.components.LedgerCard
+import com.ledger.app.ui.components.TopContentInset
+import com.ledger.app.ui.components.DialogActionPills
+import com.ledger.app.ui.components.StackedDangerActions
+import com.ledger.app.ui.i18n.Text
+import com.ledger.app.ui.screens.stats.StatsScreen
+import com.ledger.app.ui.screens.home.EditTransactionDialog
+import com.ledger.app.ui.components.TransactionDetailDialog
+import com.ledger.app.ui.theme.LedgerGlass
+import com.ledger.app.ui.theme.glassPanel
+import com.ledger.app.ui.theme.AppBg
+import com.ledger.app.ui.theme.Coral
+import com.ledger.app.ui.theme.LineGray
+import com.ledger.app.ui.theme.Mint
+import com.ledger.app.ui.theme.Navy
+import com.ledger.app.ui.theme.Slate
+import com.ledger.app.ui.theme.SurfaceWhite
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun BillsStatsScreen(
+    state: LedgerState,
+    onSaveEdit: (TransactionEntity, String, String, String, String, TransactionType) -> Unit,
+    onDelete: (Long) -> Unit,
+    onScrolledChange: (Boolean) -> Unit = {},
+    initialTab: Int = 0,
+    showTabSwitch: Boolean = true
+) {
+    var detail by remember { mutableStateOf<TransactionEntity?>(null) }
+    var editing by remember { mutableStateOf<TransactionEntity?>(null) }
+    var pendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
+    var tab by remember { mutableStateOf(initialTab) }
+    Column(Modifier.fillMaxSize().padding(top = TopContentInset)) {
+        if (showTabSwitch) Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp)
+                .glassPanel(shape = RoundedCornerShape(50), shadow = 10.dp, strong = true)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("账单", "统计").forEachIndexed { index, label ->
+                val active = tab == index
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (active) Navy else SurfaceWhite)
+                        .clickable { tab = index }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        label,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (active) SurfaceWhite else Slate
+                    )
+                }
+            }
+        }
+        if (tab == 0) {
+            BillsList(
+                state = state,
+                modifier = Modifier.weight(1f),
+                onOpen = { detail = it },
+                onRequestDelete = { pendingDelete = it },
+                onScrolledChange = onScrolledChange
+            )
+        } else {
+            Box(Modifier.weight(1f)) { StatsScreen(state, onScrolledChange = onScrolledChange) }
+        }
+    }
+
+    detail?.let { item ->
+        TransactionDetailDialog(
+            item = item,
+            customCurrencies = state.customCurrencies,
+            onClose = { detail = null },
+            onEdit = { detail = null; editing = item }
+        )
+    }
+    pendingDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            containerColor = LedgerGlass.dialogSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("删除这笔账目？", color = Navy, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "「${item.title}」${formatSigned(item.cnyCents, TransactionType.valueOf(item.type))}\n删除后不可恢复。",
+                    fontSize = 13.sp,
+                    color = Slate,
+                    lineHeight = 20.sp
+                )
+            },
+            confirmButton = {
+                StackedDangerActions(
+                    cancelText = "取消",
+                    confirmText = "删除",
+                    onCancel = { pendingDelete = null },
+                    onConfirm = {
+                        onDelete(item.id)
+                        pendingDelete = null
+                    }
+                )
+            },
+            dismissButton = {}
+        )
+    }
+    editing?.let { item ->
+        EditTransactionDialog(
+            item = item,
+            symbol = symbolOf(item.currency, state.customCurrencies),
+            currencyName = nameOf(item.currency, state.customCurrencies),
+            onDismiss = { editing = null },
+            onSave = { title, amountText, note, category, type ->
+                onSaveEdit(item, title, amountText, note, category, type)
+                editing = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun BillsList(
+    state: LedgerState,
+    modifier: Modifier = Modifier,
+    onOpen: (TransactionEntity) -> Unit,
+    onRequestDelete: (TransactionEntity) -> Unit,
+    onScrolledChange: (Boolean) -> Unit = {}
+) {
+    var openedId by remember { mutableStateOf<Long?>(null) }
+    val listState = rememberLazyListState()
+    val thresholdPx = with(LocalDensity.current) { 24.dp.roundToPx() }
+    val scrolled by remember(thresholdPx) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > thresholdPx }
+    }
+    LaunchedEffect(scrolled) { onScrolledChange(scrolled) }
+    val grouped = remember(state.transactions) {
+        state.transactions
+            .sortedByDescending { it.occurredAt }
+            .groupBy { startOfDay(it.occurredAt) }
+            .toList()
+            .sortedByDescending { it.first }
+    }
+    val monthSum = state.transactions.filter { it.type == TransactionType.EXPENSE.name }.sumOf { it.cnyCents }
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 132.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("全部账单", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
+                    Spacer(Modifier.height(2.dp))
+                    Text("共 ${state.transactions.size} 笔 · 按日期分组", fontSize = 10.sp, color = Slate)
+                }
+                Text(formatAmount(monthSum), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Coral)
+            }
+            Spacer(Modifier.height(2.dp))
+        }
+        if (grouped.isEmpty()) {
+            item {
+                LedgerCard {
+                    Text("还没有账目，去首页记一笔。", fontSize = 13.sp, color = Slate)
+                }
+            }
+        } else {
+            grouped.forEach { (day, items) ->
+                item(key = "group-$day") {
+                    // 日期头与当天的账目共用同一张玻璃卡片，视觉上完全连在一起
+                    LedgerCard(padding = PaddingValues(0.dp)) {
+                        Column {
+                            DateHeading(day = day, items = items)
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(LineGray.copy(alpha = 0.55f))
+                            )
+                            items.forEachIndexed { index, item ->
+                                BillRow(item = item, state = state, onOpen = onOpen)
+                                if (index != items.lastIndex) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 58.dp, end = 12.dp)
+                                            .height(1.dp)
+                                            .background(LineGray.copy(alpha = 0.7f))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateHeading(day: Long, items: List<TransactionEntity>) {
+    val expense = items.filter { it.type == TransactionType.EXPENSE.name }.sumOf { it.cnyCents }
+    val income = items.filter { it.type == TransactionType.INCOME.name }.sumOf { it.cnyCents }
+    val cal = Calendar.getInstance().apply { timeInMillis = day }
+    val now = Calendar.getInstance()
+    val yesterday = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+    val sameYear = cal.get(Calendar.YEAR) == now.get(Calendar.YEAR)
+    val dateText = SimpleDateFormat(if (sameYear) "M月d日" else "yyyy年M月d日", Locale.CHINA).format(Date(day))
+    val relative = when {
+        isSameDay(cal, now) -> "今天"
+        isSameDay(cal, yesterday) -> "昨天"
+        else -> ""
+    }
+    val weekday = listOf("周日", "周一", "周二", "周三", "周四", "周五", "周六")[
+        cal.get(Calendar.DAY_OF_WEEK) - 1
+    ]
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.White.copy(alpha = 0.34f))
+            .padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // 左侧蓝色竖条把日期这一栏从账单卡片中“提”出来
+        Box(
+            Modifier
+                .width(3.dp)
+                .height(18.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Color(0xFF1A6BFF))
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            listOf(relative, dateText).filter { it.isNotBlank() }.joinToString(" · "),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Navy,
+            maxLines = 1
+        )
+        Spacer(Modifier.width(6.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.74f))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        ) {
+            Text(weekday, fontSize = 8.sp, color = Navy.copy(alpha = 0.72f), fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.weight(1f))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            InlineDateStat(label = "支出", amount = formatAmount(expense), amountColor = Coral)
+            Text("·", fontSize = 8.sp, color = Slate.copy(alpha = 0.6f))
+            InlineDateStat(label = "收入", amount = formatAmount(income), amountColor = Color(0xFF0FAF7A))
+            Text("·", fontSize = 8.sp, color = Slate.copy(alpha = 0.6f))
+            Text(
+                com.ledger.app.ui.i18n.I18n.tr("共 {n} 笔").replace("{n}", items.size.toString()),
+                fontSize = 8.sp,
+                color = Slate,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun InlineDateStat(label: String, amount: String, amountColor: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 8.sp, color = Slate, maxLines = 1)
+        Spacer(Modifier.width(2.dp))
+        Text(amount, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = amountColor, maxLines = 1)
+    }
+}
+
+@Composable
+private fun SwipeableBillRow(
+    item: TransactionEntity,
+    state: LedgerState,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    onRequestDelete: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val offset = remember(item.id) { Animatable(0f) }
+    var dragOffset by remember(item.id) { mutableStateOf(0f) }
+    val revealPx = with(LocalDensity.current) { 82.dp.toPx() }
+    LaunchedEffect(expanded, revealPx) {
+        val target = if (expanded) -revealPx else 0f
+        offset.animateTo(target)
+        dragOffset = target
+    }
+    Box(Modifier.fillMaxWidth()) {
+        if (expanded || dragOffset < -4f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .width(82.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Coral.copy(alpha = 0.95f))
+                    .clickable {
+                        onRequestDelete()
+                        onExpandedChange(false)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Filled.Delete, contentDescription = "删除", tint = SurfaceWhite, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.height(3.dp))
+                    Text("删除", color = SurfaceWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        BillRow(
+            item = item,
+            state = state,
+            modifier = Modifier
+                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .background(Color.White)
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta ->
+                        dragOffset = (dragOffset + delta).coerceIn(-revealPx, 0f)
+                        scope.launch { offset.snapTo(dragOffset) }
+                    },
+                    onDragStopped = {
+                        val open = dragOffset <= -revealPx * 0.45f
+                        onExpandedChange(open)
+                        if (!open) {
+                            scope.launch {
+                                offset.animateTo(0f)
+                                dragOffset = 0f
+                            }
+                        }
+                    }
+                ),
+            onOpen = {
+                if (expanded) onExpandedChange(false) else onClick()
+            }
+        )
+    }
+}
+
+@Composable
+private fun BillRow(
+    item: TransactionEntity,
+    state: LedgerState,
+    modifier: Modifier = Modifier,
+    onOpen: (TransactionEntity) -> Unit
+) {
+    val symbol = symbolOf(item.currency, state.customCurrencies)
+    val time = SimpleDateFormat("HH:mm:ss", Locale.CHINA).format(Date(item.occurredAt))
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { onOpen(item) }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CategoryBubble(categoryOf(item.category), size = 36.dp, iconSize = 17.dp)
+        Spacer(Modifier.size(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                item.title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = Navy,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                if (item.dualCurrency && item.currency != "CNY")
+                    "${item.category} · $time · 原 ${formatAmount(item.cnyCents)} · ${nameOf(item.currency, state.customCurrencies)}"
+                else "${item.category} · $time",
+                fontSize = 10.sp,
+                color = Slate,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = if (item.dualCurrency && item.currency != "CNY")
+                formatSigned(item.amountMinor, TransactionType.valueOf(item.type), symbol)
+            else formatSigned(item.cnyCents, TransactionType.valueOf(item.type)),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = if (item.type == TransactionType.INCOME.name) Mint else Coral
+        )
+    }
+}
+
+private fun startOfDay(epoch: Long): Long = (Calendar.getInstance().apply {
+    timeInMillis = epoch
+    set(Calendar.HOUR_OF_DAY, 0)
+    set(Calendar.MINUTE, 0)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+}).timeInMillis
+
+private fun isSameDay(a: Calendar, b: Calendar): Boolean =
+    a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)

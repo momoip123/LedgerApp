@@ -1,0 +1,56 @@
+package com.ledger.app
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.isDialog
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.ledger.app.data.local.TransactionEntity
+import com.ledger.app.ui.screens.home.EditTransactionDialog
+import com.ledger.app.ui.components.LanguageDialog
+import androidx.test.core.app.ApplicationProvider
+import com.ledger.app.ui.theme.LedgerTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [33], qualifiers = "w411dp-h891dp-xxhdpi")
+class DialogPreviewTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun editDialog() {
+        val item = TransactionEntity(
+            id = 1L,
+            title = "餐饮",
+            amountMinor = 5800,
+            currency = "CNY",
+            cnyPerUnit = 1.0,
+            cnyCents = 5800,
+            type = "EXPENSE",
+            category = "餐饮",
+            note = "",
+            occurredAt = System.currentTimeMillis(),
+            dualCurrency = false
+        )
+        compose.setContent {
+            LedgerTheme {
+                EditTransactionDialog(item, "¥", "人民币", onDismiss = {}, onSave = { _, _, _, _, _ -> })
+            }
+        }
+        compose.waitForIdle()
+        compose.onNode(isDialog()).captureRoboImage("app/app/build/outputs/screenshots/20-edit-dialog.png")
+    }
+
+    @Test
+    fun languageDialog() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        compose.setContent { LedgerTheme { LanguageDialog(context = context, onDismiss = {}) } }
+        compose.waitForIdle()
+        compose.onNode(isDialog()).captureRoboImage("app/app/build/outputs/screenshots/21-language-dialog.png")
+    }
+}

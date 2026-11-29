@@ -1,0 +1,468 @@
+package com.ledger.app.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.ledger.app.LedgerApplication
+import com.ledger.app.data.local.TransactionEntity
+import com.ledger.app.data.BillFileIO
+import com.ledger.app.data.model.Category
+import com.ledger.app.data.model.CurrencyInfo
+import com.ledger.app.data.model.TransactionType
+import com.ledger.app.data.model.allCategories
+import com.ledger.app.data.model.monthRange
+import com.ledger.app.data.repository.RateState
+import com.ledger.app.data.repository.TransactionRepository
+import com.ledger.app.data.settings.SettingsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+data class MonthStats(
+    val expenseCents: Long = 0,
+    val incomeCents: Long = 0,
+    val lastMonthExpenseCents: Long = 0
+) {
+    val compareText: String
+        get() = if (lastMonthExpenseCents <= 0) "环比 --" else {
+            val delta = (expenseCents - lastMonthExpenseCents) * 100.0 / lastMonthExpenseCents
+            val rounded = Math.round(delta).toInt()
+            "环比 ${if (rounded <= 0) "" else "+"}${rounded}%"
+        }
+}
+
+data class DailyTrendPoint(val label: String, val expenseCents: Long)
+
+data class LedgerState(
+    val transactions: List<TransactionEntity> = emptyList(),
+    val month: MonthStats = MonthStats(),
+    val categoryTotals: Map<String, Long> = emptyMap(),
+    val trend: List<DailyTrendPoint> = emptyList(),
+    val rates: RateState = RateState(),
+    val customCurrencies: List<CurrencyInfo> = emptyList(),
+    val reminderEnabled: Boolean = true,
+    val darkCard: Boolean = true,
+    val converterCurrency: String = "USD",
+    val rateApiUrl: String = "",
+    val rateApiKey: String = ""
+) {
+    val monthCount: Int get() = transactions.count { it.occurredAt >= monthRange().first }
+    val monthExpense: Long get() = month.expenseCents
+    val monthIncome: Long get() = month.incomeCents
+    val budgetCents: Long get() = 15_000_00L
+    val budgetRatio: Float get() = if (budgetCents <= 0) 0f else (monthExpense.toFloat() / budgetCents).coerceIn(0f, 1f)
+    val totalExpenseAllTime: Long get() = transactions.filter { it.type == TransactionType.EXPENSE.name }.sumOf { it.cnyCents }
+}
+
+class LedgerViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val container = (application as LedgerApplication).container
+    private val transactions: TransactionRepository = container.transactionRepository
+    private val settings: SettingsRepository = container.settingsRepository
+    private val currencyRepo = container.currencyRepository
+
+    private data class SettingsSnapshot(
+        val reminder: Boolean,
+        val darkCard: Boolean,
+        val converter: String,
+        val rateApiUrl: String,
+        val rateApiKey: String
+    )
+
+    private val settingsFlow = combine(
+        settings.reminderEnabled,
+        settings.darkCard,
+        settings.converterCurrency,
+        settings.rateApiUrl,
+        settings.rateApiKey
+    ) { reminder, dark, converter, url, key ->
+        SettingsSnapshot(reminder, dark, converter, url, key)
+    }
+
+    init {
+        viewModelScope.launch {
+            currencyRepo.restoreCache()
+            // App 打开即按「我的 → 汇率 API」拉取；停留期间每 15 分钟自动刷新
+            while (true) {
+                currencyRepo.refresh()
+                delay(15 * 60 * 1000L)
+            }
+        }
+    }
+
+    val state: StateFlow<LedgerState> = combine(
+        transactions.transactions,
+        currencyRepo.state,
+        currencyRepo.customCurrencies,
+        settingsFlow
+    ) { list, rates, custom, settingsTriple ->
+        buildState(list, rates, custom, settingsTriple)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LedgerState())
+
+    private fun buildState(
+        list: List<TransactionEntity>,
+        rates: RateState,
+        custom: List<CurrencyInfo>,
+        settings: SettingsSnapshot
+    ): LedgerState {
+        val (rangeStart, rangeEnd) = monthRange()
+        val (lastStart, lastEnd) = monthRange(-1)
+
+        val thisMonth = list.filter { it.occurredAt in rangeStart until rangeEnd }
+        val expense = thisMonth.filter { it.type == TransactionType.EXPENSE.name }.sumOf { it.cnyCents }
+        val income = thisMonth.filter { it.type == TransactionType.INCOME.name }.sumOf { it.cnyCents }
+        val lastExpense = list.filter {
+            it.type == TransactionType.EXPENSE.name && it.occurredAt in lastStart until lastEnd
+        }.sumOf { it.cnyCents }
+
+        val categoryTotals = thisMonth
+            .filter { it.type == TransactionType.EXPENSE.name }
+            .groupBy { it.category }
+            .mapValues { entry -> entry.value.sumOf { it.cnyCents } }
+
+        val trend = (5 downTo 0).map { offset ->
+            val (start, end) = monthRange(-offset)
+            val cal = Calendar.getInstance().apply { timeInMillis = start }
+            val label = SimpleDateFormat("M月", Locale.CHINA).format(Date(start))
+            DailyTrendPoint(
+                label = label,
+                expenseCents = list.filter {
+                    it.type == TransactionType.EXPENSE.name && it.occurredAt in start until end
+                }.sumOf { it.cnyCents }
+            )
+        }
+
+        return LedgerState(
+            transactions = list,
+            month = MonthStats(expense, income, lastExpense),
+            categoryTotals = categoryTotals,
+            trend = trend,
+            rates = rates,
+            customCurrencies = custom,
+            reminderEnabled = settings.reminder,
+            darkCard = settings.darkCard,
+            converterCurrency = settings.converter,
+            rateApiUrl = settings.rateApiUrl,
+            rateApiKey = settings.rateApiKey
+        )
+    }
+
+    fun addTransaction(
+        title: String,
+        note: String,
+        amountText: String,
+        currency: String,
+        type: TransactionType,
+        category: String,
+        occurredAt: Long,
+        dualCurrency: Boolean = false,
+        onDone: () -> Unit
+    ) {
+        val amount = amountText.replace(",", "").toDoubleOrNull() ?: return
+        if (amount <= 0) return
+        val cnyPerUnit = currencyRepo.cnyPerUnit(currency, state.value.customCurrencies)
+        viewModelScope.launch {
+            transactions.add(
+                title = title.ifBlank { category },
+                note = note,
+                amountMinor = Math.round(amount * 100),
+                currency = currency,
+                cnyPerUnit = cnyPerUnit,
+                type = type,
+                category = category,
+                occurredAt = occurredAt,
+                dualCurrency = dualCurrency
+            )
+            withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
+    fun updateTransaction(
+        id: Long,
+        title: String,
+        note: String,
+        amountText: String,
+        currency: String,
+        type: TransactionType,
+        category: String,
+        occurredAt: Long,
+        onDone: () -> Unit
+    ) {
+        val amount = amountText.replace(",", "").toDoubleOrNull() ?: return
+        if (amount <= 0) return
+        val cnyPerUnit = currencyRepo.cnyPerUnit(currency, state.value.customCurrencies)
+        viewModelScope.launch {
+            transactions.update(
+                id = id,
+                title = title.ifBlank { category },
+                note = note,
+                amountMinor = Math.round(amount * 100),
+                currency = currency,
+                cnyPerUnit = cnyPerUnit,
+                type = type,
+                category = category,
+                occurredAt = occurredAt
+            )
+            withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
+    fun deleteTransaction(id: Long) {
+        viewModelScope.launch { transactions.delete(id) }
+    }
+
+    fun refreshRates() {
+        viewModelScope.launch { currencyRepo.refresh() }
+    }
+
+    fun saveRateApi(url: String, key: String) {
+        viewModelScope.launch {
+            settings.setRateApi(url, key)
+            currencyRepo.refresh()
+        }
+    }
+
+    fun addCustomCurrency(code: String, symbol: String, name: String, cnyPerUnit: Double, onDone: () -> Unit = {}) {
+        if (code.isBlank() || cnyPerUnit <= 0) return
+        viewModelScope.launch {
+            currencyRepo.addCustom(code, symbol, name, cnyPerUnit)
+            withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
+    fun removeCustomCurrency(code: String) {
+        viewModelScope.launch { currencyRepo.removeCustom(code) }
+    }
+
+    fun setReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch { settings.setReminderEnabled(enabled) }
+    }
+
+    fun setDarkCard(enabled: Boolean) {
+        viewModelScope.launch { settings.setDarkCard(enabled) }
+    }
+
+    fun setConverterCurrency(code: String) {
+        viewModelScope.launch { settings.setConverterCurrency(code) }
+    }
+
+    fun convert(amountCny: Double, code: String, custom: List<CurrencyInfo>): Double {
+        val perCny = if (code == "CNY") 1.0 else {
+            val cnyPerUnit = currencyRepo.cnyPerUnit(code, custom)
+            if (cnyPerUnit == 0.0) 0.0 else 1.0 / cnyPerUnit
+        }
+        return amountCny * perCny
+    }
+
+    fun cnyPerUnit(code: String, custom: List<CurrencyInfo>): Double =
+        currencyRepo.cnyPerUnit(code, custom)
+
+    fun symbolFor(code: String, custom: List<CurrencyInfo>): String =
+        currencyRepo.symbolFor(code, custom)
+
+    fun exportBills(uri: Uri, excel: Boolean, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = runCatching {
+                val rows: List<TransactionEntity> = transactions.transactions.first()
+                val data = mutableListOf<List<String>>()
+                data.add(BillFileIO.HEADER)
+                val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+                val amountFmt = java.text.DecimalFormat("0.00")
+                rows.sortedBy { it.occurredAt }.forEach { item ->
+                    data.add(
+                        listOf(
+                            sdf.format(Date(item.occurredAt)),
+                            if (item.type == TransactionType.INCOME.name) "收入" else "支出",
+                            item.category,
+                            item.title,
+                            amountFmt.format(item.amountMinor / 100.0),
+                            item.currency,
+                            amountFmt.format(item.cnyCents / 100.0),
+                            item.note
+                        )
+                    )
+                }
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { stream ->
+                        if (excel) BillFileIO.writeXlsx(data, stream) else BillFileIO.writeCsv(data, stream)
+                    }
+                }
+                true
+            }.getOrElse { false }
+            withContext(Dispatchers.Main) { onDone(ok) }
+        }
+    }
+
+    fun importBills(uri: Uri, excel: Boolean, onDone: (Int, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching {
+                val rows = withContext(Dispatchers.IO) {
+                    val bytes = getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?.use { it.readBytes() } ?: ByteArray(0)
+                    BillFileIO.readRows(bytes)
+                }
+                if (rows.isEmpty()) return@runCatching 0 to "文件是空的，或者没有读取权限"
+                // 兼容微信 / 支付宝 / 本应用三种导出：表头不一定在第一行
+                val headerIndex = rows.indexOfFirst { row ->
+                    val joined = row.joinToString("|") { it.trim() }
+                    joined.contains("金额") &&
+                        (joined.contains("交易时间") || joined.contains("日期")) &&
+                        (joined.contains("收/支") || joined.contains("类型"))
+                }
+                if (headerIndex < 0) {
+                    return@runCatching 0 to "文件格式不对：没找到表头（需要包含交易时间/日期、收/支/类型、金额）"
+                }
+                val header = rows[headerIndex].map { it.trim().replace(" ", "") }
+                fun col(vararg names: String): Int = header.indexOfFirst { h ->
+                    names.any { name -> h == name || h.startsWith(name) }
+                }
+                fun value(row: List<String>, index: Int): String =
+                    if (index in row.indices) row[index].trim() else ""
+
+                val dateCol = col("交易时间", "日期", "时间")
+                val typeCol = col("收/支", "类型", "收支")
+                val amountCol = col("金额")
+                val titleCol = col("标题", "交易对方", "对方")
+                val categoryCol = col("分类", "交易分类")
+                val noteCol = col("备注")
+                val goodsCol = col("商品说明", "商品")
+                val currencyCol = col("币种")
+                val cnyCol = col("折合人民币")
+
+                val custom = state.value.customCurrencies
+                val sdfPatterns = listOf(
+                    "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy/MM/dd HH:mm",
+                    "yyyy-MM-dd", "yyyy/MM/dd"
+                )
+                val entities = mutableListOf<TransactionEntity>()
+                var skipped = 0
+                rows.drop(headerIndex + 1).forEach { row ->
+                    if (row.all { it.isBlank() }) return@forEach
+                    val typeText = value(row, typeCol)
+                    if (typeText.contains("不计") || typeText.contains("中性")) {
+                        skipped++
+                        return@forEach
+                    }
+                    val rawAmount = value(row, amountCol)
+                        .replace(",", "").replace("¥", "").replace("元", "").replace(" ", "")
+                    val amount = rawAmount.toDoubleOrNull() ?: return@forEach
+                    if (amount <= 0) return@forEach
+                    val isIncome = typeText.contains("收入")
+                    val currency = value(row, currencyCol).ifBlank { "CNY" }.uppercase()
+                    val cny = value(row, cnyCol).replace(",", "").toDoubleOrNull()
+                        ?: if (currency == "CNY") amount else amount * currencyRepo.cnyPerUnit(currency, custom)
+                    val occurredAt = parseDate(value(row, dateCol), sdfPatterns) ?: System.currentTimeMillis()
+                    val category = value(row, categoryCol).let { mapCategory(it) }
+                        .ifBlank { inferCategory(value(row, titleCol) + value(row, goodsCol), isIncome) }
+                    val title = value(row, titleCol).ifBlank {
+                        value(row, goodsCol).take(20).ifBlank { category }
+                    }
+                    val noteParts = listOf(value(row, noteCol), value(row, goodsCol))
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() && it != title && it != "/" }
+                        .distinct()
+                    val perUnit = if (amount > 0) cny / amount else 1.0
+                    entities.add(
+                        TransactionEntity(
+                            title = title,
+                            note = noteParts.joinToString(" · "),
+                            amountMinor = Math.round(amount * 100),
+                            currency = currency,
+                            cnyPerUnit = perUnit,
+                            cnyCents = Math.round(cny * 100),
+                            type = if (isIncome) TransactionType.INCOME.name else TransactionType.EXPENSE.name,
+                            category = category,
+                            occurredAt = occurredAt
+                        )
+                    )
+                }
+                if (entities.isNotEmpty()) transactions.insertAll(entities)
+                entities.size to null
+            }.getOrElse { 0 to "读取失败：${it.message ?: "未知错误"}" }
+            withContext(Dispatchers.Main) { onDone(result.first, result.second) }
+        }
+    }
+
+    private fun parseDate(text: String, patterns: List<String>): Long? {
+        if (text.isBlank()) return null
+        text.replace(",", "").toDoubleOrNull()?.let { serial ->
+            if (serial in 20000.0..80000.0) return excelSerialToMillis(serial)
+        }
+        patterns.forEach { pattern ->
+            runCatching {
+                val fmt = SimpleDateFormat(pattern, Locale.CHINA).apply { isLenient = false }
+                return fmt.parse(text)?.time
+            }
+        }
+        return null
+    }
+
+    /** Excel 日期序列号（微信账单的交易时间是这种格式）转本地时间戳 */
+    private fun excelSerialToMillis(serial: Double): Long {
+        val days = Math.floor(serial).toInt()
+        val seconds = Math.round((serial - days) * 86400.0)
+        val cal = java.util.GregorianCalendar(1899, 11, 30).apply {
+            add(java.util.Calendar.DAY_OF_MONTH, days)
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        return cal.timeInMillis + seconds * 1000L
+    }
+
+    private fun mapCategory(raw: String): String {
+        val text = raw.trim()
+        val direct = allCategories.firstOrNull { c ->
+            c.label == text || c.subcategories.any { it == text }
+        }
+        if (direct != null) {
+            return if (direct.label == text) direct.key else "${direct.key} · $text"
+        }
+        return when {
+            text.contains("餐") || text.contains("美食") || text.contains("饮") -> "餐饮"
+            text.contains("交通") || text.contains("出行") -> "交通"
+            text.contains("居家") || text.contains("住房") || text.contains("房") -> "居住"
+            text.contains("休闲") || text.contains("娱乐") || text.contains("文化") -> "娱乐"
+            text.contains("购物") || text.contains("日用") || text.contains("服饰") || text.contains("百货") -> "购物"
+            text.contains("医疗") || text.contains("药") -> "医疗健康"
+            text.contains("教育") || text.contains("学费") || text.contains("课程") -> "教育学习"
+            text.contains("话费") || text.contains("流量") || text.contains("快递") -> "通讯"
+            text.contains("保险") || text.contains("手续费") -> "金融保险"
+            text.contains("收入") || text.contains("转账") || text.contains("红包") -> "其他收入"
+            else -> ""
+        }
+    }
+
+    private fun inferCategory(text: String, isIncome: Boolean): String {
+        if (isIncome) return "其他收入"
+        val mapped = mapCategory(text)
+        if (mapped.isNotBlank()) return mapped
+        val keywords = listOf(
+            "餐" to "餐饮", "饭" to "餐饮", "茶" to "餐饮", "咖啡" to "餐饮", "外卖" to "餐饮",
+            "美团" to "餐饮", "汉堡" to "餐饮", "披萨" to "餐饮", "小吃" to "餐饮",
+            "地铁" to "交通", "公交" to "交通", "出行" to "交通", "打车" to "交通", "滴滴" to "交通",
+            "高铁" to "交通", "火车" to "交通", "机票" to "交通", "加油" to "交通",
+            "房租" to "居住", "物业" to "居住", "水费" to "居住", "电费" to "居住",
+            "电影" to "娱乐", "游戏" to "娱乐", "视频" to "娱乐", "音乐" to "娱乐",
+            "淘宝" to "购物", "拼多多" to "购物", "1688" to "购物", "超市" to "购物",
+            "商城" to "购物", "购物" to "购物", "便利店" to "购物"
+        )
+        keywords.forEach { (keyword, category) -> if (text.contains(keyword, true)) return category }
+        return "购物"
+    }
+
+    val categories: List<Category> = allCategories
+}
