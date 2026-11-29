@@ -1,5 +1,10 @@
 package com.ledger.app.ui.screens.currency
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,8 +29,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -36,7 +44,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -62,7 +72,10 @@ import com.ledger.app.ui.theme.Slate
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.sin
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CurrencyScreen(
     state: LedgerState,
@@ -97,6 +110,33 @@ fun CurrencyScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         Spacer(Modifier.height(88.dp))
+        val pullState = rememberPullToRefreshState()
+
+        PullToRefreshBox(
+            isRefreshing = state.rates.loading,
+            onRefresh = onRefresh,
+            state = pullState,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            indicator = {
+                val shown = state.rates.loading || pullState.distanceFraction > 0.01f
+                val offset = if (state.rates.loading) 56f else pullState.distanceFraction * 56f
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .graphicsLayer {
+                            translationY = offset * density
+                            alpha = if (shown) 1f else 0f
+                        }
+                        .shadow(8.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .padding(horizontal = 16.dp, vertical = 11.dp)
+                ) {
+                    ThreeDots(color = Color(0xFF2E6BE6))
+                }
+            }
+        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
 
         // 基准货币选择
         Column(
@@ -168,9 +208,15 @@ fun CurrencyScreen(
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Refresh, "刷新", tint = Slate, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (state.rates.loading) "刷新中" else "刷新", fontSize = 11.sp, color = Slate)
+                    if (state.rates.loading) {
+                        ThreeDots(color = Color(0xFF2E6BE6), dot = 4.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("刷新中", fontSize = 11.sp, color = Slate)
+                    } else {
+                        Icon(Icons.Filled.Refresh, "刷新", tint = Slate, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("刷新", fontSize = 11.sp, color = Slate)
+                    }
                 }
             }
         }
@@ -178,7 +224,7 @@ fun CurrencyScreen(
         Spacer(Modifier.height(8.dp))
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 150.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -210,6 +256,8 @@ fun CurrencyScreen(
                     Text("添加自定义货币", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Navy)
                 }
             }
+        }
+    }
         }
     }
 
@@ -268,6 +316,34 @@ private fun formatRate(value: Double): String {
         else -> String.format(Locale.CHINA, "%.6f", value)
     }
     return text.trimEnd('0').trimEnd('.')
+}
+
+@Composable
+private fun ThreeDots(color: Color, dot: androidx.compose.ui.unit.Dp = 6.dp) {
+    val transition = rememberInfiniteTransition(label = "rateRefreshDots")
+    val t by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        label = "rateRefreshDotPhase"
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(3) { index ->
+            val phase = (t + index * 0.33f) % 1f
+            val scale = 0.62f + 0.38f * sin(phase * PI).toFloat()
+            Box(
+                modifier = Modifier
+                    .size(dot)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 0.45f + 0.55f * scale
+                    }
+                    .clip(CircleShape)
+                    .background(color)
+            )
+        }
+    }
 }
 
 @Composable
