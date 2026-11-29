@@ -268,7 +268,7 @@ class MainActivity : ComponentActivity() {
                         topActive = true,
                         topHeight = 92.dp,
                         bottomHeight = 124.dp,
-                        topBlurRadius = 18.dp,
+                        topBlurRadius = 24.dp,
                         topContent = {
                             StickyGlassHeader(
                                 modifier = Modifier.fillMaxHeight(),

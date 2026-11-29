@@ -54,7 +54,7 @@ import com.ledger.app.ui.theme.LineGray
  */
 object StickyGlassHeaderDefaults {
     val Threshold: Dp = 50.dp
-    val BlurRadius: Dp = 18.dp
+    val BlurRadius: Dp = 24.dp
     val ContentInset: Dp = 92.dp
 }
 
@@ -118,9 +118,9 @@ fun StickyGlassHeader(
                     // 2) 半透明白玻璃：上浓下淡，让下方的真实模糊透出来
                     // 之前顶部 0.86 的白膜几乎盖住模糊，看起来像纯白挡板；
                     // 这里压低到 0.58，并让 alpha 一路降到 0.14，保留磨砂透视感。
-                    val topAlpha = if (blurred) 0.58f else 0.98f
-                    val midAlpha = if (blurred) 0.40f else 0.94f
-                    val bottomAlpha = if (blurred) 0.14f else 0.82f
+                    val topAlpha = if (blurred) 0.32f else 0.98f
+                    val midAlpha = if (blurred) 0.20f else 0.94f
+                    val bottomAlpha = if (blurred) 0.06f else 0.82f
                     drawRect(
                         Brush.verticalGradient(
                             0f to Color.White.copy(alpha = topAlpha * progress),

@@ -282,8 +282,8 @@ fun BottomBar(
                     // 有 GPU 实时模糊时保留 0.55 的玻璃透感；无模糊能力时加厚白膜，避免下层文字穿透
                     if (GlassPerformance.blurEnabled) {
                         Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = 0.68f),
-                            1f to Color.White.copy(alpha = 0.80f)
+                            0f to Color.White.copy(alpha = 0.48f),
+                            1f to Color.White.copy(alpha = 0.58f)
                         )
                     } else {
                         Brush.verticalGradient(
@@ -582,7 +582,7 @@ fun LiquidGlassLayer(
     bottomHeight: Dp,
     topContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
     bottomContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
-    topBlurRadius: Dp = 18.dp
+    topBlurRadius: Dp = 24.dp
 ) {
     val density = LocalDensity.current
     val radius = with(density) { topBlurRadius.toPx() }
@@ -605,7 +605,7 @@ fun LiquidGlassLayer(
                     val topPx = topHeight.toPx()
                     if (topAlpha > 0f) {
                         // 顶部主体区域：实打实的高斯模糊
-                        val fadePx = 16.dp.toPx().coerceAtMost(topPx * 0.28f)
+                        val fadePx = 20.dp.toPx().coerceAtMost(topPx * 0.3f)
                         val solidBottom = (topPx - fadePx).coerceAtLeast(0f)
                         clipRect(right = size.width, bottom = solidBottom) {
                             blurLayer.alpha = topAlpha
@@ -628,10 +628,25 @@ fun LiquidGlassLayer(
                         blurLayer.alpha = 1f
                     }
                     val bottomPx = bottomHeight.toPx()
-                    clipRect(top = size.height - bottomPx, bottom = size.height) {
-                        translate(top = -(size.height - bottomPx)) {
-                            drawLayer(blurLayer)
+                    val bottomTop = size.height - bottomPx
+                    val bottomFade = 20.dp.toPx().coerceAtMost(bottomPx * 0.3f)
+                    // 底部导航上方 20dp 羽化，避免一条生硬的分界线
+                    if (bottomFade > 0f) {
+                        val steps = 8
+                        val slice = bottomFade / steps
+                        for (i in 0 until steps) {
+                            clipRect(
+                                top = bottomTop + slice * i,
+                                bottom = bottomTop + slice * (i + 1)
+                            ) {
+                                blurLayer.alpha = (i + 1f) / steps
+                                drawLayer(blurLayer)
+                            }
                         }
+                    }
+                    clipRect(top = bottomTop + bottomFade, bottom = size.height) {
+                        blurLayer.alpha = 1f
+                        drawLayer(blurLayer)
                     }
                 }
                 drawContent()
