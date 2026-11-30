@@ -35,6 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -191,12 +194,27 @@ private fun CurrencyChip(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(92.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) Blue.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.82f))
-            .border(1.dp, if (selected) Blue else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(18.dp))
+            .height(96.dp)
+            .shadow(
+                8.dp,
+                RoundedCornerShape(24.dp),
+                clip = false,
+                ambientColor = Color(0x10000000),
+                spotColor = Color(0x0A000000)
+            )
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                if (selected) {
+                    Brush.verticalGradient(listOf(Blue.copy(alpha = 0.20f), Blue.copy(alpha = 0.12f)))
+                } else {
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.74f), Color(0xFFF8FBFF).copy(alpha = 0.56f))
+                    )
+                }
+            )
+            .border(1.dp, if (selected) Blue else Color.White.copy(alpha = 0.62f), RoundedCornerShape(24.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 4.dp),
+            .padding(vertical = 9.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
