@@ -843,7 +843,7 @@ private fun PeriodTabs(selected: ReportPeriod, onSelect: (ReportPeriod) -> Unit)
             .padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        ReportPeriod.entries.forEach { p ->
+        listOf(ReportPeriod.WEEK, ReportPeriod.MONTH, ReportPeriod.YEAR).forEach { p ->
             val active = p == selected
             Box(
                 modifier = Modifier
@@ -896,7 +896,7 @@ private fun FilterBar(
                         .clip(RoundedCornerShape(50))
                         .background(if (active) OptionBlue else Color.Transparent)
                         .clickable { onMode(type) }
-                        .padding(horizontal = 15.dp, vertical = 5.dp)
+                        .padding(horizontal = 16.dp, vertical = 3.dp)
                 ) {
                     Text(
                         type.label,
