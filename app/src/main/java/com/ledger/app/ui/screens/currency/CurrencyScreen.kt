@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledger.app.data.model.CurrencyInfo
 import com.ledger.app.data.model.currencyNames
+import com.ledger.app.data.model.flagOf
 import com.ledger.app.data.model.fallbackRates
 import com.ledger.app.data.model.nameOf
 import com.ledger.app.data.model.symbolOf
@@ -140,41 +141,44 @@ fun CurrencyScreen(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .shadow(10.dp, RoundedCornerShape(26.dp), clip = false, ambientColor = Color(0x14000000), spotColor = Color(0x0F000000))
+                .clip(RoundedCornerShape(26.dp))
                 .background(Color.White.copy(alpha = 0.94f))
-                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { picker = true },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    modifier = Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFEAF3FF)),
+                    modifier = Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFF6F3FF)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(symbolOf(base, customCurrencies), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF2E6BE6))
+                    Text(flagOf(base), fontSize = 23.sp)
                 }
-                Spacer(Modifier.width(9.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("基准货币", fontSize = 9.sp, color = Slate)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("$base · ${nameOf(base, customCurrencies)}", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
-                        Spacer(Modifier.width(3.dp))
-                        Icon(Icons.Filled.KeyboardArrowDown, null, tint = Slate, modifier = Modifier.size(15.dp))
+                        Text(nameOf(base, customCurrencies), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
+                        Spacer(Modifier.width(5.dp))
+                        Text(base, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
                     }
+                    Spacer(Modifier.height(3.dp))
+                    Text("基准货币 · 点击切换", fontSize = 10.sp, color = Slate)
                 }
+                Icon(Icons.Filled.KeyboardArrowDown, null, tint = Slate, modifier = Modifier.size(18.dp))
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(Color(0xFFF3F8FD))
-                    .padding(horizontal = 11.dp, vertical = 7.dp),
+                    .padding(horizontal = 13.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("金额", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Slate)
-                Spacer(Modifier.width(8.dp))
+                Text("金额", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+                Spacer(Modifier.width(10.dp))
                 BasicTextField(
                     value = amountText,
                     onValueChange = { text ->
@@ -182,15 +186,15 @@ fun CurrencyScreen(
                         if (filtered.length <= 10) amountText = filtered
                     },
                     singleLine = true,
-                    textStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Navy),
+                    textStyle = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Navy),
                     cursorBrush = SolidColor(Navy),
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
-                        if (amountText.isEmpty()) Text("1", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Slate.copy(alpha = 0.7f))
+                        if (amountText.isEmpty()) Text("1", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Slate.copy(alpha = 0.7f))
                         inner()
                     }
                 )
-                Text(base, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Slate)
+                Text(base, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Slate)
             }
         }
 
@@ -236,19 +240,21 @@ fun CurrencyScreen(
             state = listState,
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 150.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(allCodes, key = { it }) { code ->
                 val targetCny = cnyPerUnit(code)
-                val value = if (baseCny > 0.0 && targetCny > 0.0) (baseCny / targetCny) * amount else 0.0
+                val rate = if (baseCny > 0.0 && targetCny > 0.0) baseCny / targetCny else 0.0
+                val value = rate * amount
                 RateRow(
-                    symbol = symbolOf(code, customCurrencies),
+                    flag = flagOf(code),
                     code = code,
                     name = nameOf(code, customCurrencies),
                     value = if (value > 0.0) formatRate(value) else "—",
-                    isCustom = false,
-                    onClick = { onSelectCurrency(code) },
-                    onDelete = null
+                    base = base,
+                    baseToTarget = if (rate > 0.0) formatConversion(rate) else "—",
+                    targetToBase = if (rate > 0.0) formatConversion(1.0 / rate) else "—",
+                    onClick = { onSelectCurrency(code) }
                 )
             }
         }
@@ -312,49 +318,57 @@ private fun ThreeDots(color: Color, dot: androidx.compose.ui.unit.Dp = 6.dp) {
 
 @Composable
 private fun RateRow(
-    symbol: String,
+    flag: String,
     code: String,
     name: String,
     value: String,
-    isCustom: Boolean,
-    onClick: () -> Unit,
-    onDelete: (() -> Unit)?
+    base: String,
+    baseToTarget: String,
+    targetToBase: String,
+    onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.92f))
+            .shadow(6.dp, RoundedCornerShape(22.dp), clip = false, ambientColor = Color(0x10000000), spotColor = Color(0x0B000000))
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color.White.copy(alpha = 0.94f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.Top
     ) {
         Box(
-            modifier = Modifier.size(38.dp).clip(CircleShape).background(Color(0xFFF3F0FF)),
+            modifier = Modifier.size(42.dp).clip(CircleShape).background(Color(0xFFF6F4FB)),
             contentAlignment = Alignment.Center
         ) {
-            Text(symbol.take(3), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF6E5BD6))
+            Text(flag, fontSize = 22.sp)
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Text("$code · $name", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(3.dp))
-            Text(if (isCustom) "自定义货币" else "全球货币", fontSize = 9.sp, color = Slate)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(5.dp))
+                Text(code, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+            }
+            Spacer(Modifier.height(5.dp))
+            Text("1 $base = $baseToTarget $code", fontSize = 10.sp, color = Slate, maxLines = 1)
+            Spacer(Modifier.height(2.dp))
+            Text("1 $code = $targetToBase $base", fontSize = 10.sp, color = Slate, maxLines = 1)
         }
         Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(value, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), maxLines = 1)
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(top = 1.dp)) {
+            Text(value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), maxLines = 1)
             Spacer(Modifier.height(2.dp))
             Text(code, fontSize = 9.sp, color = Slate)
         }
-        if (onDelete != null) {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                Icons.Filled.Delete,
-                contentDescription = "删除",
-                tint = Slate,
-                modifier = Modifier.size(16.dp).clickable(onClick = onDelete)
-            )
-        }
     }
+}
+
+private fun formatConversion(value: Double): String {
+    val text = when {
+        value >= 100.0 -> String.format(Locale.CHINA, "%.2f", value)
+        value >= 1.0 -> String.format(Locale.CHINA, "%.4f", value)
+        else -> String.format(Locale.CHINA, "%.6f", value)
+    }
+    return text.trimEnd('0').trimEnd('.')
 }

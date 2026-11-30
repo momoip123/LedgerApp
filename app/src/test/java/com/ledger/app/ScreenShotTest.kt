@@ -422,6 +422,19 @@ class ScreenShotTest {
     }
 
     @Test
+    fun currencyHkd() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    CurrencyScreen(sampleState().copy(converterCurrency = "CNY"), {}, {}, {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onFirst().captureRoboImage("app/build/outputs/screenshots/43-currency-hkd.png")
+    }
+
+    @Test
     fun rateApiDialog() {
         compose.setContent {
             LedgerTheme {
