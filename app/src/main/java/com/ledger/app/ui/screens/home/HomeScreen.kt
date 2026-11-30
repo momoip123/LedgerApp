@@ -383,7 +383,9 @@ internal fun EditTransactionDialog(
     var title by remember(item.id) { mutableStateOf(item.title) }
     var amount by remember(item.id) { mutableStateOf(formatAmount(item.amountMinor, false).replace(",", "")) }
     var note by remember(item.id) { mutableStateOf(item.note) }
-    var category by remember(item.id) { mutableStateOf(item.category.substringBefore(" · ")) }
+    var category by remember(item.id) { mutableStateOf<String?>(null) }
+    val originalCategory = item.category.substringBefore(" · ")
+    val effectiveCategory = category ?: originalCategory
     var type by remember(item.id) { mutableStateOf(TransactionType.valueOf(item.type)) }
     var editTarget by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
@@ -462,7 +464,7 @@ internal fun EditTransactionDialog(
                 confirmText = "保存",
                 onCancel = onDismiss,
                 onConfirm = {
-                    if (valid) onSave(title.ifBlank { category }, amount, note, category, type)
+                    if (valid) onSave(title.ifBlank { effectiveCategory }, amount, note, effectiveCategory, type)
                 },
                 confirmColor = if (type == TransactionType.EXPENSE) Coral else Mint,
                 enabled = valid
@@ -566,8 +568,8 @@ private fun EditCategoryChip(label: String, active: Boolean, onClick: () -> Unit
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (active) BannerBg else SurfaceWhite)
-            .border(1.dp, if (active) Mint else LineGray, RoundedCornerShape(50))
+            .background(if (active) androidx.compose.ui.graphics.Color(0xFF2E9DFF).copy(alpha = 0.10f) else SurfaceWhite)
+            .border(1.dp, if (active) androidx.compose.ui.graphics.Color(0xFF2E9DFF).copy(alpha = 0.55f) else LineGray, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
