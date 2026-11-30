@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -16,6 +18,7 @@ import com.ledger.app.ui.i18n.I18n
 import com.ledger.app.ui.screens.add.AddScreen
 import com.ledger.app.ui.theme.AppBg
 import com.ledger.app.ui.theme.LedgerTheme
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,6 +30,11 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [33], qualifiers = "w411dp-h891dp-xxhdpi")
 class SubCategoryPreviewTest {
+    @Before
+    fun resetLanguage() {
+        I18n.set(androidx.test.core.app.ApplicationProvider.getApplicationContext(), AppLanguage.ZH)
+    }
+
     @get:Rule
     val compose = createComposeRule()
 
@@ -73,6 +81,6 @@ class SubCategoryPreviewTest {
         compose.onNodeWithText("收入").performClick()
         compose.onNodeWithText("职业收入").performClick()
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/25-add-income.png")
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/25-add-income.png")
     }
 }

@@ -83,15 +83,27 @@ fun TransactionDetailDialog(
                 ) {
                     Text("备注", fontSize = 11.sp, color = Slate)
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        item.note.ifBlank { "未填写" },
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Navy,
-                        lineHeight = 17.sp,
-                        maxLines = 3,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
+                    if (item.note.isBlank()) {
+                        Text(
+                            "未填写",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Navy,
+                            lineHeight = 17.sp,
+                            maxLines = 3,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    } else {
+                        com.ledger.app.ui.i18n.RawText(
+                            item.note,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Navy,
+                            lineHeight = 17.sp,
+                            maxLines = 3,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 DetailLine("记账币种", "$symbol ${item.currency} · ${nameOf(item.currency, customCurrencies)}")
             }

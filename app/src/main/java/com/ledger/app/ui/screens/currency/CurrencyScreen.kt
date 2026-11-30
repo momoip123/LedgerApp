@@ -157,8 +157,17 @@ fun CurrencyScreen(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
+                    val baseName = nameOf(base, customCurrencies)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(nameOf(base, customCurrencies), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
+                        Text(
+                            baseName,
+                            modifier = Modifier.weight(1f),
+                            fontSize = if (baseName.length > 24) 12.sp else if (baseName.length > 16) 14.sp else 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Navy,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Spacer(Modifier.width(5.dp))
                         Text(base, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
                     }
@@ -350,9 +359,18 @@ private fun RateRow(
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        name,
+                        modifier = Modifier.weight(1f),
+                        fontSize = if (name.length > 28) 10.sp else if (name.length > 20) 11.sp else if (name.length > 14) 12.sp else 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Navy,
+                        maxLines = 2,
+                        lineHeight = 15.sp,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Spacer(Modifier.width(5.dp))
-                    Text(code, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+                    Text(code, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Slate, maxLines = 1)
                 }
             }
             Spacer(Modifier.width(8.dp))

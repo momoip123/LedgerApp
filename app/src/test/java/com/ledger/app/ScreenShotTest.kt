@@ -67,6 +67,7 @@ import com.ledger.app.ui.theme.LedgerTheme
 import com.ledger.app.ui.glass.GlassDesignPreview
 import com.ledger.app.ui.glass.StickyGlassHeader
 import com.ledger.app.ui.glass.StickyHeaderPreview
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -79,6 +80,11 @@ import java.util.Calendar
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [33], qualifiers = "w411dp-h891dp-xxhdpi")
 class ScreenShotTest {
+    @Before
+    fun resetLanguage() {
+        I18n.set(androidx.test.core.app.ApplicationProvider.getApplicationContext(), AppLanguage.ZH)
+    }
+
 
     @get:Rule
     val compose = createComposeRule()
@@ -281,6 +287,25 @@ class ScreenShotTest {
         compose.waitForIdle()
         compose.onAllNodes(isRoot()).onFirst().captureRoboImage("app/build/outputs/screenshots/38-bill-delete-stay.png")
         compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/37-bill-delete-confirm.png")
+    }
+
+    @Test
+    fun statsEnglish() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        I18n.set(ctx, AppLanguage.EN)
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    StatsScreen(sampleState())
+                    Column(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth()) {
+                        BottomBar(BottomTab.STATS, {}, true)
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/50-stats-english.png")
+        I18n.set(ctx, AppLanguage.ZH)
     }
 
     @Test
@@ -513,6 +538,18 @@ class ScreenShotTest {
         }
         compose.waitForIdle()
         compose.onAllNodes(isRoot()).onFirst().captureRoboImage("app/build/outputs/screenshots/46-korean-currency.png")
+        I18n.set(ctx, AppLanguage.ZH)
+    }
+
+    @Test
+    fun germanCurrency() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        I18n.set(ctx, AppLanguage.DE)
+        compose.setContent {
+            LedgerTheme { Shell(BottomTab.CURRENCY) { CurrencyScreen(sampleState(), {}, {}, {}) } }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onFirst().captureRoboImage("app/build/outputs/screenshots/51-german-currency.png")
         I18n.set(ctx, AppLanguage.ZH)
     }
 

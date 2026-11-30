@@ -506,7 +506,7 @@ private fun BillRow(
         CategoryBubble(categoryOf(item.category), size = 36.dp, iconSize = 17.dp)
         Spacer(Modifier.size(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(
+            com.ledger.app.ui.i18n.RawText(
                 item.title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,

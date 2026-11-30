@@ -22,7 +22,7 @@ class LanguageIndexTest {
         val zhHK = java.util.Locale("zh", "HK")
         assertEquals(AppLanguage.ZH, I18n.systemLanguage(listOf(zhCN)))
         assertEquals(AppLanguage.ZH_TW, I18n.systemLanguage(listOf(zhTW)))
-        assertEquals(AppLanguage.ZH_HK, I18n.systemLanguage(listOf(zhHK)))
+        assertEquals(AppLanguage.ZH_TW, I18n.systemLanguage(listOf(zhHK)))
         assertEquals(AppLanguage.PT_BR, I18n.systemLanguage(listOf(java.util.Locale("pt", "BR"))))
         assertEquals(AppLanguage.PT_PT, I18n.systemLanguage(listOf(java.util.Locale("pt", "PT"))))
         assertEquals(AppLanguage.FR_CA, I18n.systemLanguage(listOf(java.util.Locale("fr", "CA"))))
@@ -41,9 +41,9 @@ class LanguageIndexTest {
     }
 
     @Test
-    fun allFiftyLanguagesAreAvailableAndUnique() {
-        assertEquals(50, AppLanguage.entries.size)
-        assertEquals(50, AppLanguage.entries.map { it.code }.toSet().size)
+    fun allSupportedLanguagesAreAvailableAndUnique() {
+        assertEquals(49, AppLanguage.entries.size)
+        assertEquals(49, AppLanguage.entries.map { it.code }.toSet().size)
     }
 
     @Test
@@ -69,7 +69,7 @@ class LanguageIndexTest {
     fun localeVariantsUseMatchingExistingTranslation() {
         pick(AppLanguage.EN_GB, "保存", "Save")
         pick(AppLanguage.FR_CA, "保存", "Enregistrer")
-        pick(AppLanguage.ZH_HK, "保存", "保存")
+        pick(AppLanguage.ZH_TW, "保存", "保存")
     }
 
     @Test

@@ -19,7 +19,6 @@ enum class AppLanguage(val code: String, val native: String) {
     ID("id-ID", "Bahasa Indonesia"),
     TR("tr-TR", "Türkçe"),
     ZH_TW("zh-TW", "繁體中文"),
-    ZH_HK("zh-HK", "繁體中文（香港）"),
     VI("vi-VN", "Tiếng Việt"),
     TH("th-TH", "ไทย"),
     IT("it-IT", "Italiano"),
@@ -67,6 +66,24 @@ private val BASE_ORDER = listOf(
 )
 
 private val TRANS: Map<String, List<String>> = mapOf(
+    "共" to listOf("Total", "合計", "합계", "Total", "Total", "Gesamt", "Всего"),
+    "日均" to listOf("Avg", "1日平均", "일평균", "Media diaria", "Moyenne/jour", "Täglich ø", "В среднем"),
+    "比上期" to listOf("vs prev.", "前期比", "이전 대비", "vs anterior", "vs préc.", "ggü. Vorperiode", "к пред. периоду"),
+    "收支结余" to listOf("Balance", "収支残高", "수지 잔액", "Saldo", "Solde", "Saldo", "Баланс"),
+    "趋势" to listOf("Trend", "推移", "추세", "Tendencia", "Tendance", "Trend", "Динамика"),
+    "明细" to listOf("Details", "明細", "상세", "Detalles", "Détails", "Details", "Детали"),
+    "全部明细" to listOf("All details", "すべての明細", "전체 상세", "Todos los detalles", "Tous les détails", "Alle Details", "Все детали"),
+    "全部记录" to listOf("All records", "全記録", "전체 기록", "Todos los registros", "Toutes les entrées", "Alle Einträge", "Все записи"),
+    "本期" to listOf("This period", "今回", "이번 기간", "Este período", "Cette période", "Dieser Zeitraum", "Этот период"),
+    "近7天" to listOf("Last 7 days", "直近7日", "최근 7일", "Últimos 7 días", "7 derniers jours", "Letzte 7 Tage", "Последние 7 дней"),
+    "收起" to listOf("Show less", "閉じる", "접기", "Mostrar menos", "Réduire", "Weniger anzeigen", "Свернуть"),
+    "查看更多" to listOf("View more", "もっと見る", "더 보기", "Ver más", "Voir plus", "Mehr anzeigen", "Показать ещё"),
+    "合计" to listOf("Total", "合計", "합계", "Total", "Total", "Gesamt", "Итого"),
+    "本周" to listOf("This week", "今週", "이번 주", "Esta semana", "Cette semaine", "Diese Woche", "Эта неделя"),
+    "下周" to listOf("Next week", "来週", "다음 주", "Próxima semana", "Semaine prochaine", "Nächste Woche", "Следующая неделя"),
+    "明天" to listOf("Tomorrow", "明日", "내일", "Mañana", "Demain", "Morgen", "Завтра"),
+    "天" to listOf("days", "日", "일", "días", "jours", "Tage", "дней"),
+    "笔明细" to listOf("entries", "件の明細", "건 상세", "movimientos", "opérations", "Einträge", "записей"),
     "保存" to listOf("Save", "保存する", "저장", "Guardar", "Enregistrer", "Speichern", "Сохранить"),
     "取消" to listOf("Cancel", "キャンセル", "취소", "Cancelar", "Annuler", "Abbrechen", "Отмена"),
     "删除" to listOf("Delete", "削除", "삭제", "Eliminar", "Supprimer", "Löschen", "Удалить"),
@@ -566,7 +583,7 @@ private val TW_MAP: Map<Char, Char> = mapOf(
     }
 
     private val LEGACY = mapOf(
-        "zh" to AppLanguage.ZH, "en" to AppLanguage.EN, "ja" to AppLanguage.JA,
+        "zh" to AppLanguage.ZH, "zh-Hans" to AppLanguage.ZH, "zh-Hant" to AppLanguage.ZH_TW, "zh-HK" to AppLanguage.ZH_TW, "zh-TW" to AppLanguage.ZH_TW, "en" to AppLanguage.EN, "ja" to AppLanguage.JA,
         "ko" to AppLanguage.KO, "es" to AppLanguage.ES, "fr" to AppLanguage.FR,
         "de" to AppLanguage.DE, "ru" to AppLanguage.RU
     )
@@ -579,7 +596,7 @@ private val TW_MAP: Map<Char, Char> = mapOf(
         loadExtra(context)
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
         if (saved != null) {
-            language = AppLanguage.entries.firstOrNull { it.code == saved } ?: LEGACY[saved] ?: AppLanguage.ZH
+            language = AppLanguage.entries.firstOrNull { it.code == saved } ?: LEGACY[saved] ?: AppLanguage.EN
             return
         }
         val locales = context.resources.configuration.locales
@@ -599,7 +616,7 @@ private val TW_MAP: Map<Char, Char> = mapOf(
                     val hant = parts.contains("hant")
                     val hans = parts.contains("hans")
                     if (hant || (!hans && parts.any { it == "tw" || it == "hk" || it == "mo" })) {
-                        return if (parts.any { it == "hk" || it == "mo" }) AppLanguage.ZH_HK else AppLanguage.ZH_TW
+                        return AppLanguage.ZH_TW
                     }
                     return AppLanguage.ZH
                 }
@@ -626,7 +643,7 @@ private val TW_MAP: Map<Char, Char> = mapOf(
     /** 非中文界面下用系统内置的英文货币名，避免卡片里残留中文 */
     fun currencyName(code: String, chineseFallback: String): String {
         if (language == AppLanguage.ZH) return chineseFallback
-        if (language == AppLanguage.ZH_TW || language == AppLanguage.ZH_HK) return toTraditional(chineseFallback)
+        if (language == AppLanguage.ZH_TW) return toTraditional(chineseFallback)
         return runCatching {
             java.util.Currency.getInstance(code).getDisplayName(language.locale)
         }.getOrNull() ?: code
@@ -635,7 +652,7 @@ private val TW_MAP: Map<Char, Char> = mapOf(
     /** 底栏空间只有一格，长语言名取核心词，避免被截断 */
     fun navLabel(text: String): String {
         val full = tr(text)
-        if (language == AppLanguage.ZH || language == AppLanguage.ZH_TW || language == AppLanguage.ZH_HK) return full
+        if (language == AppLanguage.ZH || language == AppLanguage.ZH_TW) return full
         return when (language) {
             AppLanguage.TH -> when (text) {
                 "账单" -> "บิล"; "记账" -> "บันทึก"; "统计" -> "สถิติ"; "汇率" -> "แลกเปลี่ยน"; "我的" -> "ฉัน"
@@ -653,7 +670,7 @@ private val TW_MAP: Map<Char, Char> = mapOf(
 
     fun tr(text: String): String {
         if (language == AppLanguage.ZH || text.isBlank()) return text
-        if (language == AppLanguage.ZH_TW || language == AppLanguage.ZH_HK) return toTraditional(text)
+        if (language == AppLanguage.ZH_TW) return toTraditional(text)
         val lang = language
         val baseColumn = when (lang) {
             AppLanguage.EN, AppLanguage.EN_GB -> 0
@@ -731,6 +748,16 @@ private val TW_MAP: Map<Char, Char> = mapOf(
             val day = m.groupValues[3].toInt()
             westernDate(year, mo, day) ?: localizedDate(mo, day)?.let { "$it, $year" } ?: "$year-${"%02d".format(mo)}-${"%02d".format(day)}"
         }
+        out = Regex("(\\d{4})年(\\d{1,2})月").replace(out) { m ->
+            val year = m.groupValues[1].toInt()
+            val mo = m.groupValues[2].toInt()
+            when (lang) {
+                AppLanguage.JA -> "${year}年${mo}月"
+                AppLanguage.KO -> "${year}년 ${mo}월"
+                else -> "${monthName(mo, true)} $year"
+            }
+        }
+        out = Regex("(\\d{4})年(?!\\d)").replace(out) { m -> m.groupValues[1] }
         out = Regex("(\\d{1,2})月(\\d{1,2})日").replace(out) { m ->
             val mo = m.groupValues[1].toInt()
             val day = m.groupValues[2].toInt()

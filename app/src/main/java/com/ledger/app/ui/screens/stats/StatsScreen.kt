@@ -173,6 +173,14 @@ fun StatsScreen(
     var detailTitle by remember { mutableStateOf<String?>(null) }
     var detailItems by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
 
+    val modeText = com.ledger.app.ui.i18n.I18n.tr(mode.label)
+    val periodText = when (period) {
+        ReportPeriod.WEEK -> com.ledger.app.ui.i18n.I18n.tr("近7天")
+        ReportPeriod.YEAR -> year.toString()
+        ReportPeriod.MONTH -> com.ledger.app.ui.i18n.I18n.tr("${month + 1}月")
+        ReportPeriod.CUSTOM -> com.ledger.app.ui.i18n.I18n.tr("本期")
+    }
+
     LaunchedEffect(period, mode, year, month) { onScrolledChange(false) }
 
     val anchorCal = remember(year, month) {
@@ -221,7 +229,7 @@ fun StatsScreen(
         }
     }
 
-    val periodLabel = when (period) {
+    val periodLabel = com.ledger.app.ui.i18n.I18n.tr(when (period) {
         ReportPeriod.WEEK -> {
             val fmt = SimpleDateFormat("M/d", Locale.CHINA)
             "${fmt.format(Date(range.first))} - ${fmt.format(Date(range.second))}"
@@ -232,14 +240,9 @@ fun StatsScreen(
             val fmt = SimpleDateFormat("M/d", Locale.CHINA)
             "${fmt.format(Date(customStart))} - ${fmt.format(Date(customEnd))}"
         } else "选择日期范围"
-    }
+    })
 
-    val trendTitle = when (period) {
-        ReportPeriod.WEEK -> "近7天${mode.label}趋势"
-        ReportPeriod.YEAR -> "${year}年${mode.label}趋势"
-        ReportPeriod.MONTH -> "${month + 1}月${mode.label}趋势"
-        ReportPeriod.CUSTOM -> "${mode.label}趋势"
-    }
+    val trendTitle = "$periodText $modeText ${com.ledger.app.ui.i18n.I18n.tr("趋势")}"
 
     val inRange = remember(state.transactions, range, mode) {
         state.transactions.filter { it.occurredAt in range.first..range.second }
@@ -361,16 +364,17 @@ fun StatsScreen(
                 OverviewCard(
                     summary = summary,
                     mode = mode,
+                    periodText = periodText,
                     count = filtered.size,
                     onOpenDetail = {
-                        detailTitle = "${summary.titlePrefix}${mode.label}全部明细"
+                        detailTitle = "$periodText $modeText ${com.ledger.app.ui.i18n.I18n.tr("全部明细")}"
                         detailItems = filtered.sortedByDescending { it.occurredAt }
                     }
                 )
             }
             item {
                 CategoryCard(
-                    title = "${summary.titlePrefix}${mode.label}分类构成",
+                    title = "$periodText $modeText ${com.ledger.app.ui.i18n.I18n.tr("分类构成")}",
                     stats = categoryStats,
                     totalCents = totalCents,
                     expanded = categoryExpanded,
@@ -378,7 +382,7 @@ fun StatsScreen(
                     income = mode == TransactionType.INCOME,
                     transactions = filtered,
                     onOpenDetail = { name, list ->
-                        detailTitle = "$name ${mode.label}明细"
+                        detailTitle = "$name $modeText ${com.ledger.app.ui.i18n.I18n.tr("明细")}"
                         detailItems = list
                     }
                 )
@@ -389,14 +393,14 @@ fun StatsScreen(
                     mode = mode,
                     transactions = state.transactions,
                     onOpenDetail = { bar, list ->
-                        detailTitle = "${bar.label}${mode.label}明细"
+                        detailTitle = "${com.ledger.app.ui.i18n.I18n.tr(bar.label)} $modeText ${com.ledger.app.ui.i18n.I18n.tr("明细")}"
                         detailItems = list
                     }
                 )
             }
             item {
                 RankingCard(
-                    title = "${year}年${if (period == ReportPeriod.MONTH) "${month + 1}月" else summary.titlePrefix}${mode.label}排行",
+                    title = "$periodText $modeText ${com.ledger.app.ui.i18n.I18n.tr("排行")}",
                     items = ranking,
                     income = mode == TransactionType.INCOME,
                     transactions = filtered,
@@ -606,7 +610,7 @@ fun StatsScreen(
                                 .background(Color(0xFFF0F4F8))
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
-                            Text("共 ${daysBetween(selStart, selEnd) + 1} 天", fontSize = 10.sp, color = Color(0xFF5F6B7A))
+                            Text("${com.ledger.app.ui.i18n.I18n.tr("共")} ${daysBetween(selStart, selEnd) + 1} ${com.ledger.app.ui.i18n.I18n.tr("天")}", fontSize = 10.sp, color = Color(0xFF5F6B7A))
                         }
                     }
 
@@ -654,21 +658,23 @@ private fun MiniTransactionRow(tx: TransactionEntity, income: Boolean) {
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
+            if (tx.title.isBlank()) {
+                Text(cat.label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                com.ledger.app.ui.i18n.RawText(tx.title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(
-                tx.title.ifBlank { cat.label },
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF222222),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                listOf(time, tx.category, tx.note.ifBlank { "无备注" }).joinToString(" · "),
+                listOf(time, tx.category).joinToString(" · "),
                 fontSize = 8.sp,
                 color = HintGray,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (tx.note.isBlank()) {
+                Text(com.ledger.app.ui.i18n.I18n.tr("无备注"), fontSize = 8.sp, color = HintGray, maxLines = 1)
+            } else {
+                com.ledger.app.ui.i18n.RawText(tx.note, fontSize = 8.sp, color = HintGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         Spacer(Modifier.width(8.dp))
         Text(
@@ -706,7 +712,7 @@ private fun TransactionListDialog(
                         Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            "共 ${items.size} 笔 · 合计 ${money(total)} 元",
+                            "${com.ledger.app.ui.i18n.I18n.tr("共")} ${items.size} ${com.ledger.app.ui.i18n.I18n.tr("笔")} · ${com.ledger.app.ui.i18n.I18n.tr("合计")} ${money(total)} CNY",
                             fontSize = 10.sp,
                             color = HintGray
                         )
@@ -739,14 +745,11 @@ private fun TransactionListDialog(
                                 ) { Icon(cat.icon, null, tint = cat.tint, modifier = Modifier.size(17.dp)) }
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(
-                                        tx.title.ifBlank { cat.label },
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF222222),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    if (tx.title.isBlank()) {
+                                        Text(cat.label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    } else {
+                                        com.ledger.app.ui.i18n.RawText(tx.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
                                     Spacer(Modifier.height(3.dp))
                                     Text(
                                         "${fmt.format(Date(tx.occurredAt))} · ${tx.category}",
@@ -755,7 +758,7 @@ private fun TransactionListDialog(
                                     )
                                     if (tx.note.isNotBlank()) {
                                         Spacer(Modifier.height(3.dp))
-                                        Text(
+                                        com.ledger.app.ui.i18n.RawText(
                                             tx.note,
                                             fontSize = 9.sp,
                                             color = Slate,
@@ -877,7 +880,7 @@ private fun PeriodTabs(selected: ReportPeriod, onSelect: (ReportPeriod) -> Unit)
             .padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        listOf(ReportPeriod.WEEK, ReportPeriod.MONTH, ReportPeriod.YEAR).forEach { p ->
+        listOf(ReportPeriod.WEEK, ReportPeriod.MONTH, ReportPeriod.YEAR, ReportPeriod.CUSTOM).forEach { p ->
             val active = p == selected
             Box(
                 modifier = Modifier
@@ -961,25 +964,27 @@ private fun ReportCard(modifier: Modifier = Modifier, content: @Composable () ->
 private fun OverviewCard(
     summary: ReportSummary,
     mode: TransactionType,
+    periodText: String,
     count: Int,
     onOpenDetail: () -> Unit
 ) {
+    val modeText = com.ledger.app.ui.i18n.I18n.tr(mode.label)
     ReportCard {
         Column {
             Row {
-                OverviewItem("${summary.titlePrefix}${mode.label}(元)", money(summary.totalCents), Modifier.weight(1f))
-                OverviewItem("日均${mode.label}(元)", money(summary.avgCents), Modifier.weight(1f))
+                OverviewItem("$periodText $modeText (CNY)", money(summary.totalCents), Modifier.weight(1f))
+                OverviewItem("${com.ledger.app.ui.i18n.I18n.tr("日均")} $modeText (CNY)", money(summary.avgCents), Modifier.weight(1f))
             }
             Spacer(Modifier.height(18.dp))
             Row {
                 val diff = summary.momDiffCents
                 OverviewItem(
-                    "比上期${mode.label}(元)",
+                    "${com.ledger.app.ui.i18n.I18n.tr("比上期")} $modeText (CNY)",
                     (if (diff > 0) "+" else "") + money(diff),
                     Modifier.weight(1f),
                     if (diff <= 0) IncomeGreen else Color(0xFFE0563F)
                 )
-                OverviewItem("收支结余(元)", (if (summary.balanceCents < 0) "-" else "") + money(summary.balanceCents), Modifier.weight(1f),
+                OverviewItem("${com.ledger.app.ui.i18n.I18n.tr("收支结余")} (CNY)", (if (summary.balanceCents < 0) "-" else "") + money(summary.balanceCents), Modifier.weight(1f),
                     if (summary.balanceCents >= 0) IncomeGreen else Color(0xFF111111))
             }
             Spacer(Modifier.height(14.dp))
@@ -991,8 +996,8 @@ private fun OverviewCard(
                     .padding(top = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("共 $count 笔${mode.label}，查看全部明细", fontSize = 10.sp, color = HintGray, modifier = Modifier.weight(1f))
-                Text("查看明细 ›", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                Text("${com.ledger.app.ui.i18n.I18n.tr("共")} $count ${com.ledger.app.ui.i18n.I18n.tr("笔")} $modeText", fontSize = 10.sp, color = HintGray, modifier = Modifier.weight(1f))
+                Text(com.ledger.app.ui.i18n.I18n.tr("查看明细 ›"), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
             }
         }
     }
@@ -1038,12 +1043,12 @@ private fun TrendCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "${point.label} · ${point.count} 笔${mode.label} · ${money(point.amountCents)} 元",
+                        "${com.ledger.app.ui.i18n.I18n.tr(point.label)} · ${point.count} ${com.ledger.app.ui.i18n.I18n.tr("笔")} ${com.ledger.app.ui.i18n.I18n.tr(mode.label)} · ${money(point.amountCents)} CNY",
                         fontSize = 10.sp,
                         color = Slate,
                         modifier = Modifier.weight(1f)
                     )
-                    Text("查看明细 ›", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                    Text(com.ledger.app.ui.i18n.I18n.tr("查看明细 ›"), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
                 }
             }
         }
@@ -1136,7 +1141,7 @@ private fun TrendChart(
             drawCircle(PrimaryBlue, 5.dp.toPx(), p)
             drawCircle(Color.White, 2.2.dp.toPx(), p)
 
-            val text = "${points[safeSelected].label} ${if (income) "收入" else "支出"} ¥${money(points[safeSelected].amountCents)}"
+            val text = "${com.ledger.app.ui.i18n.I18n.tr(points[safeSelected].label)} ${com.ledger.app.ui.i18n.I18n.tr(if (income) "收入" else "支出")} ¥${money(points[safeSelected].amountCents)}"
             val textW = tooltipPaint.measureText(text)
             val bubbleW = textW + 16.dp.toPx()
             val bubbleH = 24.dp.toPx()
@@ -1149,8 +1154,9 @@ private fun TrendChart(
             val xLabelY = size.height - 6.dp.toPx()
             points.forEachIndexed { i, item ->
                 if (i % 4 == 0 || i == points.lastIndex) {
-                    val tw = labelPaint.measureText(item.label)
-                    drawContext.canvas.nativeCanvas.drawText(item.label, pts[i].x - tw / 2, xLabelY, labelPaint)
+                    val xLabel = com.ledger.app.ui.i18n.I18n.tr(item.label)
+                    val tw = labelPaint.measureText(xLabel)
+                    drawContext.canvas.nativeCanvas.drawText(xLabel, pts[i].x - tw / 2, xLabelY, labelPaint)
                 }
             }
         }
@@ -1192,7 +1198,7 @@ private fun CategoryCard(
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(money(totalCents), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
-                        Text("${selectedStat?.name ?: stats.first().name} (元)", fontSize = 10.sp, color = HintGray)
+                        Text("${selectedStat?.name ?: stats.first().name} (CNY)", fontSize = 10.sp, color = HintGray)
                     }
                 }
             }
@@ -1214,10 +1220,10 @@ private fun CategoryCard(
                     modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("${selectedStat.name} · ${detailTx.size} 笔明细", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF111111), modifier = Modifier.weight(1f))
+                    Text("${selectedStat.name} · ${detailTx.size} ${com.ledger.app.ui.i18n.I18n.tr("笔明细")}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF111111), modifier = Modifier.weight(1f))
                     if (detailTx.isNotEmpty()) {
                         Text(
-                            "查看全部 ›",
+                            "${com.ledger.app.ui.i18n.I18n.tr("全部明细")} ›",
                             fontSize = 10.sp,
                             color = PrimaryBlue,
                             modifier = Modifier.clickable { onOpenDetail(selectedStat.name, detailTx) }
@@ -1234,7 +1240,7 @@ private fun CategoryCard(
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (expanded) "收起" else "查看更多", fontSize = 11.sp, color = HintGray)
+                    Text(if (expanded) com.ledger.app.ui.i18n.I18n.tr("收起") else com.ledger.app.ui.i18n.I18n.tr("查看更多"), fontSize = 11.sp, color = HintGray)
                     Icon(if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = HintGray, modifier = Modifier.size(15.dp))
                 }
             }
@@ -1269,7 +1275,7 @@ private fun CategoryRow(
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(stat.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
                 Spacer(Modifier.width(5.dp))
-                Text("${stat.count}笔", fontSize = 9.sp, color = HintGray)
+                Text("${stat.count} ${com.ledger.app.ui.i18n.I18n.tr("笔")}", fontSize = 9.sp, color = HintGray)
             }
             Spacer(Modifier.height(4.dp))
             Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFF0F3F7))) {
@@ -1400,7 +1406,8 @@ private fun DonutChart(
                 val arcX = cx + baseRadius * label.cos
                 val arcY = cy + baseRadius * label.sin
                 val pct = "%.1f%%".format(s.ratio * 100)
-                val nameW = namePaint.measureText(s.name)
+                val localizedName = com.ledger.app.ui.i18n.I18n.tr(s.name)
+                val nameW = namePaint.measureText(localizedName)
                 val pctW = pctPaint.measureText(pct)
                 val gap = 3.dp.toPx()
                 if (rightSide) {
@@ -1411,7 +1418,7 @@ private fun DonutChart(
                         Offset(x - 3.dp.toPx(), y - 3.dp.toPx()),
                         1.dp.toPx()
                     )
-                    drawContext.canvas.nativeCanvas.drawText(s.name, x, y, namePaint)
+                    drawContext.canvas.nativeCanvas.drawText(localizedName, x, y, namePaint)
                     drawContext.canvas.nativeCanvas.drawText(pct, x + nameW + gap, y, pctPaint)
                 } else {
                     val xEnd = cx - baseRadius - 12.dp.toPx()
@@ -1422,7 +1429,7 @@ private fun DonutChart(
                         Offset(xEnd + 3.dp.toPx(), y - 3.dp.toPx()),
                         1.dp.toPx()
                     )
-                    drawContext.canvas.nativeCanvas.drawText(s.name, x, y, namePaint)
+                    drawContext.canvas.nativeCanvas.drawText(localizedName, x, y, namePaint)
                     drawContext.canvas.nativeCanvas.drawText(pct, x + nameW + gap, y, pctPaint)
                 }
             }
@@ -1448,7 +1455,7 @@ private fun MonthCompareCard(
     }
     ReportCard {
         Column {
-            Text("月${mode.label}对比", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
+            Text("${com.ledger.app.ui.i18n.I18n.tr("月对比")} · ${com.ledger.app.ui.i18n.I18n.tr(mode.label)}", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
             Spacer(Modifier.height(14.dp))
             val maxV = max(1L, bars.maxOfOrNull { it.amountCents } ?: 1L)
             Row(
@@ -1521,7 +1528,7 @@ private fun MonthCompareCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "${selectedBar.label} · ${selectedTx.size} 笔${mode.label} · ${money(selectedBar.amountCents)} 元",
+                        "${com.ledger.app.ui.i18n.I18n.tr(selectedBar.label)} · ${selectedTx.size} ${com.ledger.app.ui.i18n.I18n.tr("笔")} ${com.ledger.app.ui.i18n.I18n.tr(mode.label)} · ${money(selectedBar.amountCents)} CNY",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF111111),
@@ -1529,7 +1536,7 @@ private fun MonthCompareCard(
                     )
                     if (selectedTx.isNotEmpty()) {
                         Text(
-                            "查看全部 ›",
+                            "${com.ledger.app.ui.i18n.I18n.tr("全部明细")} ›",
                             fontSize = 10.sp,
                             color = PrimaryBlue,
                             modifier = Modifier.clickable { onOpenDetail(selectedBar, selectedTx) }
@@ -1577,11 +1584,11 @@ private fun RankingCard(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenDetail("$title · 全部记录", transactions) }
+                        .clickable { onOpenDetail("$title · ${com.ledger.app.ui.i18n.I18n.tr("全部记录")}", transactions) }
                         .padding(top = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("查看全部 ${transactions.size} 笔 ›", fontSize = 11.sp, color = HintGray)
+                    Text("${com.ledger.app.ui.i18n.I18n.tr("全部明细")} ${transactions.size} ${com.ledger.app.ui.i18n.I18n.tr("笔")} ›", fontSize = 11.sp, color = HintGray)
                 }
             }
         }
@@ -1607,7 +1614,7 @@ private fun RankingRow(item: TransactionItem, income: Boolean, onClick: () -> Un
                 Text(item.category, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
                 Spacer(Modifier.width(5.dp))
                 Box(Modifier.clip(RoundedCornerShape(3.dp)).border(1.dp, PrimaryBlue.copy(alpha = 0.45f), RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp)) {
-                    Text(item.source, fontSize = 8.sp, color = PrimaryBlue, maxLines = 1)
+                    com.ledger.app.ui.i18n.RawText(item.source, fontSize = 8.sp, color = PrimaryBlue, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(3.dp))
@@ -1617,7 +1624,7 @@ private fun RankingRow(item: TransactionItem, income: Boolean, onClick: () -> Un
         Column(horizontalAlignment = Alignment.End) {
             Text((if (income) "+" else "-") + money(item.amountCents), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (income) IncomeGreen else Color(0xFF111111))
             Spacer(Modifier.height(3.dp))
-            Text(item.merchant, fontSize = 9.sp, color = HintGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            com.ledger.app.ui.i18n.RawText(item.merchant, fontSize = 9.sp, color = HintGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

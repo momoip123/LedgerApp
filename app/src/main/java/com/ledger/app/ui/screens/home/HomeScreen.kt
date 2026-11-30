@@ -349,7 +349,7 @@ private fun SwipeableTransactionRow(
             CategoryBubble(categoryOf(item.category), size = 40.dp)
             Spacer(Modifier.size(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(item.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                com.ledger.app.ui.i18n.RawText(item.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(2.dp))
                 Text(
                     if (item.dualCurrency && item.currency != "CNY")
