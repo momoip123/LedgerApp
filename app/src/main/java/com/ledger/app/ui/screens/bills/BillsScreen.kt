@@ -16,9 +16,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -250,7 +254,14 @@ private fun BillsList(
                                     .background(LineGray.copy(alpha = 0.55f))
                             )
                             items.forEachIndexed { index, item ->
-                                BillRow(item = item, state = state, onOpen = onOpen)
+                                SwipeableBillRow(
+                                    item = item,
+                                    state = state,
+                                    expanded = openedId == item.id,
+                                    onExpandedChange = { open -> openedId = if (open) item.id else null },
+                                    onClick = { onOpen(item) },
+                                    onRequestDelete = { onRequestDelete(item) }
+                                )
                                 if (index != items.lastIndex) {
                                     Box(
                                         Modifier
@@ -364,7 +375,7 @@ private fun SwipeableBillRow(
         offset.animateTo(target)
         dragOffset = target
     }
-    Box(Modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth().clipToBounds().testTag("bill-row-${item.id}")) {
         if (expanded || dragOffset < -4f) {
             Box(
                 modifier = Modifier
@@ -390,8 +401,13 @@ private fun SwipeableBillRow(
             item = item,
             state = state,
             modifier = Modifier
-                .offset { IntOffset(offset.value.roundToInt(), 0) }
-                .background(Color.White)
+                .drawWithContent {
+                    clipRect(0f, 0f, size.width, size.height) {
+                        translate(left = offset.value) {
+                            this@drawWithContent.drawContent()
+                        }
+                    }
+                }
                 .draggable(
                     orientation = Orientation.Horizontal,
                     state = rememberDraggableState { delta ->

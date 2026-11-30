@@ -142,10 +142,30 @@ fun StatsScreen(
     onBack: () -> Unit = {}
 ) {
     val calendar = remember { Calendar.getInstance() }
+    val latestRecordCal = remember(state.transactions) {
+        state.transactions.maxOfOrNull { it.occurredAt }?.let {
+            Calendar.getInstance().apply { timeInMillis = it }
+        }
+    }
     var period by remember { mutableStateOf(ReportPeriod.MONTH) }
     var mode by remember { mutableStateOf(TransactionType.EXPENSE) }
-    var year by remember { mutableIntStateOf(calendar.get(Calendar.YEAR)) }
-    var month by remember { mutableIntStateOf(calendar.get(Calendar.MONTH)) }
+    var year by remember(latestRecordCal) {
+        mutableIntStateOf(latestRecordCal?.get(Calendar.YEAR) ?: calendar.get(Calendar.YEAR))
+    }
+    var month by remember(latestRecordCal) {
+        mutableIntStateOf(latestRecordCal?.get(Calendar.MONTH) ?: calendar.get(Calendar.MONTH))
+    }
+    val availableMonths = remember(state.transactions) {
+        state.transactions.map {
+            val c = Calendar.getInstance().apply { timeInMillis = it.occurredAt }
+            c.get(Calendar.YEAR) * 12 + c.get(Calendar.MONTH)
+        }.toSet()
+    }
+    val availableYears = remember(state.transactions) {
+        state.transactions.map {
+            Calendar.getInstance().apply { timeInMillis = it.occurredAt }.get(Calendar.YEAR)
+        }.toSet()
+    }
     var customStart by remember { mutableLongStateOf(0L) }
     var customEnd by remember { mutableLongStateOf(0L) }
     var showRangePicker by remember { mutableStateOf(false) }
@@ -167,10 +187,13 @@ fun StatsScreen(
     val range: Pair<Long, Long> = remember(period, year, month, customStart, customEnd) {
         when (period) {
             ReportPeriod.WEEK -> {
-                val end = Calendar.getInstance().apply {
+                val end = (latestRecordCal?.clone() as? Calendar ?: Calendar.getInstance()).apply {
                     set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
                 }
-                val start = (end.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -6); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+                val start = (end.clone() as Calendar).apply {
+                    add(Calendar.DAY_OF_YEAR, -6)
+                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                }
                 start.timeInMillis to end.timeInMillis
             }
             ReportPeriod.MONTH -> {
@@ -302,15 +325,29 @@ fun StatsScreen(
             onMode = { mode = it },
             onPrev = {
                 if (period == ReportPeriod.MONTH) {
-                    if (month == 0) { month = 11; year -= 1 } else month -= 1
-                } else if (period == ReportPeriod.YEAR) year -= 1
-                else if (period == ReportPeriod.WEEK) { /* 周报跟随最近 7 天 */ }
+                    val current = year * 12 + month
+                    val target = availableMonths.filter { it < current }.maxOrNull()
+                    if (target != null && target < current) {
+                        year = target / 12
+                        month = target % 12
+                    }
+                } else if (period == ReportPeriod.YEAR) {
+                    val target = availableYears.filter { it < year }.maxOrNull()
+                    if (target != null) year = target
+                }
             },
             onNext = {
                 if (period == ReportPeriod.MONTH) {
-                    if (month == 11) { month = 0; year += 1 } else month += 1
-                } else if (period == ReportPeriod.YEAR) year += 1
-                else if (period == ReportPeriod.WEEK) { /* 周报跟随最近 7 天 */ }
+                    val current = year * 12 + month
+                    val target = availableMonths.filter { it > current }.minOrNull()
+                    if (target != null && target > current) {
+                        year = target / 12
+                        month = target % 12
+                    }
+                } else if (period == ReportPeriod.YEAR) {
+                    val target = availableYears.filter { it > year }.minOrNull()
+                    if (target != null) year = target
+                }
             },
             showArrows = period != ReportPeriod.CUSTOM
         )
@@ -1247,6 +1284,8 @@ private fun CategoryRow(
     }
 }
 
+private data class DonutLabel(val stat: CategoryStat, val midAngle: Float, val cos: Float, val sin: Float)
+
 @Composable
 private fun DonutChart(
     stats: List<CategoryStat>,
@@ -1255,16 +1294,35 @@ private fun DonutChart(
     selectedIndex: Int,
     onSelect: (Int) -> Unit
 ) {
-    val selection by animateFloatAsState(
-        targetValue = if (selectedIndex >= 0) 1f else 0f,
-        animationSpec = tween(320),
-        label = "donutSelection"
-    )
+    val growth = stats.indices.map { index ->
+        animateFloatAsState(
+            targetValue = if (index == selectedIndex) 1f else 0f,
+            animationSpec = tween(360, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            label = "donutSector$index"
+        ).value
+    }
+    val labels = remember(stats) {
+        var start = -90f
+        stats.map { stat ->
+            val sweep = stat.ratio * 360f
+            val mid = start + sweep / 2f
+            val rad = Math.toRadians(mid.toDouble())
+            DonutLabel(stat, mid, kotlin.math.cos(rad).toFloat(), kotlin.math.sin(rad).toFloat())
+                .also { start += sweep }
+        }.filter { it.stat.ratio >= 0.04f }.take(7)
+    }
     val density = LocalDensity.current
-    val paint = remember(density) {
+    val namePaint = remember(density) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color(0xFF777777).toArgb()
+            color = Color(0xFF333333).toArgb()
             textSize = with(density) { 9.sp.toPx() }
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
+    val pctPaint = remember(density) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color(0xFF999999).toArgb()
+            textSize = with(density) { 8.sp.toPx() }
             typeface = Typeface.DEFAULT
         }
     }
@@ -1273,9 +1331,9 @@ private fun DonutChart(
             detectTapGestures { tap ->
                 val cx = size.width / 2f
                 val cy = size.height / 2f
-                val r = minOf(size.width, size.height) / 2f - 44.dp.toPx()
+                val r = minOf(size.width, size.height) / 2f - 40.dp.toPx()
                 val dist = kotlin.math.hypot((tap.x - cx).toDouble(), (tap.y - cy).toDouble()).toFloat()
-                if (dist in (r - 36.dp.toPx())..(r + 36.dp.toPx())) {
+                if (dist in (r - 38.dp.toPx())..(r + 38.dp.toPx())) {
                     val deg = Math.toDegrees(
                         kotlin.math.atan2((tap.y - cy).toDouble(), (tap.x - cx).toDouble())
                     ).toFloat()
@@ -1292,45 +1350,85 @@ private fun DonutChart(
             }
         }
     ) {
-        val stroke = 20.dp.toPx()
+        val baseStroke = 18.dp.toPx()
         val cx = size.width / 2
         val cy = size.height / 2
-        val r = minOf(size.width, size.height) / 2 - 44.dp.toPx()
-        var start = -90f
-        stats.forEachIndexed { index, s ->
-            val sweep = s.ratio * 360f
-            val isSelected = index == selectedIndex
-            val offset = if (isSelected) 8.dp.toPx() * selection else 0f
-            val midRad = Math.toRadians((start + sweep / 2).toDouble())
-            val dx = (kotlin.math.cos(midRad) * offset).toFloat()
-            val dy = (kotlin.math.sin(midRad) * offset).toFloat()
+        val baseRadius = minOf(size.width, size.height) / 2 - 40.dp.toPx()
+
+        fun drawSector(index: Int, selectedPass: Boolean) {
+            val s = stats[index]
+            val grow = growth.getOrElse(index) { 0f }
+            val radius = baseRadius + 3.dp.toPx() * grow
+            val stroke = baseStroke + 3.dp.toPx() * grow
+            val start = -90f + stats.take(index).sumOf { (it.ratio * 360f).toDouble() }.toFloat()
             drawArc(
-                color = if (selectedIndex >= 0 && !isSelected) s.color.copy(alpha = 0.5f) else s.color,
-                startAngle = start + 1.5f,
-                sweepAngle = max(1f, sweep - 3f),
+                color = if (selectedIndex >= 0 && index != selectedIndex) s.color.copy(alpha = 0.42f) else s.color,
+                startAngle = start,
+                sweepAngle = s.ratio * 360f,
                 useCenter = false,
-                topLeft = Offset(cx - r + dx, cy - r + dy),
-                size = Size(r * 2, r * 2),
-                style = Stroke(width = if (isSelected) stroke + 3.dp.toPx() * selection else stroke)
+                topLeft = Offset(cx - radius, cy - radius),
+                size = Size(radius * 2, radius * 2),
+                style = Stroke(width = stroke)
             )
-            start += sweep
         }
-        var labelStart = -90f
-        stats.filter { it.ratio >= 0.03f }.forEach { s ->
-            val mid = labelStart + s.ratio * 180f
-            val rad = Math.toRadians(mid.toDouble())
-            val sx = cx + (r * kotlin.math.cos(rad)).toFloat()
-            val sy = cy + (r * kotlin.math.sin(rad)).toFloat()
-            val ex = cx + ((r + 10.dp.toPx()) * kotlin.math.cos(rad)).toFloat()
-            val ey = cy + ((r + 10.dp.toPx()) * kotlin.math.sin(rad)).toFloat()
-            drawLine(s.color, Offset(sx, sy), Offset(ex, ey), 1f)
-            val text = "${s.name} ${"%.1f".format(s.ratio * 100)}%"
-            val tw = paint.measureText(text)
-            val tx = (if (kotlin.math.cos(rad) >= 0) ex + 2.dp.toPx() else ex - tw - 2.dp.toPx())
-                .coerceIn(2.dp.toPx(), size.width - tw - 2.dp.toPx())
-            drawContext.canvas.nativeCanvas.drawText(text, tx, ey + 3.dp.toPx(), paint)
-            labelStart += s.ratio * 360f
+        stats.indices.filter { it != selectedIndex }.forEach { drawSector(it, false) }
+        if (selectedIndex in stats.indices) drawSector(selectedIndex, true)
+
+        fun drawLabelGroup(group: List<DonutLabel>, rightSide: Boolean) {
+            if (group.isEmpty()) return
+            val lineHeight = 16.dp.toPx()
+            val top = 9.dp.toPx()
+            val bottom = size.height - 9.dp.toPx()
+            val sorted = group.sortedBy { cy + it.sin * (baseRadius + 10.dp.toPx()) }
+            val ys = ArrayList<Float>(sorted.size)
+            var last = Float.NEGATIVE_INFINITY
+            sorted.forEach { label ->
+                val desired = cy + label.sin * (baseRadius + 18.dp.toPx()) + 4.dp.toPx()
+                val y = max(desired, if (last.isNaN() || last == Float.NEGATIVE_INFINITY) top else last + lineHeight)
+                ys.add(y.coerceAtMost(bottom))
+                last = y
+            }
+            val overflow = (ys.lastOrNull() ?: top) - bottom
+            if (overflow > 0f) ys.indices.forEach { ys[it] -= overflow }
+            if ((ys.firstOrNull() ?: top) < top) {
+                val shift = top - ys.first()
+                ys.indices.forEach { ys[it] += shift }
+            }
+            sorted.forEachIndexed { i, label ->
+                val s = label.stat
+                val y = ys[i]
+                val arcX = cx + baseRadius * label.cos
+                val arcY = cy + baseRadius * label.sin
+                val pct = "%.1f%%".format(s.ratio * 100)
+                val nameW = namePaint.measureText(s.name)
+                val pctW = pctPaint.measureText(pct)
+                val gap = 3.dp.toPx()
+                if (rightSide) {
+                    val x = cx + baseRadius + 12.dp.toPx()
+                    drawLine(
+                        s.color.copy(alpha = 0.5f),
+                        Offset(arcX, arcY),
+                        Offset(x - 3.dp.toPx(), y - 3.dp.toPx()),
+                        1.dp.toPx()
+                    )
+                    drawContext.canvas.nativeCanvas.drawText(s.name, x, y, namePaint)
+                    drawContext.canvas.nativeCanvas.drawText(pct, x + nameW + gap, y, pctPaint)
+                } else {
+                    val xEnd = cx - baseRadius - 12.dp.toPx()
+                    val x = xEnd - nameW - gap - pctW
+                    drawLine(
+                        s.color.copy(alpha = 0.5f),
+                        Offset(arcX, arcY),
+                        Offset(xEnd + 3.dp.toPx(), y - 3.dp.toPx()),
+                        1.dp.toPx()
+                    )
+                    drawContext.canvas.nativeCanvas.drawText(s.name, x, y, namePaint)
+                    drawContext.canvas.nativeCanvas.drawText(pct, x + nameW + gap, y, pctPaint)
+                }
+            }
         }
+        drawLabelGroup(labels.filter { it.cos >= 0f }, true)
+        drawLabelGroup(labels.filter { it.cos < 0f }, false)
     }
 }
 

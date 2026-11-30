@@ -26,6 +26,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -238,6 +240,24 @@ class ScreenShotTest {
     }
 
 
+
+    @Test
+    fun billSwipeDelete() {
+        compose.setContent {
+            LedgerTheme {
+                Shell(BottomTab.STATS) {
+                    BillsStatsScreen(sampleState(), { _, _, _, _, _, _ -> }, {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("bill-row-6").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onFirst().captureRoboImage("app/build/outputs/screenshots/36-bill-swipe.png")
+        compose.onNodeWithText("删除").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/37-bill-delete-confirm.png")
+    }
 
     @Test
     fun stats() {
