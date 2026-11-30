@@ -114,6 +114,7 @@ fun AddScreen(
     var currencyDialog by remember { mutableStateOf(false) }
     var dualCurrency by remember { mutableStateOf(false) }
     var manualRateText by remember { mutableStateOf("") }
+    var showRateEditor by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     fun updateDualCurrency(next: Boolean) {
         dualCurrency = next
@@ -405,60 +406,89 @@ fun AddScreen(
                             Text(nameOf(targetCurrency, customCurrencies), fontSize = 11.sp, color = Slate, modifier = Modifier.padding(bottom = 3.dp))
                         }
                         Spacer(Modifier.height(6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("汇率", fontSize = 10.sp, color = Slate)
-                            Spacer(Modifier.size(6.dp))
-                            Text("1 $currency =", fontSize = 10.sp, color = Navy)
-                            Spacer(Modifier.size(5.dp))
-                            Box(
-                                modifier = Modifier
-                                    .width(72.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White.copy(alpha = 0.92f))
-                                    .padding(horizontal = 8.dp, vertical = 5.dp)
-                            ) {
-                                BasicTextField(
-                                    value = manualRateText,
-                                    onValueChange = { manualRateText = it.filter { c -> c.isDigit() || c == '.' }.take(8) },
-                                    singleLine = true,
-                                    textStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Navy),
-                                    cursorBrush = SolidColor(Navy),
-                                    modifier = Modifier.fillMaxWidth(),
-                                    decorationBox = { inner ->
-                                        if (manualRateText.isEmpty()) {
-                                            Text(
-                                                if (autoRate > 0.0) "%.4f".format(autoRate) else "—",
-                                                fontSize = 11.sp,
-                                                color = Slate.copy(alpha = 0.55f)
-                                            )
-                                        }
-                                        inner()
-                                    }
-                                )
-                            }
-                            Spacer(Modifier.size(5.dp))
-                            Text(targetCurrency, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Navy)
-                            if (manualRateText.isNotBlank()) {
-                                Spacer(Modifier.size(6.dp))
-                                Text(
-                                    "恢复自动",
-                                    fontSize = 10.sp,
-                                    color = Blue,
-                                    modifier = Modifier.clickable { manualRateText = "" }
-                                )
-                            }
-                        }
                         Spacer(Modifier.height(3.dp))
-                        Text(
-                            when {
-                                manualRate != null -> "已使用手动汇率"
-                                !hasRate -> "未获取到汇率，请先在「我的」配置汇率 API"
-                                targetCurrency == currency -> "记账币种与目标币种相同，按 1:1 显示"
-                                else -> "${com.ledger.app.ui.i18n.I18n.tr("自动汇率")} · 1 $currency ≈ ${"%.4f".format(autoRate)} $targetCurrency"
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showRateEditor = true }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                when {
+                                    manualRate != null -> "${com.ledger.app.ui.i18n.I18n.tr("汇率")} · 1 $currency ≈ ${"%.4f".format(manualRate)} $targetCurrency"
+                                    !hasRate -> "未获取到汇率，请先在「我的」配置汇率 API"
+                                    targetCurrency == currency -> "记账币种与目标币种相同，按 1:1 显示"
+                                    else -> "${com.ledger.app.ui.i18n.I18n.tr("自动汇率")} · 1 $currency ≈ ${"%.4f".format(autoRate)} $targetCurrency"
+                                },
+                                fontSize = 10.sp,
+                                color = if (hasRate) Slate else com.ledger.app.ui.theme.Coral,
+                                lineHeight = 15.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                Icons.Filled.KeyboardArrowDown,
+                                contentDescription = "编辑汇率",
+                                tint = Slate,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                    if (showRateEditor) {
+                        var draft by remember { mutableStateOf(manualRateText.ifBlank { if (autoRate > 0.0) "%.4f".format(autoRate) else "" }) }
+                        AlertDialog(
+                            onDismissRequest = { showRateEditor = false },
+                            containerColor = com.ledger.app.ui.theme.AppBg,
+                            shape = RoundedCornerShape(20.dp),
+                            title = { Text(com.ledger.app.ui.i18n.I18n.tr("汇率"), fontWeight = FontWeight.ExtraBold, color = Navy, fontSize = 17.sp) },
+                            text = {
+                                Column {
+                                    Text("1 $currency =", fontSize = 12.sp, color = Slate)
+                                    Spacer(Modifier.height(8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color.White)
+                                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                                    ) {
+                                        BasicTextField(
+                                            value = draft,
+                                            onValueChange = { draft = it.filter { c -> c.isDigit() || c == '.' }.take(10) },
+                                            singleLine = true,
+                                            textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Navy),
+                                            cursorBrush = SolidColor(Navy),
+                                            modifier = Modifier.fillMaxWidth(),
+                                            decorationBox = { inner ->
+                                                if (draft.isBlank()) Text("0.0000", fontSize = 14.sp, color = Slate.copy(alpha = 0.6f))
+                                                inner()
+                                            }
+                                        )
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text("目标币种：$targetCurrency", fontSize = 10.sp, color = Slate)
+                                }
                             },
-                            fontSize = 10.sp,
-                            color = if (hasRate) Slate else com.ledger.app.ui.theme.Coral,
-                            lineHeight = 15.sp
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    val value = draft.toDoubleOrNull()?.takeIf { it > 0.0 }
+                                    manualRateText = value?.let { "%.4f".format(it) } ?: ""
+                                    showRateEditor = false
+                                }) { Text(com.ledger.app.ui.i18n.I18n.tr("确定"), color = Blue, fontWeight = FontWeight.Bold) }
+                            },
+                            dismissButton = {
+                                Row {
+                                    if (manualRate != null) {
+                                        TextButton(onClick = { manualRateText = ""; showRateEditor = false }) {
+                                            Text(com.ledger.app.ui.i18n.I18n.tr("恢复自动"), color = Slate)
+                                        }
+                                    }
+                                    TextButton(onClick = { showRateEditor = false }) {
+                                        Text(com.ledger.app.ui.i18n.I18n.tr("取消"), color = Slate)
+                                    }
+                                }
+                            }
                         )
                     }
                 }
