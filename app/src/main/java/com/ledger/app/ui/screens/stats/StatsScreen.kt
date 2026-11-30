@@ -333,18 +333,6 @@ fun StatsScreen(
                 )
             }
             item {
-                TrendCard(
-                    title = trendTitle,
-                    points = trend,
-                    mode = mode,
-                    onOpenDetail = { point ->
-                        detailTitle = "${point.label} ${mode.label}明细"
-                        detailItems = filtered.filter { it.occurredAt in point.startMillis..point.endMillis }
-                            .sortedByDescending { it.occurredAt }
-                    }
-                )
-            }
-            item {
                 CategoryCard(
                     title = "${summary.titlePrefix}${mode.label}分类构成",
                     stats = categoryStats,
@@ -852,10 +840,8 @@ private fun PeriodTabs(selected: ReportPeriod, onSelect: (ReportPeriod) -> Unit)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .glassPanel(shape = RoundedCornerShape(50), shadow = 8.dp, strong = true)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(horizontal = 12.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         ReportPeriod.entries.forEach { p ->
             val active = p == selected
@@ -865,7 +851,7 @@ private fun PeriodTabs(selected: ReportPeriod, onSelect: (ReportPeriod) -> Unit)
                     .clip(RoundedCornerShape(50))
                     .background(if (active) OptionBlue else Color.Transparent)
                     .clickable { onSelect(p) }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -902,12 +888,7 @@ private fun FilterBar(
             Text("›", fontSize = 22.sp, color = Color(0xFF333333), modifier = Modifier.clickable { onNext() }.padding(horizontal = 6.dp))
         }
         Spacer(Modifier.weight(1f))
-        Row(
-            modifier = Modifier
-                .glassPanel(shape = RoundedCornerShape(50), shadow = 6.dp, strong = true)
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(TransactionType.EXPENSE, TransactionType.INCOME).forEach { type ->
                 val active = mode == type
                 Box(
@@ -915,7 +896,7 @@ private fun FilterBar(
                         .clip(RoundedCornerShape(50))
                         .background(if (active) OptionBlue else Color.Transparent)
                         .clickable { onMode(type) }
-                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                        .padding(horizontal = 15.dp, vertical = 5.dp)
                 ) {
                     Text(
                         type.label,
@@ -1168,12 +1149,7 @@ private fun CategoryCard(
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), modifier = Modifier.weight(1f))
-                Row(
-                    modifier = Modifier
-                        .glassPanel(shape = RoundedCornerShape(50), shadow = 5.dp, strong = true)
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     listOf("主分类" to false, "子分类" to true).forEach { (label, isSub) ->
                         val active = subCategory == isSub
                         Box(
@@ -1181,7 +1157,7 @@ private fun CategoryCard(
                                 .clip(RoundedCornerShape(50))
                                 .background(if (active) OptionBlue else Color.Transparent)
                                 .clickable { onSubCategory(isSub) }
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
                         ) {
                             Text(label, fontSize = 10.sp, color = if (active) Color.White else Slate, fontWeight = FontWeight.Bold)
                         }
