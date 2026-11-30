@@ -5,6 +5,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.ledger.app.data.model.RateApiEndpoint
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -25,6 +28,7 @@ class SettingsRepository(private val context: Context) {
         val rateApiKey = stringPreferencesKey("rate_api_key")
         val profileName = stringPreferencesKey("profile_name")
         val profileAvatar = stringPreferencesKey("profile_avatar")
+        val rateApis = stringPreferencesKey("rate_apis")
     }
 
     val reminderEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.reminderEnabled] ?: true }
@@ -35,6 +39,15 @@ class SettingsRepository(private val context: Context) {
     val rateApiKey: Flow<String> = context.dataStore.data.map { it[Keys.rateApiKey] ?: "" }
     val profileName: Flow<String> = context.dataStore.data.map { it[Keys.profileName] ?: "记账人" }
     val profileAvatar: Flow<String> = context.dataStore.data.map { it[Keys.profileAvatar] ?: "0" }
+    val rateApis: Flow<List<RateApiEndpoint>> = context.dataStore.data.map { prefs ->
+        val saved = decodeApis(prefs[Keys.rateApis].orEmpty())
+        if (saved.isNotEmpty()) saved
+        else {
+            val legacyUrl = prefs[Keys.rateApiUrl].orEmpty().trim()
+            if (legacyUrl.isBlank()) emptyList()
+            else listOf(RateApiEndpoint(id = "legacy", name = "默认接口", url = legacyUrl, key = prefs[Keys.rateApiKey].orEmpty()))
+        }
+    }
 
     suspend fun setReminderEnabled(value: Boolean) {
         context.dataStore.edit { it[Keys.reminderEnabled] = value }
@@ -53,6 +66,50 @@ class SettingsRepository(private val context: Context) {
             it[Keys.profileName] = name.trim().ifBlank { "记账人" }.take(12)
             it[Keys.profileAvatar] = avatar.coerceIn(0, 3).toString()
         }
+    }
+
+    suspend fun setRateApis(list: List<RateApiEndpoint>) {
+        context.dataStore.edit {
+            it[Keys.rateApis] = encodeApis(list)
+            // 兼容旧版本读取字段：保留第一个接口
+            it[Keys.rateApiUrl] = list.firstOrNull()?.url.orEmpty()
+            it[Keys.rateApiKey] = list.firstOrNull()?.key.orEmpty()
+        }
+    }
+
+    private fun encodeApis(list: List<RateApiEndpoint>): String {
+        val array = JSONArray()
+        list.forEach { api ->
+            array.put(JSONObject().apply {
+                put("id", api.id)
+                put("name", api.name)
+                put("url", api.url)
+                put("key", api.key)
+            })
+        }
+        return array.toString()
+    }
+
+    private fun decodeApis(raw: String): List<RateApiEndpoint> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val url = obj.optString("url").trim()
+                    if (url.isBlank()) continue
+                    add(
+                        RateApiEndpoint(
+                            id = obj.optString("id").ifBlank { "api-$i" },
+                            name = obj.optString("name"),
+                            url = url,
+                            key = obj.optString("key")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
     suspend fun setRateApi(url: String, key: String) {

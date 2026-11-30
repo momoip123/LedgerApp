@@ -209,11 +209,6 @@ class MainActivity : ComponentActivity() {
                                     onRefresh = viewModel::refreshRates,
                                     onScrolledChange = { contentScrolled = it },
                                     onSelectCurrency = viewModel::setConverterCurrency,
-                                    onAddCustom = { code, symbol, name, rate ->
-                                        viewModel.addCustomCurrency(code, symbol, name, rate)
-                                        Toast.makeText(context, I18n.tr("已添加 $code"), Toast.LENGTH_SHORT).show()
-                                    },
-                                    onRemoveCustom = viewModel::removeCustomCurrency
                                 )
                                 BottomTab.PROFILE -> ProfileScreen(
                                     state = state,
@@ -240,10 +235,11 @@ class MainActivity : ComponentActivity() {
                                         viewModel.saveProfile(name, avatar)
                                         Toast.makeText(context, I18n.tr("个人资料已保存"), Toast.LENGTH_SHORT).show()
                                     },
-                                    onSaveRateApi = { url, key ->
-                                        viewModel.saveRateApi(url, key)
-                                        Toast.makeText(context, I18n.tr("已保存汇率 API，正在刷新"), Toast.LENGTH_SHORT).show()
+                                    onSaveRateApis = { apis ->
+                                        viewModel.saveRateApis(apis)
+                                        Toast.makeText(context, I18n.tr("已保存汇率接口，正在刷新"), Toast.LENGTH_SHORT).show()
                                     },
+                                    onTestRateApi = { api, callback -> viewModel.testRateApi(api, callback) },
                                     onReminderToggle = { enabled ->
                                         if (enabled) {
                                             val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

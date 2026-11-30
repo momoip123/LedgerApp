@@ -200,29 +200,30 @@ private fun CurrencyChip(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(if (selected) Blue.copy(alpha = 0.18f) else Navy.copy(alpha = 0.06f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                symbol,
-                fontSize = if (symbol.length > 3) 9.sp else if (symbol.length > 2) 11.sp else 13.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = Navy,
-                maxLines = 1
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) Blue.copy(alpha = 0.18f) else Navy.copy(alpha = 0.06f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    symbol,
+                    fontSize = if (symbol.length > 3) 8.sp else if (symbol.length > 2) 10.sp else 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Navy,
+                    maxLines = 1
+                )
+            }
+            Spacer(Modifier.size(5.dp))
             Text(code, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
             if (selected) {
                 Spacer(Modifier.size(2.dp))
                 Icon(Icons.Filled.Check, contentDescription = null, tint = Mint, modifier = Modifier.size(11.dp))
             }
         }
+        Spacer(Modifier.height(3.dp))
         Text(
             name,
             fontSize = 10.sp,

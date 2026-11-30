@@ -25,7 +25,7 @@ import com.ledger.app.ui.theme.AppBg
 import com.ledger.app.ui.theme.Navy
 import com.ledger.app.ui.theme.Slate
 
-/** 对话框底部的双选项胶囊：左侧取消，右侧主操作，和记账页支出/收入同一形态 */
+/** 对话框底部左右并排的浅色胶囊：左取消为中性灰，右操作使用对应语义色的浅底+深字 */
 @Composable
 fun DialogActionPills(
     cancelText: String,
@@ -36,37 +36,36 @@ fun DialogActionPills(
     enabled: Boolean = true
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(50))
-            .background(AppBg)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(38.dp)
+                .height(46.dp)
                 .clip(RoundedCornerShape(50))
+                .background(Color(0xFFF1F2F5))
                 .clickable(onClick = onCancel),
             contentAlignment = Alignment.Center
         ) {
-            Text(cancelText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+            Text(cancelText, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3F4650))
         }
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(38.dp)
+                .height(46.dp)
                 .clip(RoundedCornerShape(50))
-                .background(if (enabled) confirmColor else confirmColor.copy(alpha = 0.35f))
+                .background(
+                    if (enabled) confirmColor.copy(alpha = 0.12f) else confirmColor.copy(alpha = 0.06f)
+                )
                 .clickable(enabled = enabled, onClick = onConfirm),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 confirmText,
-                fontSize = 13.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = if (enabled) confirmColor else confirmColor.copy(alpha = 0.4f)
             )
         }
     }
@@ -83,65 +82,35 @@ fun DialogSinglePill(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(42.dp)
+            .height(46.dp)
             .clip(RoundedCornerShape(50))
-            .background(if (filled) color else AppBg)
+            .background(if (filled) color.copy(alpha = 0.12f) else Color(0xFFF1F2F5))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text,
-            fontSize = 13.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
-            color = if (filled) Color.White else Slate
+            color = if (filled) color else Color(0xFF3F4650)
         )
     }
 }
 
-/** 删除类操作：参考图那种上下两枚大胶囊，删除在上、取消在下 */
+/** 删除类操作：左右并排，删除浅粉底红字，取消浅灰底深灰字 */
 @Composable
 fun StackedDangerActions(
     cancelText: String,
     confirmText: String,
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
-    confirmColor: Color = Color(0xFFFF3B30)
+    confirmColor: Color = Color(0xFFF2543D)
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color(0xFFF1F2F5))
-                .clickable(onClick = onConfirm),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                confirmText,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = confirmColor
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color(0xFFF1F2F5))
-                .clickable(onClick = onCancel),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                cancelText,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF3F4650)
-            )
-        }
-    }
+    DialogActionPills(
+        cancelText = cancelText,
+        confirmText = confirmText,
+        onCancel = onCancel,
+        onConfirm = onConfirm,
+        confirmColor = confirmColor
+    )
 }

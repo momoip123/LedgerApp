@@ -55,7 +55,9 @@ import com.ledger.app.ui.screens.add.AddScreen
 import com.ledger.app.ui.screens.bills.BillsStatsScreen
 import com.ledger.app.ui.screens.currency.CurrencyScreen
 import com.ledger.app.ui.screens.home.HomeScreen
+import com.ledger.app.data.model.RateApiEndpoint
 import com.ledger.app.ui.screens.profile.ProfileScreen
+import com.ledger.app.ui.screens.profile.RateApiDialog
 import com.ledger.app.ui.screens.stats.StatsScreen
 import com.ledger.app.ui.theme.AppBg
 import com.ledger.app.ui.theme.ledgerBackdrop
@@ -371,7 +373,7 @@ class ScreenShotTest {
 
     @Test
     fun currency() {
-        compose.setContent { LedgerTheme { Shell(BottomTab.CURRENCY) { CurrencyScreen(sampleState(), {}, {}, { _, _, _, _ -> }, {}) } } }
+        compose.setContent { LedgerTheme { Shell(BottomTab.CURRENCY) { CurrencyScreen(sampleState(), {}, {}, {}) } } }
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/04-currency.png")
     }
 
@@ -381,7 +383,7 @@ class ScreenShotTest {
         compose.setContent {
             LedgerTheme {
                 Box(Modifier.fillMaxSize().ledgerBackdrop()) {
-                    CurrencyScreen(sampleState(), {}, {}, { _, _, _, _ -> }, {})
+                    CurrencyScreen(sampleState(), {}, {}, {})
                 }
             }
         }
@@ -417,5 +419,24 @@ class ScreenShotTest {
         compose.setContent { LedgerTheme { StickyHeaderPreview(scrolled = true) } }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/28-sticky-header-scrolled.png")
+    }
+
+    @Test
+    fun rateApiDialog() {
+        compose.setContent {
+            LedgerTheme {
+                RateApiDialog(
+                    initialApis = listOf(
+                        RateApiEndpoint("a", "主接口", "https://open.er-api.com/v6/latest/CNY"),
+                        RateApiEndpoint("b", "备用接口", "https://api.exchangerate-api.com/v4/latest/CNY", "demo")
+                    ),
+                    onSave = {},
+                    onTest = { _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/42-rate-api.png")
     }
 }

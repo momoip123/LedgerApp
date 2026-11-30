@@ -9,6 +9,7 @@ import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.data.BillFileIO
 import com.ledger.app.data.model.Category
 import com.ledger.app.data.model.CurrencyInfo
+import com.ledger.app.data.model.RateApiEndpoint
 import com.ledger.app.data.model.TransactionType
 import com.ledger.app.data.model.allCategories
 import com.ledger.app.data.model.monthRange
@@ -58,7 +59,8 @@ data class LedgerState(
     val rateApiUrl: String = "",
     val rateApiKey: String = "",
     val profileName: String = "记账人",
-    val profileAvatar: Int = 0
+    val profileAvatar: Int = 0,
+    val rateApis: List<RateApiEndpoint> = emptyList()
 ) {
     val monthCount: Int get() = transactions.count { it.occurredAt >= monthRange().first }
     val monthExpense: Long get() = month.expenseCents
@@ -82,7 +84,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val rateApiUrl: String,
         val rateApiKey: String,
         val profileName: String = "记账人",
-        val profileAvatar: Int = 0
+        val profileAvatar: Int = 0,
+        val rateApis: List<RateApiEndpoint> = emptyList()
     )
 
     private val coreSettingsFlow = combine(
@@ -97,9 +100,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val settingsFlow = combine(
         coreSettingsFlow,
         settings.profileName,
-        settings.profileAvatar
-    ) { snapshot, name, avatar ->
-        snapshot.copy(profileName = name, profileAvatar = avatar.toIntOrNull() ?: 0)
+        settings.profileAvatar,
+        settings.rateApis
+    ) { snapshot, name, avatar, apis ->
+        snapshot.copy(
+            profileName = name,
+            profileAvatar = avatar.toIntOrNull() ?: 0,
+            rateApis = apis
+        )
     }
 
     init {
@@ -168,7 +176,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             rateApiUrl = settings.rateApiUrl,
             rateApiKey = settings.rateApiKey,
             profileName = settings.profileName,
-            profileAvatar = settings.profileAvatar
+            profileAvatar = settings.profileAvatar,
+            rateApis = settings.rateApis
         )
     }
 
@@ -244,6 +253,22 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             settings.setRateApi(url, key)
             currencyRepo.refresh()
+        }
+    }
+
+    fun saveRateApis(apis: List<RateApiEndpoint>) {
+        viewModelScope.launch {
+            settings.setRateApis(apis)
+            currencyRepo.refresh()
+        }
+    }
+
+    fun testRateApi(endpoint: RateApiEndpoint, onDone: (Long?, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = currencyRepo.testApi(endpoint)
+            withContext(Dispatchers.Main) {
+                onDone(result.getOrNull(), result.exceptionOrNull()?.message)
+            }
         }
     }
 

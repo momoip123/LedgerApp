@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,9 +61,10 @@ import com.ledger.app.ui.components.TopContentInset
 import com.ledger.app.ui.components.LanguageDialog
 import com.ledger.app.ui.components.DialogSinglePill
 import com.ledger.app.ui.components.DialogActionPills
-import com.ledger.app.data.repository.RateState
+import com.ledger.app.data.model.RateApiEndpoint
 import com.ledger.app.ui.i18n.I18n
 import com.ledger.app.ui.theme.LedgerGlass
+import com.ledger.app.ui.theme.AppBg
 import com.ledger.app.ui.theme.Blue
 import com.ledger.app.ui.theme.LineGray
 import com.ledger.app.ui.theme.Mint
@@ -77,7 +80,8 @@ fun ProfileScreen(
     onExport: (Boolean) -> Unit,
     onImport: (Boolean) -> Unit,
     onReminderToggle: (Boolean) -> Unit,
-    onSaveRateApi: (String, String) -> Unit = { _, _ -> },
+    onSaveRateApis: (List<RateApiEndpoint>) -> Unit = {},
+    onTestRateApi: (RateApiEndpoint, (Long?, String?) -> Unit) -> Unit = { _, _ -> },
     onSaveProfile: (String, Int) -> Unit = { _, _ -> },
     onScrolledChange: (Boolean) -> Unit = {}
 ) {
@@ -136,13 +140,11 @@ fun ProfileScreen(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            SettingRow(icon = Icons.Filled.CurrencyExchange, tint = Mint, title = "自定义货币管理", trailing = "${state.customCurrencies.size} 种已保存", onClick = onOpenCurrency)
-            Spacer(Modifier.height(8.dp))
             SettingRow(
                 icon = Icons.Filled.Cloud,
                 tint = Blue,
                 title = "汇率 API",
-                trailing = if (state.rateApiUrl.isBlank()) "未配置" else "已配置",
+                trailing = if (state.rateApis.isEmpty()) "未配置" else "${state.rateApis.size} 个接口",
                 onClick = { rateApiDialog = true }
             )
             Spacer(Modifier.height(8.dp))
@@ -201,13 +203,12 @@ fun ProfileScreen(
 
         if (rateApiDialog) {
             RateApiDialog(
-                initialUrl = state.rateApiUrl,
-                initialKey = state.rateApiKey,
-                rates = state.rates,
-                onSave = { url, key ->
+                initialApis = state.rateApis,
+                onSave = { apis ->
                     rateApiDialog = false
-                    onSaveRateApi(url, key)
+                    onSaveRateApis(apis)
                 },
+                onTest = onTestRateApi,
                 onDismiss = { rateApiDialog = false }
             )
         }
@@ -311,15 +312,15 @@ private fun ProfileSettingsDialog(
 
 @Composable
 internal fun RateApiDialog(
-    initialUrl: String,
-    initialKey: String,
-    rates: RateState,
-    onSave: (String, String) -> Unit,
+    initialApis: List<RateApiEndpoint>,
+    onSave: (List<RateApiEndpoint>) -> Unit,
+    onTest: (RateApiEndpoint, (Long?, String?) -> Unit) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var url by remember { mutableStateOf(initialUrl) }
-    var key by remember { mutableStateOf(initialKey) }
-    var localError by remember { mutableStateOf<String?>(null) }
+    var apis by remember { mutableStateOf(initialApis) }
+    var editing by remember { mutableStateOf<RateApiEndpoint?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var speedResults by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -329,33 +330,40 @@ internal fun RateApiDialog(
             Column {
                 Text("汇率 API 设置", color = Navy, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                 Spacer(Modifier.height(3.dp))
-                Text("双币种记账只使用这个接口的实时汇率，不再使用内置汇率", fontSize = 11.sp, color = Slate)
+                Text("可配置多个接口，按顺序自动尝试；上方为主接口", fontSize = 11.sp, color = Slate)
             }
         },
         text = {
-            Column {
-                ApiFieldLabel("接口地址")
-                ApiInputField(
-                    value = url,
-                    placeholder = "https://open.er-api.com/v6/latest/CNY"
-                ) { url = it.trim() }
-                Spacer(Modifier.height(10.dp))
-                ApiFieldLabel("API Key（可选）")
-                ApiInputField(
-                    value = key,
-                    placeholder = "部分接口需要，不需要可留空"
-                ) { key = it.trim() }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    com.ledger.app.ui.i18n.I18n.tr("支持 base / base_code 与 rates / conversion_rates 结构；地址可用 {base}、{key} 占位。"),
-                    fontSize = 11.sp,
-                    color = Slate,
-                    lineHeight = 16.sp
-                )
-                val status = localError ?: rates.error
-                if (!status.isNullOrBlank()) {
+            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                if (apis.isEmpty()) {
+                    Text("还没有接口，点击下方按钮添加。", fontSize = 12.sp, color = Slate, modifier = Modifier.padding(vertical = 10.dp))
+                }
+                apis.forEachIndexed { index, api ->
+                    ApiEndpointCard(
+                        api = api,
+                        isPrimary = index == 0,
+                        speed = speedResults[api.id],
+                        onTest = {
+                            speedResults = speedResults + (api.id to "测速中…")
+                            onTest(api) { ms, error ->
+                                speedResults = speedResults + (api.id to (if (ms != null) "${ms} ms" else "失败"))
+                            }
+                        },
+                        onEdit = { editing = api },
+                        onDelete = { apis = apis.filterNot { it.id == api.id } }
+                    )
                     Spacer(Modifier.height(8.dp))
-                    Text(status, fontSize = 11.sp, color = if (localError != null) com.ledger.app.ui.theme.Coral else Slate)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(AppBg)
+                        .clickable { adding = true }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("＋ 添加接口", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Navy)
                 }
             }
         },
@@ -364,16 +372,140 @@ internal fun RateApiDialog(
                 cancelText = "取消",
                 confirmText = "保存并刷新",
                 onCancel = onDismiss,
+                onConfirm = { onSave(apis) },
+                enabled = true
+            )
+        },
+        dismissButton = {}
+    )
+
+    if (adding) {
+        RateApiEditorDialog(
+            initial = null,
+            onDismiss = { adding = false },
+            onSave = { api ->
+                apis = apis + api
+                adding = false
+            }
+        )
+    }
+    editing?.let { current ->
+        RateApiEditorDialog(
+            initial = current,
+            onDismiss = { editing = null },
+            onSave = { updated ->
+                apis = apis.map { if (it.id == updated.id) updated else it }
+                editing = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun ApiEndpointCard(
+    api: RateApiEndpoint,
+    isPrimary: Boolean,
+    speed: String?,
+    onTest: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(AppBg)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(api.displayName, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Navy, modifier = Modifier.weight(1f), maxLines = 1)
+            if (isPrimary) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Blue.copy(alpha = 0.12f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text("主接口", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Blue)
+                }
+            }
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(api.url, fontSize = 10.sp, color = Slate, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Spacer(Modifier.height(7.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            listOf("测速" to onTest, "编辑" to onEdit, "删除" to onDelete).forEachIndexed { index, (label, action) ->
+                Text(
+                    label,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (label == "删除") com.ledger.app.ui.theme.Coral else Blue,
+                    modifier = Modifier.clickable(onClick = action).padding(vertical = 2.dp)
+                )
+                if (index < 2) Spacer(Modifier.width(14.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            if (speed != null) {
+                Text(speed, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = if (speed == "失败") com.ledger.app.ui.theme.Coral else Mint)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RateApiEditorDialog(
+    initial: RateApiEndpoint?,
+    onDismiss: () -> Unit,
+    onSave: (RateApiEndpoint) -> Unit
+) {
+    var name by remember { mutableStateOf(initial?.name.orEmpty()) }
+    var url by remember { mutableStateOf(initial?.url.orEmpty()) }
+    var key by remember { mutableStateOf(initial?.key.orEmpty()) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = LedgerGlass.dialogSurface,
+        shape = RoundedCornerShape(26.dp),
+        title = { Text(if (initial == null) "添加接口" else "编辑接口", color = Navy, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                ApiFieldLabel("名称（可选）")
+                ApiInputField(name, "例如 主接口 / 备用接口") { name = it.take(20) }
+                Spacer(Modifier.height(10.dp))
+                ApiFieldLabel("接口地址")
+                ApiInputField(url, "https://open.er-api.com/v6/latest/CNY") { url = it.trim() }
+                Spacer(Modifier.height(10.dp))
+                ApiFieldLabel("API Key（可选）")
+                ApiInputField(key, "不需要可留空") { key = it.trim() }
+                if (error != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(error!!, fontSize = 11.sp, color = com.ledger.app.ui.theme.Coral)
+                }
+            }
+        },
+        confirmButton = {
+            DialogActionPills(
+                cancelText = "取消",
+                confirmText = "保存",
+                onCancel = onDismiss,
                 onConfirm = {
-                    val trimmed = url.trim()
-                    if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-                        localError = "请输入 http:// 或 https:// 开头的接口地址"
+                    if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                        error = "请输入 http:// 或 https:// 开头的地址"
                     } else {
-                        onSave(trimmed, key.trim())
+                        onSave(
+                            RateApiEndpoint(
+                                id = initial?.id ?: java.util.UUID.randomUUID().toString(),
+                                name = name.trim(),
+                                url = url,
+                                key = key
+                            )
+                        )
                     }
                 }
             )
-        }
+        },
+        dismissButton = {}
     )
 }
 

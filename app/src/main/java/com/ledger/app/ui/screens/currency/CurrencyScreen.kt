@@ -80,14 +80,11 @@ fun CurrencyScreen(
     state: LedgerState,
     onRefresh: () -> Unit,
     onSelectCurrency: (String) -> Unit,
-    onAddCustom: (code: String, symbol: String, name: String, cnyPerUnit: Double) -> Unit,
-    onRemoveCustom: (String) -> Unit,
     onScrolledChange: (Boolean) -> Unit = {}
 ) {
-    val base = state.converterCurrency
+    val base = state.converterCurrency.takeIf { it in currencyNames } ?: "CNY"
+    val customCurrencies = emptyList<CurrencyInfo>()
     var picker by remember { mutableStateOf(false) }
-    var addDialog by remember { mutableStateOf(false) }
-    var pendingRemoveCode by remember { mutableStateOf<String?>(null) }
     var amountText by remember { mutableStateOf("1") }
     val amount = amountText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 1.0
     val listState = rememberLazyListState()
@@ -95,19 +92,15 @@ fun CurrencyScreen(
     val cnyPerUnit: (String) -> Double = { code ->
         if (code == "CNY") 1.0 else {
             state.rates.rates[code]?.takeIf { it > 0.0 }?.let { 1.0 / it }
-                ?: state.customCurrencies.firstOrNull { it.code == code }?.cnyPerUnit
                 ?: fallbackRates[code]?.takeIf { it > 0.0 }?.let { 1.0 / it }
                 ?: 0.0
         }
     }
     val baseCny = cnyPerUnit(base)
 
-    val allCodes = remember(state.customCurrencies, base) {
+    val allCodes = remember(base) {
         // 严格按 ISO 4217 货币代码字母升序排列
-        (currencyNames.keys + state.customCurrencies.map { it.code })
-            .distinct()
-            .filter { it != base }
-            .sorted()
+        currencyNames.keys.filter { it != base }.sorted()
     }
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     LaunchedEffect(scrolled) { onScrolledChange(scrolled) }
@@ -159,24 +152,16 @@ fun CurrencyScreen(
                     modifier = Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFEAF3FF)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(symbolOf(base, state.customCurrencies), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF2E6BE6))
+                    Text(symbolOf(base, customCurrencies), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF2E6BE6))
                 }
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
                     Text("基准货币", fontSize = 9.sp, color = Slate)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("$base · ${nameOf(base, state.customCurrencies)}", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
+                        Text("$base · ${nameOf(base, customCurrencies)}", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
                         Spacer(Modifier.width(3.dp))
                         Icon(Icons.Filled.KeyboardArrowDown, null, tint = Slate, modifier = Modifier.size(15.dp))
                     }
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xFFEAF3FF))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text("切换", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E6BE6))
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -254,32 +239,17 @@ fun CurrencyScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(allCodes, key = { it }) { code ->
-                val isCustom = state.customCurrencies.any { it.code == code }
                 val targetCny = cnyPerUnit(code)
                 val value = if (baseCny > 0.0 && targetCny > 0.0) (baseCny / targetCny) * amount else 0.0
                 RateRow(
-                    symbol = symbolOf(code, state.customCurrencies),
+                    symbol = symbolOf(code, customCurrencies),
                     code = code,
-                    name = nameOf(code, state.customCurrencies),
+                    name = nameOf(code, customCurrencies),
                     value = if (value > 0.0) formatRate(value) else "—",
-                    isCustom = isCustom,
+                    isCustom = false,
                     onClick = { onSelectCurrency(code) },
-                    onDelete = if (isCustom) ({ pendingRemoveCode = code }) else null
+                    onDelete = null
                 )
-            }
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.72f))
-                        .clickable { addDialog = true }
-                        .padding(vertical = 13.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("添加自定义货币", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Navy)
-                }
             }
         }
     }
@@ -288,7 +258,7 @@ fun CurrencyScreen(
 
     if (picker) {
         CurrencyGridDialog(
-            customCurrencies = state.customCurrencies,
+            customCurrencies = customCurrencies,
             selected = base,
             onSelect = {
                 onSelectCurrency(it)
@@ -298,37 +268,6 @@ fun CurrencyScreen(
         )
     }
 
-    pendingRemoveCode?.let { code ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { pendingRemoveCode = null },
-            containerColor = LedgerGlass.dialogSurface,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("删除自定义货币？", color = Navy, fontWeight = FontWeight.Bold) },
-            text = { Text("$code：删除后，历史账单仍会保留。", fontSize = 13.sp, color = Slate, lineHeight = 20.sp) },
-            confirmButton = {
-                StackedDangerActions(
-                    cancelText = "取消",
-                    confirmText = "删除",
-                    onCancel = { pendingRemoveCode = null },
-                    onConfirm = {
-                        pendingRemoveCode?.let(onRemoveCustom)
-                        pendingRemoveCode = null
-                    }
-                )
-            },
-            dismissButton = {}
-        )
-    }
-
-    if (addDialog) {
-        AddCurrencyDialog(
-            onDismiss = { addDialog = false },
-            onConfirm = { code, symbol, name, rate ->
-                onAddCustom(code, symbol, name, rate)
-                addDialog = false
-            }
-        )
-    }
 }
 
 private fun formatUpdated(millis: Long): String =
@@ -417,69 +356,5 @@ private fun RateRow(
                 modifier = Modifier.size(16.dp).clickable(onClick = onDelete)
             )
         }
-    }
-}
-
-@Composable
-private fun AddCurrencyDialog(onDismiss: () -> Unit, onConfirm: (String, String, String, Double) -> Unit) {
-    var code by remember { mutableStateOf("") }
-    var symbol by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var rate by remember { mutableStateOf("") }
-
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            val valid = code.length >= 2 && rate.toDoubleOrNull()?.let { it > 0 } == true
-            DialogActionPills(
-                cancelText = "取消",
-                confirmText = "保存",
-                onCancel = onDismiss,
-                onConfirm = {
-                    onConfirm(
-                        code.uppercase(Locale.US),
-                        symbol.ifBlank { code.uppercase(Locale.US) },
-                        name.ifBlank { code.uppercase(Locale.US) },
-                        rate.toDouble()
-                    )
-                },
-                enabled = valid
-            )
-        },
-        dismissButton = {},
-        title = { Text("添加自定义货币", color = Navy, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                DialogInput(code, "代码") { code = it.filter { c -> c.isLetter() }.take(4).uppercase(Locale.US) }
-                DialogInput(symbol, "符号") { symbol = it.take(4) }
-                DialogInput(name, "名称") { name = it.take(8) }
-                DialogInput(rate, "1 单位该货币 = 多少 CNY") { rate = it.filter { c -> c.isDigit() || c == '.' }.take(8) }
-            }
-        },
-        containerColor = LedgerGlass.dialogSurface
-    )
-}
-
-@Composable
-private fun DialogInput(value: String, placeholder: String, onChange: (String) -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AppBg)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-    ) {
-        BasicTextField(
-            value = value,
-            onValueChange = onChange,
-            singleLine = true,
-            textStyle = TextStyle(fontSize = 13.sp, color = Navy),
-            cursorBrush = SolidColor(Navy),
-            modifier = Modifier.fillMaxWidth(),
-            decorationBox = { inner ->
-                if (value.isEmpty()) Text(placeholder, fontSize = 12.sp, color = Slate.copy(alpha = 0.7f))
-                inner()
-            }
-        )
     }
 }

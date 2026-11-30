@@ -3,6 +3,7 @@ package com.ledger.app.data.repository
 import com.ledger.app.data.local.CurrencyDao
 import com.ledger.app.data.local.CustomCurrencyEntity
 import com.ledger.app.data.model.CurrencyInfo
+import com.ledger.app.data.model.RateApiEndpoint
 import com.ledger.app.data.model.currencyNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -53,7 +54,7 @@ class CurrencyRepository(
     }
 
     suspend fun restoreCache() {
-        if (settings.rateApiUrl.first().isBlank()) return
+        if (settings.rateApis.first().isEmpty()) return
         val cached = settings.cachedRates()
         if (!cached.isNullOrEmpty()) {
             _state.value = _state.value.copy(
@@ -66,9 +67,8 @@ class CurrencyRepository(
     }
 
     suspend fun refresh() {
-        val url = settings.rateApiUrl.first().trim()
-        val key = settings.rateApiKey.first().trim()
-        if (url.isBlank()) {
+        val endpoints = settings.rateApis.first().filter { it.url.isNotBlank() }
+        if (endpoints.isEmpty()) {
             _state.value = RateState(
                 loading = false,
                 online = false,
@@ -79,37 +79,53 @@ class CurrencyRepository(
         }
 
         _state.value = _state.value.copy(loading = true, error = null)
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                val requestUrl = url
-                    .replace("{base}", "CNY")
-                    .replace("{key}", if (key.isBlank()) "" else URLEncoder.encode(key, "UTF-8"))
-                val builder = Request.Builder().url(requestUrl).get()
-                if (key.isNotBlank()) {
-                    builder.header("Authorization", "Bearer $key")
-                    builder.header("X-API-Key", key)
-                }
-                client.newCall(builder.build()).execute().use { response ->
-                    require(response.isSuccessful) { "HTTP ${response.code}" }
-                    val body = response.body?.string().orEmpty()
-                    parseRates(body)
-                }
+        var lastError: String? = null
+        for (endpoint in endpoints) {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { fetchRates(endpoint.url, endpoint.key) }
+            }
+            result.onSuccess { rates ->
+                _state.value = RateState(
+                    rates = rates,
+                    updatedAt = System.currentTimeMillis(),
+                    online = true,
+                    loading = false
+                )
+                settings.saveCachedRates(rates, _state.value.updatedAt)
+                return
+            }.onFailure { error ->
+                lastError = error.message ?: "网络不可用"
             }
         }
-        result.onSuccess { rates ->
-            _state.value = RateState(
-                rates = rates,
-                updatedAt = System.currentTimeMillis(),
-                online = true,
-                loading = false
-            )
-            settings.saveCachedRates(rates, _state.value.updatedAt)
-        }.onFailure { error ->
-            _state.value = _state.value.copy(
-                loading = false,
-                online = false,
-                error = error.message ?: "网络不可用"
-            )
+        _state.value = _state.value.copy(
+            loading = false,
+            online = false,
+            error = lastError ?: "所有接口均不可用"
+        )
+    }
+
+    /** 测速：实际请求并解析一次，返回耗时（毫秒）。 */
+    suspend fun testApi(endpoint: RateApiEndpoint): Result<Long> = withContext(Dispatchers.IO) {
+        val started = System.currentTimeMillis()
+        runCatching {
+            fetchRates(endpoint.url, endpoint.key)
+            System.currentTimeMillis() - started
+        }
+    }
+
+    private fun fetchRates(url: String, key: String): Map<String, Double> {
+        val requestUrl = url
+            .replace("{base}", "CNY")
+            .replace("{key}", if (key.isBlank()) "" else URLEncoder.encode(key, "UTF-8"))
+        val builder = Request.Builder().url(requestUrl).get()
+        if (key.isNotBlank()) {
+            builder.header("Authorization", "Bearer $key")
+            builder.header("X-API-Key", key)
+        }
+        return client.newCall(builder.build()).execute().use { response ->
+            require(response.isSuccessful) { "HTTP ${response.code}" }
+            val body = response.body?.string().orEmpty()
+            parseRates(body)
         }
     }
 
