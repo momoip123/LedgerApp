@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -140,9 +141,10 @@ fun CurrencyScreen(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
-                .shadow(10.dp, RoundedCornerShape(26.dp), clip = false, ambientColor = Color(0x14000000), spotColor = Color(0x0F000000))
-                .clip(RoundedCornerShape(26.dp))
-                .background(Color.White.copy(alpha = 0.94f))
+                .shadow(14.dp, RoundedCornerShape(32.dp), clip = false, ambientColor = Color(0x12000000), spotColor = Color(0x0C000000))
+                .clip(RoundedCornerShape(32.dp))
+                .background(Color.White)
+                .border(1.dp, Color.White, RoundedCornerShape(32.dp))
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Row(
@@ -239,7 +241,7 @@ fun CurrencyScreen(
             state = listState,
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 150.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(allCodes, key = { it }) { code ->
                 val targetCny = cnyPerUnit(code)
@@ -329,9 +331,10 @@ private fun RateRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(6.dp, RoundedCornerShape(22.dp), clip = false, ambientColor = Color(0x10000000), spotColor = Color(0x0B000000))
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color.White.copy(alpha = 0.94f))
+            .shadow(10.dp, RoundedCornerShape(30.dp), clip = false, ambientColor = Color(0x12000000), spotColor = Color(0x0A000000))
+            .clip(RoundedCornerShape(30.dp))
+            .background(Color.White)
+            .border(1.dp, Color.White, RoundedCornerShape(30.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.Top
