@@ -30,6 +30,8 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
@@ -373,6 +375,21 @@ class ScreenShotTest {
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/04-currency.png")
     }
 
+
+    @Test
+    fun currencyAmount() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    CurrencyScreen(sampleState(), {}, {}, { _, _, _, _ -> }, {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextReplacement("100")
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onFirst().captureRoboImage("app/build/outputs/screenshots/41-currency-amount.png")
+    }
 
     @Test
     fun profile() {

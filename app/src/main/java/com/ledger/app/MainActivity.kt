@@ -236,6 +236,10 @@ class MainActivity : ComponentActivity() {
                                             )
                                         )
                                     },
+                                    onSaveProfile = { name, avatar ->
+                                        viewModel.saveProfile(name, avatar)
+                                        Toast.makeText(context, I18n.tr("个人资料已保存"), Toast.LENGTH_SHORT).show()
+                                    },
                                     onSaveRateApi = { url, key ->
                                         viewModel.saveRateApi(url, key)
                                         Toast.makeText(context, I18n.tr("已保存汇率 API，正在刷新"), Toast.LENGTH_SHORT).show()

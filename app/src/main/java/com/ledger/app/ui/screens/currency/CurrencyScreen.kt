@@ -88,6 +88,8 @@ fun CurrencyScreen(
     var picker by remember { mutableStateOf(false) }
     var addDialog by remember { mutableStateOf(false) }
     var pendingRemoveCode by remember { mutableStateOf<String?>(null) }
+    var amountText by remember { mutableStateOf("1") }
+    val amount = amountText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 1.0
     val listState = rememberLazyListState()
 
     val cnyPerUnit: (String) -> Double = { code ->
@@ -140,50 +142,71 @@ fun CurrencyScreen(
         ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
-        // 基准货币选择
+        // 基准货币与换算金额
         Column(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(Color.White.copy(alpha = 0.94f))
-                .padding(16.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { picker = true },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    modifier = Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFEAF3FF)),
+                    modifier = Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFEAF3FF)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(symbolOf(base, state.customCurrencies), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF2E6BE6))
+                    Text(symbolOf(base, state.customCurrencies), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF2E6BE6))
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("基准货币", fontSize = 10.sp, color = Slate)
-                    Spacer(Modifier.height(2.dp))
+                    Text("基准货币", fontSize = 9.sp, color = Slate)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("$base · ${nameOf(base, state.customCurrencies)}", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
-                        Spacer(Modifier.width(4.dp))
-                        Icon(Icons.Filled.KeyboardArrowDown, null, tint = Slate, modifier = Modifier.size(17.dp))
+                        Text("$base · ${nameOf(base, state.customCurrencies)}", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
+                        Spacer(Modifier.width(3.dp))
+                        Icon(Icons.Filled.KeyboardArrowDown, null, tint = Slate, modifier = Modifier.size(15.dp))
                     }
                 }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(Color(0xFFEAF3FF))
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
-                    Text("切换", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E6BE6))
+                    Text("切换", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E6BE6))
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "以下汇率均以 1 $base 为基准自动换算",
-                fontSize = 10.sp,
-                color = Slate
-            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFFF3F8FD))
+                    .padding(horizontal = 11.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("金额", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+                Spacer(Modifier.width(8.dp))
+                BasicTextField(
+                    value = amountText,
+                    onValueChange = { text ->
+                        val filtered = text.filter { it.isDigit() || it == '.' }
+                        if (filtered.length <= 10) amountText = filtered
+                    },
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Navy),
+                    cursorBrush = SolidColor(Navy),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        if (amountText.isEmpty()) Text("1", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Slate.copy(alpha = 0.7f))
+                        inner()
+                    }
+                )
+                Text(base, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Slate)
+            }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -195,11 +218,11 @@ fun CurrencyScreen(
                 Text("全球货币汇率", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    if (state.rates.online) "实时汇率 · ${formatUpdated(state.rates.updatedAt)} 更新"
-                    else if (state.rates.rates.isNotEmpty()) "离线/参考汇率 · ${formatUpdated(state.rates.updatedAt)} 更新"
-                    else "参考汇率 · 配置接口后可实时刷新",
-                    fontSize = 10.sp,
-                    color = Slate
+                    if (state.rates.updatedAt > 0) "汇率仅供参考，以当日为准 · ${formatUpdated(state.rates.updatedAt)} 更新"
+                    else "汇率仅供参考，以当日为准",
+                    fontSize = 9.sp,
+                    color = Slate,
+                    lineHeight = 13.sp
                 )
             }
             Box(
@@ -233,7 +256,7 @@ fun CurrencyScreen(
             items(allCodes, key = { it }) { code ->
                 val isCustom = state.customCurrencies.any { it.code == code }
                 val targetCny = cnyPerUnit(code)
-                val value = if (baseCny > 0.0 && targetCny > 0.0) baseCny / targetCny else 0.0
+                val value = if (baseCny > 0.0 && targetCny > 0.0) (baseCny / targetCny) * amount else 0.0
                 RateRow(
                     symbol = symbolOf(code, state.customCurrencies),
                     code = code,
@@ -309,7 +332,7 @@ fun CurrencyScreen(
 }
 
 private fun formatUpdated(millis: Long): String =
-    if (millis <= 0) "本机" else SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(millis))
+    if (millis <= 0) "本机" else SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(millis))
 
 private fun formatRate(value: Double): String {
     val text = when {

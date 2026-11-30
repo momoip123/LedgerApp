@@ -2,6 +2,7 @@ package com.ledger.app.ui.screens.profile
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,9 +78,11 @@ fun ProfileScreen(
     onImport: (Boolean) -> Unit,
     onReminderToggle: (Boolean) -> Unit,
     onSaveRateApi: (String, String) -> Unit = { _, _ -> },
+    onSaveProfile: (String, Int) -> Unit = { _, _ -> },
     onScrolledChange: (Boolean) -> Unit = {}
 ) {
     var exportDialog by remember { mutableStateOf(false) }
+    var profileDialog by remember { mutableStateOf(false) }
     var importDialog by remember { mutableStateOf(false) }
     var languageDialog by remember { mutableStateOf(false) }
     var rateApiDialog by remember { mutableStateOf(false) }
@@ -98,27 +102,32 @@ fun ProfileScreen(
     ) {
         Spacer(Modifier.height(88.dp))
         LedgerCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { profileDialog = true },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val avatarColor = profileAvatarColors[state.profileAvatar.coerceIn(0, 3)]
                 Box(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(Navy),
+                        .background(avatarColor),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("记", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(
+                        state.profileName.take(1).ifBlank { "记" },
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
                 }
                 Spacer(Modifier.size(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("我的记账本", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1A1A1A))
+                    Text("个人资料设置", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1A1A1A))
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "${com.ledger.app.ui.i18n.I18n.tr("本月账本")} · ${com.ledger.app.ui.i18n.I18n.tr("数据保存在本地")}",
-                        style = androidx.compose.ui.text.TextStyle(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            letterSpacing = 0.2.sp
-                        ),
+                        "${state.profileName} · ${com.ledger.app.ui.i18n.I18n.tr("数据保存在本地")}",
+                        fontSize = 12.sp,
                         color = Color(0xFF8C8C8C)
                     )
                 }
@@ -178,6 +187,18 @@ fun ProfileScreen(
             )
         }
 
+        if (profileDialog) {
+            ProfileSettingsDialog(
+                initialName = state.profileName,
+                initialAvatar = state.profileAvatar,
+                onSave = { name, avatar ->
+                    profileDialog = false
+                    onSaveProfile(name, avatar)
+                },
+                onDismiss = { profileDialog = false }
+            )
+        }
+
         if (rateApiDialog) {
             RateApiDialog(
                 initialUrl = state.rateApiUrl,
@@ -207,6 +228,85 @@ fun ProfileScreen(
             )
         }
     }
+}
+
+private val profileAvatarColors = listOf(Navy, Mint, Blue, Purple)
+
+@Composable
+private fun ProfileSettingsDialog(
+    initialName: String,
+    initialAvatar: Int,
+    onSave: (String, Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var avatar by remember { mutableIntStateOf(initialAvatar.coerceIn(0, 3)) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = LedgerGlass.dialogSurface,
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("个人资料设置", color = Navy, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp) },
+        text = {
+            Column {
+                Text("昵称", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(com.ledger.app.ui.theme.AppBg)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    BasicTextField(
+                        value = name,
+                        onValueChange = { if (it.length <= 12) name = it },
+                        singleLine = true,
+                        textStyle = TextStyle(fontSize = 14.sp, color = Navy),
+                        cursorBrush = SolidColor(Navy),
+                        modifier = Modifier.fillMaxWidth(),
+                        decorationBox = { inner ->
+                            if (name.isEmpty()) Text("输入昵称", fontSize = 12.sp, color = Slate.copy(alpha = 0.7f))
+                            inner()
+                        }
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("头像颜色", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    profileAvatarColors.forEachIndexed { index, color ->
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .border(
+                                    width = if (avatar == index) 2.dp else 0.dp,
+                                    color = if (avatar == index) Navy else Color.Transparent,
+                                    shape = CircleShape
+                                )
+                                .padding(if (avatar == index) 3.dp else 0.dp)
+                                .clip(CircleShape)
+                                .background(color)
+                                .clickable { avatar = index },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(name.take(1).ifBlank { "记" }, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            DialogActionPills(
+                cancelText = "取消",
+                confirmText = "保存",
+                onCancel = onDismiss,
+                onConfirm = { onSave(name.ifBlank { "记账人" }.trim(), avatar) }
+            )
+        },
+        dismissButton = {}
+    )
 }
 
 @Composable

@@ -56,7 +56,9 @@ data class LedgerState(
     val darkCard: Boolean = true,
     val converterCurrency: String = "USD",
     val rateApiUrl: String = "",
-    val rateApiKey: String = ""
+    val rateApiKey: String = "",
+    val profileName: String = "记账人",
+    val profileAvatar: Int = 0
 ) {
     val monthCount: Int get() = transactions.count { it.occurredAt >= monthRange().first }
     val monthExpense: Long get() = month.expenseCents
@@ -78,10 +80,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val darkCard: Boolean,
         val converter: String,
         val rateApiUrl: String,
-        val rateApiKey: String
+        val rateApiKey: String,
+        val profileName: String = "记账人",
+        val profileAvatar: Int = 0
     )
 
-    private val settingsFlow = combine(
+    private val coreSettingsFlow = combine(
         settings.reminderEnabled,
         settings.darkCard,
         settings.converterCurrency,
@@ -89,6 +93,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         settings.rateApiKey
     ) { reminder, dark, converter, url, key ->
         SettingsSnapshot(reminder, dark, converter, url, key)
+    }
+    private val settingsFlow = combine(
+        coreSettingsFlow,
+        settings.profileName,
+        settings.profileAvatar
+    ) { snapshot, name, avatar ->
+        snapshot.copy(profileName = name, profileAvatar = avatar.toIntOrNull() ?: 0)
     }
 
     init {
@@ -155,7 +166,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             darkCard = settings.darkCard,
             converterCurrency = settings.converter,
             rateApiUrl = settings.rateApiUrl,
-            rateApiKey = settings.rateApiKey
+            rateApiKey = settings.rateApiKey,
+            profileName = settings.profileName,
+            profileAvatar = settings.profileAvatar
         )
     }
 
@@ -256,6 +269,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setConverterCurrency(code: String) {
         viewModelScope.launch { settings.setConverterCurrency(code) }
+    }
+
+    fun saveProfile(name: String, avatar: Int) {
+        viewModelScope.launch { settings.setProfile(name, avatar) }
     }
 
     fun convert(amountCny: Double, code: String, custom: List<CurrencyInfo>): Double {

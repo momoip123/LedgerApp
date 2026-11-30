@@ -23,6 +23,8 @@ class SettingsRepository(private val context: Context) {
         val ratesUpdatedAt = longPreferencesKey("rates_updated_at")
         val rateApiUrl = stringPreferencesKey("rate_api_url")
         val rateApiKey = stringPreferencesKey("rate_api_key")
+        val profileName = stringPreferencesKey("profile_name")
+        val profileAvatar = stringPreferencesKey("profile_avatar")
     }
 
     val reminderEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.reminderEnabled] ?: true }
@@ -31,6 +33,8 @@ class SettingsRepository(private val context: Context) {
     val converterCurrency: Flow<String> = context.dataStore.data.map { it[Keys.converterCurrency] ?: "USD" }
     val rateApiUrl: Flow<String> = context.dataStore.data.map { it[Keys.rateApiUrl] ?: "" }
     val rateApiKey: Flow<String> = context.dataStore.data.map { it[Keys.rateApiKey] ?: "" }
+    val profileName: Flow<String> = context.dataStore.data.map { it[Keys.profileName] ?: "记账人" }
+    val profileAvatar: Flow<String> = context.dataStore.data.map { it[Keys.profileAvatar] ?: "0" }
 
     suspend fun setReminderEnabled(value: Boolean) {
         context.dataStore.edit { it[Keys.reminderEnabled] = value }
@@ -42,6 +46,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setConverterCurrency(code: String) {
         context.dataStore.edit { it[Keys.converterCurrency] = code }
+    }
+
+    suspend fun setProfile(name: String, avatar: Int) {
+        context.dataStore.edit {
+            it[Keys.profileName] = name.trim().ifBlank { "记账人" }.take(12)
+            it[Keys.profileAvatar] = avatar.coerceIn(0, 3).toString()
+        }
     }
 
     suspend fun setRateApi(url: String, key: String) {
