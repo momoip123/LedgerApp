@@ -63,6 +63,7 @@ import com.ledger.app.ui.LedgerState
 import com.ledger.app.ui.components.CurrencyGridDialog
 import com.ledger.app.ui.components.DialogActionPills
 import com.ledger.app.ui.components.LedgerCard
+import com.ledger.app.ui.glass.GlassCard
 import com.ledger.app.ui.components.StackedDangerActions
 import com.ledger.app.ui.theme.LedgerGlass
 import com.ledger.app.ui.theme.AppBg
@@ -137,16 +138,13 @@ fun CurrencyScreen(
         Column(modifier = Modifier.fillMaxSize()) {
 
         // 基准货币与换算金额
-        Column(
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .fillMaxWidth()
-                .shadow(14.dp, RoundedCornerShape(32.dp), clip = false, ambientColor = Color(0x12000000), spotColor = Color(0x0C000000))
-                .clip(RoundedCornerShape(32.dp))
-                .background(Color.White)
-                .border(1.dp, Color.White, RoundedCornerShape(32.dp))
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+        GlassCard(
+            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            blurRadius = 24.dp
         ) {
+        Column {
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { picker = true },
                 verticalAlignment = Alignment.CenterVertically
@@ -197,6 +195,7 @@ fun CurrencyScreen(
                 )
                 Text(base, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Slate)
             }
+        }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -328,15 +327,14 @@ private fun RateRow(
     targetToBase: String,
     onClick: () -> Unit
 ) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp),
+        blurRadius = 20.dp
+    ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(10.dp, RoundedCornerShape(30.dp), clip = false, ambientColor = Color(0x12000000), spotColor = Color(0x0A000000))
-            .clip(RoundedCornerShape(30.dp))
-            .background(Color.White)
-            .border(1.dp, Color.White, RoundedCornerShape(30.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         verticalAlignment = Alignment.Top
     ) {
         Box(
@@ -365,6 +363,7 @@ private fun RateRow(
             Spacer(Modifier.height(2.dp))
             Text(if (symbol == code) code else "$symbol $code", fontSize = 9.sp, color = Slate, maxLines = 1)
         }
+    }
     }
 }
 
