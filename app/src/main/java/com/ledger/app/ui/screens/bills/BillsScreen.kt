@@ -100,6 +100,7 @@ fun BillsStatsScreen(
     var detail by remember { mutableStateOf<TransactionEntity?>(null) }
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var pendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
+    var openedBillId by remember { mutableStateOf<Long?>(null) }
     var tab by remember { mutableStateOf(initialTab) }
     Column(Modifier.fillMaxSize()) {
         if (showTabSwitch) Row(
@@ -136,6 +137,8 @@ fun BillsStatsScreen(
                 modifier = Modifier.weight(1f),
                 onOpen = { detail = it },
                 onRequestDelete = { pendingDelete = it },
+                openedId = openedBillId,
+                onOpenedChange = { openedBillId = it },
                 onScrolledChange = onScrolledChange
             )
         } else {
@@ -153,7 +156,7 @@ fun BillsStatsScreen(
     }
     pendingDelete?.let { item ->
         AlertDialog(
-            onDismissRequest = { pendingDelete = null },
+            onDismissRequest = { pendingDelete = null; openedBillId = null },
             containerColor = LedgerGlass.dialogSurface,
             shape = RoundedCornerShape(24.dp),
             title = { Text("删除这笔账目？", color = Navy, fontWeight = FontWeight.Bold) },
@@ -169,10 +172,11 @@ fun BillsStatsScreen(
                 StackedDangerActions(
                     cancelText = "取消",
                     confirmText = "删除",
-                    onCancel = { pendingDelete = null },
+                    onCancel = { pendingDelete = null; openedBillId = null },
                     onConfirm = {
                         onDelete(item.id)
                         pendingDelete = null
+                        openedBillId = null
                     }
                 )
             },
@@ -199,9 +203,10 @@ private fun BillsList(
     modifier: Modifier = Modifier,
     onOpen: (TransactionEntity) -> Unit,
     onRequestDelete: (TransactionEntity) -> Unit,
+    openedId: Long?,
+    onOpenedChange: (Long?) -> Unit,
     onScrolledChange: (Boolean) -> Unit = {}
 ) {
-    var openedId by remember { mutableStateOf<Long?>(null) }
     val listState = rememberLazyListState()
     val thresholdPx = with(LocalDensity.current) { 24.dp.roundToPx() }
     val scrolled by remember(thresholdPx) {
@@ -258,7 +263,7 @@ private fun BillsList(
                                     item = item,
                                     state = state,
                                     expanded = openedId == item.id,
-                                    onExpandedChange = { open -> openedId = if (open) item.id else null },
+                                    onExpandedChange = { open -> onOpenedChange(if (open) item.id else null) },
                                     onClick = { onOpen(item) },
                                     onRequestDelete = { onRequestDelete(item) }
                                 )
@@ -376,28 +381,6 @@ private fun SwipeableBillRow(
         dragOffset = target
     }
     Box(Modifier.fillMaxWidth().clipToBounds().testTag("bill-row-${item.id}")) {
-        if (expanded || dragOffset < -4f) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(vertical = 7.dp, horizontal = 4.dp)
-                    .width(68.dp)
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Coral.copy(alpha = 0.95f))
-                    .clickable {
-                        onRequestDelete()
-                        onExpandedChange(false)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Delete, contentDescription = "删除", tint = SurfaceWhite, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("删除", color = SurfaceWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
         BillRow(
             item = item,
             state = state,
@@ -430,6 +413,25 @@ private fun SwipeableBillRow(
                 if (expanded) onExpandedChange(false) else onClick()
             }
         )
+        if (expanded || dragOffset < -4f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(vertical = 7.dp, horizontal = 4.dp)
+                    .width(68.dp)
+                    .height(38.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Coral.copy(alpha = 0.95f))
+                    .clickable { onRequestDelete() },
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Delete, contentDescription = "删除", tint = SurfaceWhite, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("删除", color = SurfaceWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 

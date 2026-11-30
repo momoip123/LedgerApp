@@ -256,6 +256,7 @@ class ScreenShotTest {
         compose.onAllNodes(isRoot()).onFirst().captureRoboImage("app/build/outputs/screenshots/36-bill-swipe.png")
         compose.onNodeWithText("删除").performClick()
         compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onFirst().captureRoboImage("app/build/outputs/screenshots/38-bill-delete-stay.png")
         compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/37-bill-delete-confirm.png")
     }
 
