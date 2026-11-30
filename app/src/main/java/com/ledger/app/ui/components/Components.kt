@@ -437,7 +437,7 @@ private fun LiquidTabItem(
         }
         Spacer(Modifier.height(2.dp))
         Text(
-            tab.label,
+            com.ledger.app.ui.i18n.I18n.navLabel(tab.label),
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
             color = if (active) selectedColor else idleColor,
@@ -502,7 +502,7 @@ private fun GlassTabItem(
         }
         Spacer(Modifier.height(2.dp))
         Text(
-            tab.label,
+            com.ledger.app.ui.i18n.I18n.navLabel(tab.label),
             fontSize = 11.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             color = if (active) Color(0xFF1A1A1A) else Color(0xFF8C8C8C)

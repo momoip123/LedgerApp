@@ -118,7 +118,7 @@ fun ProfileScreen(
                         .background(avatarColor),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
+                    androidx.compose.material3.Text(
                         state.profileName.take(1).ifBlank { "记" },
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
@@ -292,7 +292,7 @@ private fun ProfileSettingsDialog(
                                 .clickable { avatar = index },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(name.take(1).ifBlank { "记" }, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            androidx.compose.material3.Text(name.take(1).ifBlank { "记" }, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     }
                 }

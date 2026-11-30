@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -21,12 +23,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.unit.sp
 import com.ledger.app.ui.i18n.AppLanguage
 import com.ledger.app.ui.i18n.I18n
@@ -55,21 +59,25 @@ fun LanguageDialog(context: Context, onDismiss: () -> Unit) {
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppLanguage.entries.chunked(3).forEach { row ->
+            val rows = remember { AppLanguage.entries.chunked(2) }
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 430.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(rows) { row ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         row.forEach { lang ->
                             val selected = I18n.language == lang
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(if (selected) Blue.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.82f))
-                                    .border(1.dp, if (selected) Blue else Color.Transparent, RoundedCornerShape(16.dp))
+                                    .border(1.dp, if (selected) Blue else Color.Transparent, RoundedCornerShape(14.dp))
                                     .clickable {
                                         I18n.set(context, lang)
                                         onDismiss()
@@ -78,7 +86,7 @@ fun LanguageDialog(context: Context, onDismiss: () -> Unit) {
                             ) {
                                 androidx.compose.material3.Text(
                                     lang.native,
-                                    fontSize = 13.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     color = if (selected) Blue else Navy,
                                     maxLines = 1,
@@ -86,7 +94,7 @@ fun LanguageDialog(context: Context, onDismiss: () -> Unit) {
                                 )
                             }
                         }
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }

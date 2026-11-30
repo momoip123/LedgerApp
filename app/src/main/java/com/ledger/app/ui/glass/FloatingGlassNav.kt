@@ -188,7 +188,7 @@ fun FloatingGlassNav(
                         }
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            item.label,
+                            com.ledger.app.ui.i18n.I18n.navLabel(item.label),
                             fontSize = 10.5.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             color = if (active) brandColor else Color(0xFF5B6472)

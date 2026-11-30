@@ -437,6 +437,38 @@ class ScreenShotTest {
     }
 
     @Test
+    fun portugueseProfile() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        I18n.set(ctx, AppLanguage.PT_BR)
+        compose.setContent { LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, {}, {}, {}) } } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/49-portuguese-profile.png")
+        I18n.set(ctx, AppLanguage.ZH)
+    }
+
+    @Test
+    fun arabicHome() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        I18n.set(ctx, AppLanguage.AR)
+        compose.setContent { LedgerTheme { Shell(BottomTab.HOME) { HomeScreen(sampleState(), {}, {}, { _, _, _, _, _, _ -> }) } } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/48-arabic-home.png")
+        I18n.set(ctx, AppLanguage.ZH)
+    }
+
+    @Test
+    fun languageDialog() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        compose.setContent {
+            LedgerTheme {
+                com.ledger.app.ui.components.LanguageDialog(context = ctx, onDismiss = {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/47-language-dialog.png")
+    }
+
+    @Test
     fun rateApiDialog() {
         compose.setContent {
             LedgerTheme {

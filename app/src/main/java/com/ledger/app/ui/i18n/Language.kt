@@ -5,16 +5,66 @@ import androidx.compose.runtime.mutableStateOf
 import android.content.Context
 
 enum class AppLanguage(val code: String, val native: String) {
-    ZH("zh", "简体中文"),
-    EN("en", "English"),
-    JA("ja", "日本語"),
-    KO("ko", "한국어"),
-    ES("es", "Español"),
-    FR("fr", "Français"),
-    DE("de", "Deutsch"),
-    RU("ru", "Русский"),
-    ZH_TW("zh-TW", "繁體中文")
+    EN("en-US", "English (US)"),
+    ES("es-ES", "Español"),
+    ZH("zh-CN", "中文（简体）"),
+    FR("fr-FR", "Français"),
+    AR("ar", "العربية"),
+    PT_BR("pt-BR", "Português (Brasil)"),
+    RU("ru-RU", "Русский"),
+    DE("de-DE", "Deutsch"),
+    JA("ja-JP", "日本語"),
+    KO("ko-KR", "한국어"),
+    HI("hi-IN", "हिन्दी"),
+    ID("id-ID", "Bahasa Indonesia"),
+    TR("tr-TR", "Türkçe"),
+    ZH_TW("zh-TW", "繁體中文"),
+    ZH_HK("zh-HK", "繁體中文（香港）"),
+    VI("vi-VN", "Tiếng Việt"),
+    TH("th-TH", "ไทย"),
+    IT("it-IT", "Italiano"),
+    BN("bn-BD", "বাংলা"),
+    UR("ur-PK", "اردو"),
+    EN_GB("en-GB", "English (UK)"),
+    FR_CA("fr-CA", "Français (Canada)"),
+    PT_PT("pt-PT", "Português (Portugal)"),
+    FA("fa-IR", "فارسی"),
+    UK("uk-UA", "Українська"),
+    PL("pl-PL", "Polski"),
+    NL("nl-NL", "Nederlands"),
+    FIL("fil-PH", "Filipino"),
+    MS("ms-MY", "Bahasa Melayu"),
+    SV("sv-SE", "Svenska"),
+    DA("da-DK", "Dansk"),
+    NB("nb-NO", "Norsk Bokmål"),
+    FI("fi-FI", "Suomi"),
+    EL("el-GR", "Ελληνικά"),
+    HE("he-IL", "עברית"),
+    RO("ro-RO", "Română"),
+    CS("cs-CZ", "Čeština"),
+    HU("hu-HU", "Magyar"),
+    BG("bg-BG", "Български"),
+    SK("sk-SK", "Slovenčina"),
+    HR("hr-HR", "Hrvatski"),
+    SR_CYRL("sr-Cyrl-RS", "Srpski (Cyrillic)"),
+    SR_LATN("sr-Latn-RS", "Srpski (Latin)"),
+    TA("ta-IN", "தமிழ்"),
+    TE("te-IN", "తెలుగు"),
+    MR("mr-IN", "मराठी"),
+    KN("kn-IN", "ಕನ್ನಡ"),
+    MY("my-MM", "မြန်မာ"),
+    SW("sw-KE", "Kiswahili"),
+    HA("ha-NG", "Hausa");
+
+    val locale: java.util.Locale get() = java.util.Locale.forLanguageTag(code)
+    val isRtl: Boolean get() = this == AR || this == UR || this == FA || this == HE
 }
+
+/** 内置翻译表的列顺序，与枚举顺序无关，新增语言不受影响 */
+private val BASE_ORDER = listOf(
+    AppLanguage.EN, AppLanguage.JA, AppLanguage.KO,
+    AppLanguage.ES, AppLanguage.FR, AppLanguage.DE, AppLanguage.RU
+)
 
 private val TRANS: Map<String, List<String>> = mapOf(
     "保存" to listOf("Save", "保存する", "저장", "Guardar", "Enregistrer", "Speichern", "Сохранить"),
@@ -265,6 +315,45 @@ object I18n {
         private set
     val isChinese: Boolean get() = language == AppLanguage.ZH || language == AppLanguage.ZH_TW
 
+/** 新增语言的补充翻译，首次使用时从 assets 载入 */
+private var EXTRA: Map<String, Map<String, String>> = emptyMap()
+private var extraLoaded = false
+
+private fun loadExtra(context: Context) {
+    if (extraLoaded) return
+    extraLoaded = true
+    EXTRA = runCatching {
+        context.assets.open("i18n_extra.json").bufferedReader().use { reader ->
+            val root = org.json.JSONObject(reader.readText())
+            buildMap {
+                root.keys().forEach { code ->
+                    val obj = root.optJSONObject(code) ?: return@forEach
+                    val lang = buildMap {
+                        obj.keys().forEach { key -> put(key, obj.optString(key)) }
+                    }
+                    put(code, lang)
+                }
+            }
+        }
+    }.getOrDefault(emptyMap())
+}
+
+private fun extraCode(language: AppLanguage): String = when (language) {
+    AppLanguage.PT_BR, AppLanguage.PT_PT -> "pt"
+    AppLanguage.SR_CYRL -> "sr-Cyrl"
+    AppLanguage.SR_LATN -> "sr-Latn"
+    else -> language.code
+}
+
+/** 新语言优先取本语言翻译，再回退英文，确保不残留中文 */
+private fun translated(language: AppLanguage, text: String): String? {
+    val code = extraCode(language)
+    EXTRA[code]?.get(text)?.takeIf { it.isNotBlank() }?.let { return it }
+    return TRANS[text]?.getOrNull(0)
+}
+
+private fun english(text: String): String? = TRANS[text]?.getOrNull(0)
+
 private val TW_MAP: Map<Char, Char> = mapOf(
     '与' to '與',
     '业' to '業',
@@ -477,11 +566,18 @@ private val TW_MAP: Map<Char, Char> = mapOf(
     }
 
     fun init(context: Context) {
-        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-        language = AppLanguage.entries.firstOrNull { it.code == saved } ?: AppLanguage.ZH
+        loadExtra(context)
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return
+        val legacy = mapOf(
+            "zh" to AppLanguage.ZH, "en" to AppLanguage.EN, "ja" to AppLanguage.JA,
+            "ko" to AppLanguage.KO, "es" to AppLanguage.ES, "fr" to AppLanguage.FR,
+            "de" to AppLanguage.DE, "ru" to AppLanguage.RU
+        )
+        language = AppLanguage.entries.firstOrNull { it.code == saved } ?: legacy[saved] ?: AppLanguage.ZH
     }
 
     fun set(context: Context, lang: AppLanguage) {
+        loadExtra(context)
         language = lang
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, lang.code).apply()
     }
@@ -489,30 +585,55 @@ private val TW_MAP: Map<Char, Char> = mapOf(
     /** 非中文界面下用系统内置的英文货币名，避免卡片里残留中文 */
     fun currencyName(code: String, chineseFallback: String): String {
         if (language == AppLanguage.ZH) return chineseFallback
-        if (language == AppLanguage.ZH_TW) return toTraditional(chineseFallback)
-        val locale = when (language) {
-            AppLanguage.JA -> java.util.Locale.JAPANESE
-            AppLanguage.KO -> java.util.Locale.KOREAN
-            AppLanguage.ES -> java.util.Locale("es", "ES")
-            AppLanguage.FR -> java.util.Locale.FRENCH
-            AppLanguage.DE -> java.util.Locale.GERMAN
-            AppLanguage.RU -> java.util.Locale("ru", "RU")
-            else -> java.util.Locale.ENGLISH
-        }
+        if (language == AppLanguage.ZH_TW || language == AppLanguage.ZH_HK) return toTraditional(chineseFallback)
         return runCatching {
-            java.util.Currency.getInstance(code).getDisplayName(locale)
+            java.util.Currency.getInstance(code).getDisplayName(language.locale)
         }.getOrNull() ?: code
+    }
+
+    /** 底栏空间只有一格，长语言名取核心词，避免被截断 */
+    fun navLabel(text: String): String {
+        val full = tr(text)
+        if (language == AppLanguage.ZH || language == AppLanguage.ZH_TW || language == AppLanguage.ZH_HK) return full
+        return when (language) {
+            AppLanguage.TH -> when (text) {
+                "账单" -> "บิล"; "记账" -> "บันทึก"; "统计" -> "สถิติ"; "汇率" -> "แลกเปลี่ยน"; "我的" -> "ฉัน"
+                else -> full
+            }
+            AppLanguage.JA -> when (text) {
+                "汇率" -> "為替"; "统计" -> "統計"; "我的" -> "マイ"; else -> full
+            }
+            AppLanguage.KO -> when (text) {
+                "汇率" -> "환율"; "统计" -> "통계"; "我的" -> "내 정보"; else -> full
+            }
+            else -> full.substringBefore(" ").take(13)
+        }
     }
 
     fun tr(text: String): String {
         if (language == AppLanguage.ZH || text.isBlank()) return text
-        if (language == AppLanguage.ZH_TW) return toTraditional(text)
-        val idx = language.ordinal - 1
-        TRANS[text]?.getOrNull(idx)?.let { return localizeDates(it, language) }
-        var out = localizeDates(text, language)
+        if (language == AppLanguage.ZH_TW || language == AppLanguage.ZH_HK) return toTraditional(text)
+        val lang = language
+        val baseColumn = when (lang) {
+            AppLanguage.EN, AppLanguage.EN_GB -> 0
+            AppLanguage.JA -> 1
+            AppLanguage.KO -> 2
+            AppLanguage.ES -> 3
+            AppLanguage.FR, AppLanguage.FR_CA -> 4
+            AppLanguage.DE -> 5
+            AppLanguage.RU -> 6
+            else -> -1
+        }
+        if (baseColumn >= 0) {
+            TRANS[text]?.getOrNull(baseColumn)?.let { return localizeDates(it, lang) }
+        }
+        val exact = translated(lang, text)
+        if (exact != null) return localizeDates(exact, lang)
+        var out = localizeDates(text, lang)
         for ((src, versions) in ordered) {
             if (src.length < 2) continue
-            val dst = versions.getOrNull(idx) ?: continue
+            val dst = if (baseColumn >= 0) versions.getOrNull(baseColumn) else translated(lang, src)
+            if (dst.isNullOrBlank()) continue
             if (out.contains(src)) out = out.replace(src, dst)
         }
         return out
@@ -540,36 +661,52 @@ private val TW_MAP: Map<Char, Char> = mapOf(
 
     private fun localizeDates(input: String, lang: AppLanguage): String {
         fun monthName(m: Int, full: Boolean): String {
-            if (m !in 1..12) return "${m}月"
+            if (m !in 1..12) return "$m"
             if (lang == AppLanguage.JA) return "${m}月"
             if (lang == AppLanguage.KO) return "${m}월"
-            return (if (full) monthFull[lang] else monthShort[lang])?.getOrNull(m - 1) ?: "${m}月"
+            val known = (if (full) monthFull[lang] else monthShort[lang])?.getOrNull(m - 1)
+            if (known != null) return known
+            val cal = java.util.Calendar.getInstance(lang.locale).apply { set(2000, m - 1, 1) }
+            return runCatching {
+                java.text.SimpleDateFormat(if (full) "MMMM" else "MMM", lang.locale).format(cal.time)
+            }.getOrDefault("$m")
         }
+        fun westernDate(year: Int, month: Int, day: Int): String? =
+            if (lang in listOf(AppLanguage.EN, AppLanguage.EN_GB, AppLanguage.ES, AppLanguage.FR, AppLanguage.FR_CA, AppLanguage.DE, AppLanguage.RU)) {
+                val cal = java.util.Calendar.getInstance(lang.locale).apply { set(year, month - 1, day) }
+                runCatching {
+                    java.text.SimpleDateFormat("MMM d, yyyy", lang.locale).format(cal.time)
+                }.getOrNull()
+            } else null
+        fun localizedDate(month: Int, day: Int): String? =
+            runCatching {
+                val cal = java.util.Calendar.getInstance(lang.locale).apply { set(2000, month - 1, day) }
+                java.text.SimpleDateFormat("d MMM", lang.locale).format(cal.time)
+            }.getOrNull()
         var out = input
         out = Regex("(\\d{4})年(\\d{1,2})月(\\d{1,2})日").replace(out) { m ->
-            val month = monthName(m.groupValues[2].toInt(), false)
-            when (lang) {
-                AppLanguage.EN, AppLanguage.ES, AppLanguage.FR, AppLanguage.DE, AppLanguage.RU ->
-                    "${month} ${m.groupValues[3].toInt()}, ${m.groupValues[1]}"
-                else -> "${m.groupValues[1]}年${m.groupValues[2]}月${m.groupValues[3]}日"
-            }
+            val year = m.groupValues[1].toInt()
+            val mo = m.groupValues[2].toInt()
+            val day = m.groupValues[3].toInt()
+            westernDate(year, mo, day) ?: localizedDate(mo, day)?.let { "$it, $year" } ?: "$year-${"%02d".format(mo)}-${"%02d".format(day)}"
         }
         out = Regex("(\\d{1,2})月(\\d{1,2})日").replace(out) { m ->
-            val month = monthName(m.groupValues[1].toInt(), false)
-            when (lang) {
-                AppLanguage.JA -> "${m.groupValues[1]}月${m.groupValues[2]}日"
-                AppLanguage.KO -> "${m.groupValues[1]}월 ${m.groupValues[2]}일"
-                AppLanguage.DE -> "${m.groupValues[2]}. $month"
-                AppLanguage.RU -> "${m.groupValues[2]} $month"
-                else -> "$month ${m.groupValues[2]}"
+            val mo = m.groupValues[1].toInt()
+            val day = m.groupValues[2].toInt()
+            when {
+                lang == AppLanguage.JA -> "${mo}月${day}日"
+                lang == AppLanguage.KO -> "${mo}월 ${day}일"
+                lang == AppLanguage.DE -> "$day. ${monthName(mo, false)}"
+                lang == AppLanguage.RU -> "$day ${monthName(mo, false)}"
+                else -> localizedDate(mo, day) ?: "$mo/$day"
             }
         }
         out = Regex("(\\d{1,2})月(?!\\d)").replace(out) { m ->
-            val month = monthName(m.groupValues[1].toInt(), true)
+            val mo = m.groupValues[1].toInt()
             when (lang) {
-                AppLanguage.JA -> "${m.groupValues[1]}月"
-                AppLanguage.KO -> "${m.groupValues[1]}월"
-                else -> month
+                AppLanguage.JA -> "${mo}月"
+                AppLanguage.KO -> "${mo}월"
+                else -> monthName(mo, true)
             }
         }
         return out

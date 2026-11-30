@@ -60,14 +60,23 @@ private val LedgerTypography = Typography(
 
 @Composable
 fun LedgerTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = LedgerColors,
-        typography = LedgerTypography,
-        shapes = LedgerShapes
+    val direction = if (com.ledger.app.ui.i18n.I18n.language.isRtl) {
+        androidx.compose.ui.unit.LayoutDirection.Rtl
+    } else {
+        androidx.compose.ui.unit.LayoutDirection.Ltr
+    }
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides direction
     ) {
-        // 全局毛玻璃背景层：卡片可直接取用背景图层做真实模糊
-        com.ledger.app.ui.glass.GlobalGlassBackground {
-            content()
+        MaterialTheme(
+            colorScheme = LedgerColors,
+            typography = LedgerTypography,
+            shapes = LedgerShapes
+        ) {
+            // 全局毛玻璃背景层：卡片可直接取用背景图层做真实模糊
+            com.ledger.app.ui.glass.GlobalGlassBackground {
+                content()
+            }
         }
     }
 }

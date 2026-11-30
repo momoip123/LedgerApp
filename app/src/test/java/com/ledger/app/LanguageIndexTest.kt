@@ -16,6 +16,38 @@ class LanguageIndexTest {
     }
 
     @Test
+    fun allFiftyLanguagesAreAvailableAndUnique() {
+        assertEquals(50, AppLanguage.entries.size)
+        assertEquals(50, AppLanguage.entries.map { it.code }.toSet().size)
+    }
+
+    @Test
+    fun addedLanguagesTranslateAndFallbackWithoutChinese() {
+        val added = listOf(
+            AppLanguage.AR, AppLanguage.HI, AppLanguage.ID, AppLanguage.TR,
+            AppLanguage.VI, AppLanguage.TH, AppLanguage.IT, AppLanguage.PL,
+            AppLanguage.NL, AppLanguage.SV, AppLanguage.FI, AppLanguage.EL,
+            AppLanguage.HE, AppLanguage.UK, AppLanguage.SR_CYRL, AppLanguage.TA,
+            AppLanguage.SW
+        )
+        added.forEach { lang ->
+            I18n.set(ApplicationProvider.getApplicationContext(), lang)
+            val saved = I18n.tr("保存")
+            org.junit.Assert.assertNotEquals("保存", saved)
+            org.junit.Assert.assertTrue("untranslated: $lang", saved.isNotBlank())
+            val rates = I18n.tr("全球货币汇率")
+            org.junit.Assert.assertFalse("Chinese leftover: $lang -> $rates", rates.contains("货币"))
+        }
+    }
+
+    @Test
+    fun localeVariantsUseMatchingExistingTranslation() {
+        pick(AppLanguage.EN_GB, "保存", "Save")
+        pick(AppLanguage.FR_CA, "保存", "Enregistrer")
+        pick(AppLanguage.ZH_HK, "保存", "保存")
+    }
+
+    @Test
     fun newFeatureTextsFollowLanguage() {
         pick(AppLanguage.EN, "汇率 API 设置", "Exchange rate API settings")
         pick(AppLanguage.EN, "未获取到汇率，请先在「我的」配置汇率 API", "No rate yet. Set up the exchange rate API under Profile first")
