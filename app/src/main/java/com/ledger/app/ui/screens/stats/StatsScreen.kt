@@ -69,6 +69,7 @@ import com.ledger.app.data.model.categoryOf
 import com.ledger.app.ui.LedgerState
 import com.ledger.app.ui.theme.Navy
 import com.ledger.app.ui.theme.Slate
+import com.ledger.app.ui.theme.glassPanel
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -639,9 +640,9 @@ private fun PeriodTabs(selected: ReportPeriod, onSelect: (ReportPeriod) -> Unit)
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(50))
-            .background(OptionTrack)
-            .padding(4.dp)
+            .glassPanel(shape = RoundedCornerShape(50), shadow = 8.dp, strong = true)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         ReportPeriod.entries.forEach { p ->
             val active = p == selected
@@ -649,7 +650,7 @@ private fun PeriodTabs(selected: ReportPeriod, onSelect: (ReportPeriod) -> Unit)
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(50))
-                    .background(if (active) OptionBlue else Color.White)
+                    .background(if (active) OptionBlue else Color.Transparent)
                     .clickable { onSelect(p) }
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
@@ -690,16 +691,16 @@ private fun FilterBar(
         Spacer(Modifier.weight(1f))
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(OptionTrack)
-                .padding(3.dp)
+                .glassPanel(shape = RoundedCornerShape(50), shadow = 6.dp, strong = true)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             listOf(TransactionType.EXPENSE, TransactionType.INCOME).forEach { type ->
                 val active = mode == type
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (active) OptionBlue else Color.White)
+                        .background(if (active) OptionBlue else Color.Transparent)
                         .clickable { onMode(type) }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
@@ -891,16 +892,16 @@ private fun CategoryCard(
                 Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), modifier = Modifier.weight(1f))
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(OptionTrack)
-                        .padding(3.dp)
+                        .glassPanel(shape = RoundedCornerShape(50), shadow = 5.dp, strong = true)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     listOf("主分类" to false, "子分类" to true).forEach { (label, isSub) ->
                         val active = subCategory == isSub
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(if (active) OptionBlue else Color.White)
+                                .background(if (active) OptionBlue else Color.Transparent)
                                 .clickable { onSubCategory(isSub) }
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
