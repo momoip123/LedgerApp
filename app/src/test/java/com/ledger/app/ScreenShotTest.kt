@@ -470,4 +470,29 @@ class ScreenShotTest {
         compose.waitForIdle()
         compose.onAllNodes(isRoot()).onFirst().captureRoboImage("app/build/outputs/screenshots/44-currency-long.png")
     }
+
+
+    @Test
+    fun koreanCurrency() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        I18n.set(ctx, AppLanguage.KO)
+        compose.setContent {
+            LedgerTheme { Shell(BottomTab.CURRENCY) { CurrencyScreen(sampleState(), {}, {}, {}) } }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onFirst().captureRoboImage("app/build/outputs/screenshots/46-korean-currency.png")
+        I18n.set(ctx, AppLanguage.ZH)
+    }
+
+    @Test
+    fun englishCurrency() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        I18n.set(ctx, AppLanguage.EN)
+        compose.setContent {
+            LedgerTheme { Shell(BottomTab.CURRENCY) { CurrencyScreen(sampleState(), {}, {}, {}) } }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onFirst().captureRoboImage("app/build/outputs/screenshots/45-english-currency.png")
+        I18n.set(ctx, AppLanguage.ZH)
+    }
 }

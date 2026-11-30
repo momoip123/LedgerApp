@@ -321,6 +321,7 @@ internal fun RateApiDialog(
     var editing by remember { mutableStateOf<RateApiEndpoint?>(null) }
     var adding by remember { mutableStateOf(false) }
     var speedResults by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var pendingDelete by remember { mutableStateOf<RateApiEndpoint?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -353,9 +354,7 @@ internal fun RateApiDialog(
                             }
                         },
                         onEdit = { editing = api },
-                        onDelete = {
-                            apis = normalizeActive(apis.filterNot { it.id == api.id })
-                        }
+                        onDelete = { pendingDelete = api }
                     )
                     Spacer(Modifier.height(8.dp))
                 }
@@ -383,6 +382,35 @@ internal fun RateApiDialog(
         },
         dismissButton = {}
     )
+
+    pendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            containerColor = LedgerGlass.dialogSurface,
+            shape = RoundedCornerShape(26.dp),
+            title = { Text("删除接口？", color = Navy, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp) },
+            text = {
+                Column {
+                    Text(target.displayName, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Navy)
+                    Spacer(Modifier.height(5.dp))
+                    Text("删除后，汇率刷新将不再使用这个接口。", fontSize = 12.sp, color = Slate, lineHeight = 19.sp)
+                }
+            },
+            confirmButton = {
+                DialogActionPills(
+                    cancelText = "取消",
+                    confirmText = "删除",
+                    onCancel = { pendingDelete = null },
+                    onConfirm = {
+                        apis = normalizeActive(apis.filterNot { it.id == target.id })
+                        pendingDelete = null
+                    },
+                    confirmColor = com.ledger.app.ui.theme.Coral
+                )
+            },
+            dismissButton = {}
+        )
+    }
 
     if (adding) {
         RateApiEditorDialog(

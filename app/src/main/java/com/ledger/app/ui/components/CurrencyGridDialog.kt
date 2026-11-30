@@ -127,8 +127,8 @@ fun CurrencyGridContent(
             ) {
                 filtered.chunked(3).forEach { rowCodes ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         rowCodes.forEach { code ->
                             Box(Modifier.weight(1f)) {
@@ -160,21 +160,29 @@ private fun CurrencySearchField(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(AppBg)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Search, contentDescription = null, tint = Slate, modifier = Modifier.size(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().height(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = null,
+                tint = Slate,
+                modifier = Modifier.size(16.dp).align(Alignment.CenterVertically)
+            )
             Spacer(Modifier.size(8.dp))
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).align(Alignment.CenterVertically)) {
                 BasicTextField(
                     value = text,
                     onValueChange = { text = it; onValueChange(it) },
                     singleLine = true,
-                    textStyle = TextStyle(fontSize = 13.sp, color = Navy),
+                    textStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Navy),
                     cursorBrush = SolidColor(Navy),
                     modifier = Modifier.fillMaxWidth(),
                     decorationBox = { inner ->
-                        if (text.isEmpty()) Text("搜索货币代码或名称", fontSize = 12.sp, color = Slate.copy(alpha = 0.7f))
+                        if (text.isEmpty()) Text("搜索货币代码或名称", fontSize = 12.sp, lineHeight = 18.sp, color = Slate.copy(alpha = 0.7f))
                         inner()
                     }
                 )
@@ -194,15 +202,15 @@ private fun CurrencyChip(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(96.dp)
+            .height(74.dp)
             .shadow(
-                8.dp,
-                RoundedCornerShape(24.dp),
+                6.dp,
+                RoundedCornerShape(20.dp),
                 clip = false,
                 ambientColor = Color(0x10000000),
                 spotColor = Color(0x0A000000)
             )
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(
                 if (selected) {
                     Brush.verticalGradient(listOf(Blue.copy(alpha = 0.20f), Blue.copy(alpha = 0.12f)))
@@ -212,30 +220,30 @@ private fun CurrencyChip(
                     )
                 }
             )
-            .border(1.dp, if (selected) Blue else Color.White.copy(alpha = 0.62f), RoundedCornerShape(24.dp))
+            .border(1.dp, if (selected) Blue else Color.White.copy(alpha = 0.62f), RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 9.dp, horizontal = 4.dp),
+            .padding(vertical = 6.dp, horizontal = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             Box(
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(23.dp)
                     .clip(CircleShape)
                     .background(if (selected) Blue.copy(alpha = 0.18f) else Navy.copy(alpha = 0.06f)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     symbol,
-                    fontSize = if (symbol.length > 3) 8.sp else if (symbol.length > 2) 10.sp else 12.sp,
+                    fontSize = if (symbol.length > 3) 7.sp else if (symbol.length > 2) 9.sp else 11.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Navy,
                     maxLines = 1
                 )
             }
             Spacer(Modifier.size(5.dp))
-            Text(code, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
+            Text(code, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
             if (selected) {
                 Spacer(Modifier.size(2.dp))
                 Icon(Icons.Filled.Check, contentDescription = null, tint = Mint, modifier = Modifier.size(11.dp))
@@ -244,7 +252,7 @@ private fun CurrencyChip(
         Spacer(Modifier.height(3.dp))
         Text(
             name,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             color = Slate,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

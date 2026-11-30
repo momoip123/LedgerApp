@@ -208,6 +208,52 @@ private val TRANS: Map<String, List<String>> = mapOf(
     "接口返回失败" to listOf("API request failed", "API が失敗を返しました", "API가 실패를 반환했습니다", "La API devolvió un error", "L'API a renvoyé une erreur", "API meldete einen Fehler", "API вернул ошибку"),
     "接口没有可用汇率" to listOf("API returned no usable rates", "API に利用可能なレートがありません", "API에 사용 가능한 환율이 없습니다", "La API no devolvió tipos utilizables", "L'API n'a renvoyé aucun taux utilisable", "API lieferte keine nutzbaren Kurse", "API не вернул доступных курсов"),
     "接口未返回 CNY 汇率，无法换算" to listOf("API returned no CNY rate; cannot convert", "API が CNY レートを返さないため換算できません", "API가 CNY 환율을 반환하지 않아 환산할 수 없습니다", "La API no devolvió el tipo CNY; no se puede convertir", "L'API n'a pas renvoyé le taux CNY ; conversion impossible", "API lieferte keinen CNY-Kurs; Umrechnung nicht möglich", "API не вернул курс CNY; пересчёт невозможен"),
+    "个人资料设置" to listOf("Profile settings", "プロフィール設定", "프로필 설정", "Ajustes de perfil", "Paramètres du profil", "Profil-Einstellungen", "Настройки профиля"),
+    "个人资料" to listOf("Profile", "プロフィール", "프로필", "Perfil", "Profil", "Profil", "Профиль"),
+    "头像颜色" to listOf("Avatar color", "アバターの色", "아바타 색상", "Color del avatar", "Couleur de l'avatar", "Avatarfarbe", "Цвет аватара"),
+    "昵称" to listOf("Nickname", "ニックネーム", "닉네임", "Apodo", "Pseudo", "Spitzname", "Никнейм"),
+    "输入昵称" to listOf("Enter nickname", "ニックネームを入力", "닉네임 입력", "Introduce un apodo", "Saisir un pseudo", "Spitznamen eingeben", "Введите никнейм"),
+    "记账人" to listOf("Bookkeeper", "記帳者", "기록자", "Registrador", "Comptable", "Buchhalter", "Счётчик"),
+    "还没有接口，点击下方按钮添加。" to listOf("No API yet. Tap below to add one.", "API はまだありません。下のボタンから追加してください。", "아직 API가 없습니다. 아래 버튼으로 추가하세요.", "Aún no hay API. Añade una abajo.", "Aucune API. Ajoutez-en une ci-dessous.", "Noch keine API. Unten hinzufügen.", "API пока нет. Добавьте ниже."),
+    "可配置多个接口，点击勾选启用其中一个" to listOf("Add multiple APIs; tick one to use", "複数の API を追加し、1 つをチェックして有効化", "여러 API를 추가하고 하나를 선택해 사용", "Añade varias API y marca una para usar", "Ajoutez plusieurs API et cochez celle à utiliser", "Mehrere APIs hinzufügen und eine aktivieren", "Добавьте несколько API и отметьте одну"),
+    "已启用" to listOf("Enabled", "有効", "사용 중", "Activada", "Activée", "Aktiv", "Включено"),
+    " 个接口" to listOf(" APIs", " 個の API", "개 API", " API", " API", " APIs", " API"),
+    "启用中" to listOf("Enabled", "有効", "사용 중", "Activa", "Active", "Aktiv", "Включено"),
+    "添加接口" to listOf("Add API", "API を追加", "API 추가", "Añadir API", "Ajouter une API", "API hinzufügen", "Добавить API"),
+    "＋ 添加接口" to listOf("＋ Add API", "＋ API を追加", "＋ API 추가", "＋ Añadir API", "＋ Ajouter une API", "＋ API hinzufügen", "＋ Добавить API"),
+    "名称（可选）" to listOf("Name (optional)", "名前（任意）", "이름(선택)", "Nombre (opcional)", "Nom (facultatif)", "Name (optional)", "Название (необязательно)"),
+    "不需要可留空" to listOf("Leave blank if not needed", "不要なら空欄", "필요 없으면 비워두세요", "Déjalo vacío si no hace falta", "Laissez vide si inutile", "Leer lassen, falls nicht nötig", "Оставьте пустым, если не нужно"),
+    "删除接口？" to listOf("Delete this API?", "この API を削除しますか？", "이 API를 삭제할까요?", "¿Eliminar esta API?", "Supprimer cette API ?", "Diese API löschen?", "Удалить этот API?"),
+    "删除后，汇率刷新将不再使用这个接口。" to listOf("Rate refresh will no longer use this API.", "削除後、レート更新ではこの API を使用しません。", "삭제 후 환율 새로고침에 이 API를 사용하지 않습니다.", "La actualización de tipos ya no usará esta API.", "L'actualisation des taux n'utilisera plus cette API.", "Die Kursaktualisierung nutzt diese API nicht mehr.", "Обновление курсов больше не будет использовать этот API."),
+    "基准货币" to listOf("Base currency", "基準通貨", "기준 통화", "Moneda base", "Devise de base", "Basiswährung", "Базовая валюта"),
+    "基准货币 · 点击切换" to listOf("Base currency · tap to change", "基準通貨 · タップで変更", "기준 통화 · 눌러서 변경", "Moneda base · toca para cambiar", "Devise de base · touchez pour changer", "Basiswährung · tippen zum Wechseln", "Базовая валюта · нажмите для смены"),
+    "点击切换" to listOf("Tap to change", "タップで変更", "눌러서 변경", "Toca para cambiar", "Touchez pour changer", "Tippen zum Wechseln", "Нажмите для смены"),
+    "全球货币汇率" to listOf("Global exchange rates", "世界の為替レート", "전 세계 환율", "Tipos de cambio globales", "Taux de change mondiaux", "Globale Wechselkurse", "Мировые курсы валют"),
+    "汇率仅供参考，以当日为准" to listOf("Rates are for reference only and subject to the day's rate", "レートは参考値です。当日のレートが優先されます", "환율은 참고용이며 당일 환율이 우선합니다", "Tipos solo de referencia; prevalece el del día", "Taux indicatifs ; le taux du jour prévaut", "Kurse nur zur Referenz; Tageskurs maßgeblich", "Курсы справочные; приоритет — курс дня"),
+    "收支报表" to listOf("Income & Expense", "収支レポート", "수입·지출 보고서", "Informe de ingresos y gastos", "Rapport recettes-dépenses", "Einnahmen-/Ausgabenbericht", "Отчёт доходов и расходов"),
+    "总览" to listOf("Overview", "概要", "개요", "Resumen", "Aperçu", "Übersicht", "Обзор"),
+    "分类构成" to listOf("Categories", "カテゴリ構成", "카테고리 구성", "Categorías", "Catégories", "Kategorien", "Категории"),
+    "月对比" to listOf("Monthly comparison", "月別比較", "월별 비교", "Comparación mensual", "Comparaison mensuelle", "Monatsvergleich", "Сравнение по месяцам"),
+    "排行" to listOf("Ranking", "ランキング", "순위", "Ranking", "Classement", "Rangliste", "Рейтинг"),
+    "查看全部明细" to listOf("View all details", "すべての明細", "전체 내역 보기", "Ver todos los detalles", "Voir tous les détails", "Alle Details ansehen", "Все подробности"),
+    "查看明细 ›" to listOf("Details ›", "明細 ›", "내역 ›", "Detalles ›", "Détails ›", "Details ›", "Подробнее ›"),
+    "暂无分类数据" to listOf("No category data", "カテゴリデータなし", "카테고리 데이터 없음", "Sin datos de categoría", "Aucune donnée de catégorie", "Keine Kategoriedaten", "Нет данных по категориям"),
+    "暂无数据" to listOf("No data", "データなし", "데이터 없음", "Sin datos", "Aucune donnée", "Keine Daten", "Нет данных"),
+    "暂无明细" to listOf("No details", "明細なし", "내역 없음", "Sin detalles", "Aucun détail", "Keine Details", "Нет подробностей"),
+    "本期暂无记录" to listOf("No records this period", "今期は記録なし", "이번 기간 기록 없음", "Sin registros este periodo", "Aucune opération sur la période", "Keine Einträge in diesem Zeitraum", "За этот период записей нет"),
+    "该分类本期没有可展示的明细" to listOf("No details for this category this period", "このカテゴリの明細はありません", "이 카테고리의 내역이 없습니다", "Sin detalles de esta categoría", "Aucun détail pour cette catégorie", "Keine Details für diese Kategorie", "По этой категории подробностей нет"),
+    "该月没有可展示的明细" to listOf("No details for this month", "この月の明細はありません", "이 달의 내역이 없습니다", "Sin detalles este mes", "Aucun détail ce mois-ci", "Keine Details für diesen Monat", "За этот месяц подробностей нет"),
+    "点击柱状图可查看对应月份的收支明细" to listOf("Tap a bar to view that month's details", "棒をタップして月の明細を表示", "막대를 눌러 해당 월 내역 보기", "Toca una barra para ver el mes", "Touchez une barre pour voir le mois", "Balken antippen für Monatsdetails", "Нажмите столбец, чтобы увидеть месяц"),
+    "自定义报表统计区间" to listOf("Custom report range", "カスタム集計期間", "사용자 보고서 기간", "Rango personalizado", "Période personnalisée", "Benutzerdefinierter Zeitraum", "Свой период отчёта"),
+    "选择日期范围" to listOf("Select date range", "日付範囲を選択", "날짜 범위 선택", "Elegir rango de fechas", "Choisir la période", "Zeitraum wählen", "Выберите период"),
+    "已选择" to listOf("Selected", "選択済み", "선택됨", "Seleccionado", "Sélectionné", "Ausgewählt", "Выбрано"),
+    "周报" to listOf("Weekly", "週報", "주간", "Semanal", "Hebdo", "Woche", "Неделя"),
+    "月报" to listOf("Monthly", "月報", "월간", "Mensual", "Mensuel", "Monat", "Месяц"),
+    "年报" to listOf("Yearly", "年報", "연간", "Anual", "Annuel", "Jahr", "Год"),
+    "查看全部 " to listOf("View all ", "すべて表示 ", "전체 보기 ", "Ver todos ", "Voir tout ", "Alle ansehen ", "Все "),
+    " 笔 ›" to listOf(" entries ›", " 件 ›", " 건 ›", " movimientos ›", " opérations ›", " Einträge ›", " записей ›"),
+    "对比" to listOf(" comparison", "比較", " 비교", " comparación", " comparaison", " Vergleich", " сравнение"),
+    "，查看全部明细" to listOf(", view all details", "、すべての明細", ", 전체 내역 보기", ", ver todos", ", voir tout", ", alle Details", ", все подробности"),
 
 )
 
@@ -444,8 +490,17 @@ private val TW_MAP: Map<Char, Char> = mapOf(
     fun currencyName(code: String, chineseFallback: String): String {
         if (language == AppLanguage.ZH) return chineseFallback
         if (language == AppLanguage.ZH_TW) return toTraditional(chineseFallback)
+        val locale = when (language) {
+            AppLanguage.JA -> java.util.Locale.JAPANESE
+            AppLanguage.KO -> java.util.Locale.KOREAN
+            AppLanguage.ES -> java.util.Locale("es", "ES")
+            AppLanguage.FR -> java.util.Locale.FRENCH
+            AppLanguage.DE -> java.util.Locale.GERMAN
+            AppLanguage.RU -> java.util.Locale("ru", "RU")
+            else -> java.util.Locale.ENGLISH
+        }
         return runCatching {
-            java.util.Currency.getInstance(code).getDisplayName(java.util.Locale.ENGLISH)
+            java.util.Currency.getInstance(code).getDisplayName(locale)
         }.getOrNull() ?: code
     }
 

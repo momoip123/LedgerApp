@@ -1,5 +1,7 @@
 package com.ledger.app.data.model
 
+import com.ledger.app.ui.i18n.I18n
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AddCircle
@@ -306,8 +308,10 @@ val currencyNames: Map<String, Pair<String, String>> =
 fun symbolOf(code: String, custom: List<CurrencyInfo> = emptyList()): String =
     custom.firstOrNull { it.code == code }?.symbol ?: currencyNames[code]?.first ?: code
 
-fun nameOf(code: String, custom: List<CurrencyInfo> = emptyList()): String =
-    custom.firstOrNull { it.code == code }?.name ?: currencyNames[code]?.second ?: code
+fun nameOf(code: String, custom: List<CurrencyInfo> = emptyList()): String {
+    val fallback = custom.firstOrNull { it.code == code }?.name ?: currencyNames[code]?.second ?: code
+    return I18n.currencyName(code, fallback)
+}
 
 /** 金额格式化：始终保留两位小数并加千分位 */
 fun formatAmount(cents: Long, prependSymbol: Boolean = true, symbol: String = "¥"): String {
