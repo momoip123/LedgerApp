@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledger.app.data.model.CurrencyInfo
 import com.ledger.app.data.model.currencyNames
-import com.ledger.app.data.model.flagOf
 import com.ledger.app.data.model.fallbackRates
 import com.ledger.app.data.model.nameOf
 import com.ledger.app.data.model.symbolOf
@@ -154,7 +153,7 @@ fun CurrencyScreen(
                     modifier = Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFF6F3FF)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(flagOf(base), fontSize = 23.sp)
+                    Text(symbolOf(base, customCurrencies), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF6E5BD6))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -247,7 +246,7 @@ fun CurrencyScreen(
                 val rate = if (baseCny > 0.0 && targetCny > 0.0) baseCny / targetCny else 0.0
                 val value = rate * amount
                 RateRow(
-                    flag = flagOf(code),
+                    symbol = symbolOf(code, customCurrencies),
                     code = code,
                     name = nameOf(code, customCurrencies),
                     value = if (value > 0.0) formatRate(value) else "—",
@@ -318,7 +317,7 @@ private fun ThreeDots(color: Color, dot: androidx.compose.ui.unit.Dp = 6.dp) {
 
 @Composable
 private fun RateRow(
-    flag: String,
+    symbol: String,
     code: String,
     name: String,
     value: String,
@@ -334,14 +333,14 @@ private fun RateRow(
             .clip(RoundedCornerShape(22.dp))
             .background(Color.White.copy(alpha = 0.94f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.Top
     ) {
         Box(
             modifier = Modifier.size(42.dp).clip(CircleShape).background(Color(0xFFF6F4FB)),
             contentAlignment = Alignment.Center
         ) {
-            Text(flag, fontSize = 22.sp)
+            Text(symbol.take(3), fontSize = if (symbol.length > 2) 10.sp else 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF6E5BD6))
         }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
@@ -350,16 +349,18 @@ private fun RateRow(
                 Spacer(Modifier.width(5.dp))
                 Text(code, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Slate)
             }
-            Spacer(Modifier.height(5.dp))
-            Text("1 $base = $baseToTarget $code", fontSize = 10.sp, color = Slate, maxLines = 1)
-            Spacer(Modifier.height(2.dp))
-            Text("1 $code = $targetToBase $base", fontSize = 10.sp, color = Slate, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("1 $base = $baseToTarget $code", fontSize = 9.5.sp, color = Slate, maxLines = 1, softWrap = false)
+                Text("  ·  ", fontSize = 9.5.sp, color = Slate)
+                Text("1 $code = $targetToBase $base", fontSize = 9.5.sp, color = Slate, maxLines = 1, softWrap = false)
+            }
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(top = 1.dp)) {
             Text(value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), maxLines = 1)
             Spacer(Modifier.height(2.dp))
-            Text(code, fontSize = 9.sp, color = Slate)
+            Text(if (symbol == code) code else "$symbol $code", fontSize = 9.sp, color = Slate, maxLines = 1)
         }
     }
 }
