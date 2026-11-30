@@ -150,7 +150,7 @@ fun CurrencyScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    modifier = Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFF6F3FF)),
+                    modifier = Modifier.size(44.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(symbolOf(base, customCurrencies), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF6E5BD6))
@@ -333,36 +333,44 @@ private fun RateRow(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp),
         blurRadius = 20.dp
     ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        verticalAlignment = Alignment.Top
-    ) {
-        Box(
-            modifier = Modifier.size(42.dp).clip(CircleShape).background(Color(0xFFF6F4FB)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(symbol.take(3), fontSize = if (symbol.length > 2) 10.sp else 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF6E5BD6))
-        }
-        Spacer(Modifier.width(11.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.width(5.dp))
-                Text(code, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+    Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(38.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    symbol.take(3),
+                    fontSize = if (symbol.length > 2) 10.sp else 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFF6E5BD6),
+                    maxLines = 1
+                )
             }
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("1 $base = $baseToTarget $code", fontSize = 9.5.sp, color = Slate, maxLines = 1, softWrap = false)
-                Text("  ·  ", fontSize = 9.5.sp, color = Slate)
-                Text("1 $code = $targetToBase $base", fontSize = 9.5.sp, color = Slate, maxLines = 1, softWrap = false)
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.width(5.dp))
+                    Text(code, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), maxLines = 1)
+                Spacer(Modifier.height(2.dp))
+                Text(code, fontSize = 9.sp, color = Slate, maxLines = 1)
             }
         }
-        Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(top = 1.dp)) {
-            Text(value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), maxLines = 1)
-            Spacer(Modifier.height(2.dp))
-            Text(if (symbol == code) code else "$symbol $code", fontSize = 9.sp, color = Slate, maxLines = 1)
-        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "1 $base = $baseToTarget $code  ·  1 $code = $targetToBase $base",
+            fontSize = 9.sp,
+            color = Slate,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
     }
 }

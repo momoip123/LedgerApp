@@ -25,6 +25,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.onNodeWithTag
@@ -451,5 +453,21 @@ class ScreenShotTest {
         }
         compose.waitForIdle()
         compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/42-rate-api.png")
+    }
+
+
+    @Test
+    fun currencyLongCard() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    CurrencyScreen(sampleState().copy(converterCurrency = "CNY"), {}, {}, {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("刚果法郎", substring = true))
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onFirst().captureRoboImage("app/build/outputs/screenshots/44-currency-long.png")
     }
 }
