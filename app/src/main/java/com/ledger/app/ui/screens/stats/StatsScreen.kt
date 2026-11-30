@@ -150,7 +150,6 @@ fun StatsScreen(
     var customEnd by remember { mutableLongStateOf(0L) }
     var showRangePicker by remember { mutableStateOf(false) }
     var categoryExpanded by remember { mutableStateOf(false) }
-    var subCategory by remember { mutableStateOf(false) }
     var detailTitle by remember { mutableStateOf<String?>(null) }
     var detailItems by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
 
@@ -273,7 +272,7 @@ fun StatsScreen(
     )
 
     val trend = remember(filtered, range, period) { buildTrend(filtered, range, period) }
-    val categoryStats = remember(filtered, totalCents, subCategory) { buildCategoryStats(filtered, totalCents, subCategory) }
+    val categoryStats = remember(filtered, totalCents) { buildCategoryStats(filtered, totalCents, false) }
     val monthBars = remember(state.transactions, mode, year, month) { buildMonthBars(state.transactions, mode, year, month) }
     val ranking = remember(filtered) {
         filtered.sortedByDescending { it.cnyCents }.map { transactionItem(it, mode) }
@@ -340,8 +339,6 @@ fun StatsScreen(
                     expanded = categoryExpanded,
                     onToggleExpand = { categoryExpanded = !categoryExpanded },
                     income = mode == TransactionType.INCOME,
-                    subCategory = subCategory,
-                    onSubCategory = { subCategory = it; categoryExpanded = false },
                     transactions = filtered,
                     onOpenDetail = { name, list ->
                         detailTitle = "$name ${mode.label}明细"
@@ -1131,39 +1128,20 @@ private fun CategoryCard(
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     income: Boolean,
-    subCategory: Boolean,
-    onSubCategory: (Boolean) -> Unit,
     transactions: List<TransactionEntity>,
     onOpenDetail: (String, List<TransactionEntity>) -> Unit
 ) {
     var selected by remember(stats) { mutableIntStateOf(-1) }
     val selectedStat = stats.getOrNull(selected)
-    val detailTx = remember(selectedStat, transactions, subCategory) {
+    val detailTx = remember(selectedStat, transactions) {
         if (selectedStat == null) emptyList() else transactions.filter { tx ->
-            if (subCategory) tx.category == selectedStat.name
-            else tx.category.substringBefore(" · ") == selectedStat.name ||
+            tx.category.substringBefore(" · ") == selectedStat.name ||
                 categoryOf(tx.category.substringBefore(" · ")).label == selectedStat.name
         }.sortedByDescending { it.occurredAt }
     }
     ReportCard {
         Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), modifier = Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    listOf("主分类" to false, "子分类" to true).forEach { (label, isSub) ->
-                        val active = subCategory == isSub
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (active) OptionBlue else Color.Transparent)
-                                .clickable { onSubCategory(isSub) }
-                                .padding(horizontal = 10.dp, vertical = 3.dp)
-                        ) {
-                            Text(label, fontSize = 10.sp, color = if (active) Color.White else Slate, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().height(210.dp), contentAlignment = Alignment.Center) {
                 if (stats.isEmpty()) Text("暂无分类数据", fontSize = 12.sp, color = HintGray)
