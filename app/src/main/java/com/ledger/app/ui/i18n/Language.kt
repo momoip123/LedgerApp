@@ -68,7 +68,7 @@ private val BASE_ORDER = listOf(
 private val TRANS: Map<String, List<String>> = mapOf(
     "共" to listOf("Total", "合計", "합계", "Total", "Total", "Gesamt", "Всего"),
     "日均" to listOf("Avg", "1日平均", "일평균", "Media diaria", "Moyenne/jour", "Täglich ø", "В среднем"),
-    "比上期" to listOf("vs prev.", "前期比", "이전 대비", "vs anterior", "vs préc.", "ggü. Vorperiode", "к пред. периоду"),
+    "比上期" to listOf("vs last period", "前期比", "이전 대비", "vs anterior", "vs préc.", "ggü. Vorperiode", "к пред. периоду"),
     "收支结余" to listOf("Balance", "収支残高", "수지 잔액", "Saldo", "Solde", "Saldo", "Баланс"),
     "趋势" to listOf("Trend", "推移", "추세", "Tendencia", "Tendance", "Trend", "Динамика"),
     "明细" to listOf("Details", "明細", "상세", "Detalles", "Détails", "Details", "Детали"),
@@ -98,7 +98,7 @@ private val TRANS: Map<String, List<String>> = mapOf(
     "统计" to listOf("Stats", "統計", "통계", "Estadísticas", "Statistiques", "Statistik", "Статистика"),
     "货币" to listOf("Currency", "通貨", "통화", "Moneda", "Devises", "Währungen", "Валюты"),
     "汇率" to listOf("Exchange rates", "為替レート", "환율", "Tipo de cambio", "Taux de change", "Wechselkurse", "Курсы валют"),
-    "我的" to listOf("Me", "マイ", "내 정보", "Mi cuenta", "Mon compte", "Profil", "Профиль"),
+    "我的" to listOf("Profile", "マイページ", "내 정보", "Mi cuenta", "Mon compte", "Profil", "Профиль"),
     "搜索交易 / 分类" to listOf("Search entries / category", "取引・カテゴリを検索", "거래/카테고리 검색", "Buscar movimientos", "Rechercher", "Einträge suchen", "Поиск записей"),
     "最近交易" to listOf("Recent entries", "最近の取引", "최근 거래", "Movimientos recientes", "Transactions récentes", "Letzte Einträge", "Последние операции"),
     "点卡片编辑 · 左滑删除" to listOf("Tap to edit · Swipe left to delete", "タップで編集 · 左スワイプで削除", "탭하여 수정 · 왼쪽으로 밀어 삭제", "Toca para editar · Desliza para borrar", "Touchez pour modifier · Glissez pour supprimer", "Tippen zum Bearbeiten · Links wischen zum Löschen", "Нажмите для правки · Смахните влево для удаления"),
@@ -204,7 +204,7 @@ private val TRANS: Map<String, List<String>> = mapOf(
     "分类占比" to listOf("category share", "カテゴリ比率", "카테고리 비중", "por categoría", "par catégorie", "Kategorieanteil", "доля категорий"),
     "已更新" to listOf("Updated", "更新済み", "업데이트됨", "Actualizado", "Actualisé", "Aktualisiert", "Обновлено"),
     "总消费 · CNY" to listOf("Total spent · CNY", "総支出 · CNY", "총지출 · CNY", "Gasto total · CNY", "Total dépensé · CNY", "Gesamtausgaben · CNY", "Всего расходов · CNY"),
-    "账单" to listOf("Bills", "明細", "내역", "Movimientos", "Relevé", "Abrechnung", "Выписка"),
+    "账单" to listOf("Transactions", "明細", "내역", "Movimientos", "Opérations", "Umsätze", "Операции"),
     "全部账单" to listOf("All entries", "すべての記録", "전체 내역", "Todos los movimientos", "Toutes les opérations", "Alle Einträge", "Все записи"),
     "近 7 天" to listOf("Last 7 days", "直近7日", "최근 7일", "Últimos 7 días", "7 derniers jours", "Letzte 7 Tage", "Последние 7 дней"),
     "最近 7 天还没有账目，去「账单」页查看全部记录。" to listOf("No entries in the last 7 days. Open “Bills” for all records.", "直近7日は記録がありません。「明細」ですべて確認できます。", "최근 7일 기록이 없습니다. 「내역」에서 전체를 확인하세요.", "Sin movimientos en 7 días. Consulta «Movimientos».", "Aucune opération sur 7 jours. Voir « Relevé ».", "Keine Einträge in 7 Tagen. Alle unter „Abrechnung“.", "Нет записей за 7 дней. Все — в «Выписке»."),
@@ -224,7 +224,7 @@ private val TRANS: Map<String, List<String>> = mapOf(
     "周五" to listOf("Fri", "金", "금", "Vie", "Ven", "Fr", "Пт"),
     "周六" to listOf("Sat", "土", "토", "Sáb", "Sam", "Sa", "Сб"),
     "还没有账目，去首页记一笔。" to listOf("No entries yet. Add one on Home.", "まだ記録がありません。ホームから追加してください。", "기록이 없습니다. 홈에서 추가하세요.", "Sin movimientos. Añade uno en Inicio.", "Aucune opération. Ajoutez-en sur l'accueil.", "Noch keine Einträge. Auf Start hinzufügen.", "Записей нет. Добавьте на главной."),
-    "账单" to listOf("Bills", "明細", "내역", "Movimientos", "Relevé", "Abrechnung", "Выписка"),
+    "账单" to listOf("Transactions", "明細", "내역", "Movimientos", "Opérations", "Umsätze", "Операции"),
     "消费金额" to listOf("Amount spent", "支出額", "지출 금액", "Importe gastado", "Montant dépensé", "Ausgabenbetrag", "Сумма расхода"),
     "收入金额" to listOf("Amount received", "収入額", "수입 금액", "Importe recibido", "Montant reçu", "Einnahmebetrag", "Сумма дохода"),
     "记账时间" to listOf("Recorded at", "記録日時", "기록 시간", "Fecha y hora", "Date et heure", "Erfasst am", "Время записи"),
@@ -264,7 +264,7 @@ private val TRANS: Map<String, List<String>> = mapOf(
     "已配置" to listOf("Configured", "設定済み", "설정됨", "Configurado", "Configuré", "Eingerichtet", "Настроено"),
     "未配置汇率 API" to listOf("Exchange rate API not configured", "為替レート API が未設定です", "환율 API가 설정되지 않았습니다", "API de tipos de cambio sin configurar", "API de taux de change non configurée", "Wechselkurs-API nicht eingerichtet", "API курсов валют не настроен"),
     "已保存汇率 API，正在刷新" to listOf("Exchange rate API saved, refreshing", "為替レート API を保存しました。更新中", "환율 API를 저장했습니다. 새로고침 중", "API de tipos de cambio guardada; actualizando", "API de taux de change enregistrée ; actualisation", "Wechselkurs-API gespeichert; wird aktualisiert", "API курсов валют сохранён; обновление"),
-    "汇率" to listOf("Rate", "レート", "환율", "Tipo de cambio", "Taux", "Kurs", "Курс"),
+    "汇率快照" to listOf("Rate snapshot", "レートスナップショット", "환율 스냅샷", "Instantánea del tipo", "Aperçu du taux", "Kurs-Snapshot", "Снимок курса"),
     "已使用手动汇率" to listOf("Using manual rate", "手動レートを使用中", "수동 환율 사용 중", "Usando tipo manual", "Taux manuel utilisé", "Manueller Kurs aktiv", "Используется ручной курс"),
     "自动汇率" to listOf("Automatic rate", "自動レート", "자동 환율", "Tipo automático", "Taux automatique", "Automatischer Kurs", "Автоматический курс"),
     "恢复自动" to listOf("Reset to auto", "自動に戻す", "자동으로 복원", "Volver a automático", "Revenir à l'auto", "Auf Auto zurücksetzen", "Вернуть авто"),
@@ -302,7 +302,7 @@ private val TRANS: Map<String, List<String>> = mapOf(
     "点击切换" to listOf("Tap to change", "タップで変更", "눌러서 변경", "Toca para cambiar", "Touchez pour changer", "Tippen zum Wechseln", "Нажмите для смены"),
     "全球货币汇率" to listOf("Global exchange rates", "世界の為替レート", "전 세계 환율", "Tipos de cambio globales", "Taux de change mondiaux", "Globale Wechselkurse", "Мировые курсы валют"),
     "汇率仅供参考，以当日为准" to listOf("Rates are for reference only and subject to the day's rate", "レートは参考値です。当日のレートが優先されます", "환율은 참고용이며 당일 환율이 우선합니다", "Tipos solo de referencia; prevalece el del día", "Taux indicatifs ; le taux du jour prévaut", "Kurse nur zur Referenz; Tageskurs maßgeblich", "Курсы справочные; приоритет — курс дня"),
-    "收支报表" to listOf("Income & Expense", "収支レポート", "수입·지출 보고서", "Informe de ingresos y gastos", "Rapport recettes-dépenses", "Einnahmen-/Ausgabenbericht", "Отчёт доходов и расходов"),
+    "收支报表" to listOf("Income & Expenses", "収支レポート", "수입·지출 보고서", "Informe de ingresos y gastos", "Rapport recettes-dépenses", "Einnahmen-/Ausgabenbericht", "Отчёт доходов и расходов"),
     "总览" to listOf("Overview", "概要", "개요", "Resumen", "Aperçu", "Übersicht", "Обзор"),
     "分类构成" to listOf("Categories", "カテゴリ構成", "카테고리 구성", "Categorías", "Catégories", "Kategorien", "Категории"),
     "月对比" to listOf("Monthly comparison", "月別比較", "월별 비교", "Comparación mensual", "Comparaison mensuelle", "Monatsvergleich", "Сравнение по месяцам"),
@@ -655,6 +655,30 @@ private val TW_MAP: Map<Char, Char> = mapOf(
     }
 
     /** 底栏空间只有一格，长语言名取核心词，避免被截断 */
+    /** 条目数量搭配，英文按单复数显示，避免出现 “1 entries”。 */
+    fun countUnit(count: Int, unitKey: String): String {
+        val unit = tr(unitKey)
+        return if (language == AppLanguage.EN || language == AppLanguage.EN_GB) {
+            val singular = when (unitKey) {
+                "笔" -> "entry"; "笔明细" -> "detail"; "天" -> "day"; else -> unit.removeSuffix("s")
+            }
+            "$count ${if (count == 1) singular else unit}"
+        } else {
+            "$count $unit"
+        }
+    }
+
+    /** 汇总入口用：英文 “6 expense entries”，其他语言 “6 笔 支出”。 */
+    fun entryPhrase(count: Int, modeChinese: String): String {
+        val mode = tr(modeChinese)
+        return if (language == AppLanguage.EN || language == AppLanguage.EN_GB) {
+            val entry = if (count == 1) "entry" else "entries"
+            "$count ${mode.lowercase()} $entry"
+        } else {
+            "${tr("共")} ${countUnit(count, "笔")} $mode"
+        }
+    }
+
     fun navLabel(text: String): String {
         val full = tr(text)
         if (language == AppLanguage.ZH || language == AppLanguage.ZH_TW) return full
@@ -668,6 +692,27 @@ private val TW_MAP: Map<Char, Char> = mapOf(
             }
             AppLanguage.KO -> when (text) {
                 "汇率" -> "환율"; "统计" -> "통계"; "我的" -> "내 정보"; else -> full
+            }
+            AppLanguage.EN, AppLanguage.EN_GB -> when (text) {
+                "账单" -> "Transactions"; "统计" -> "Stats"; "汇率" -> "Rates"; "我的" -> "Profile"; else -> full
+            }
+            AppLanguage.ES -> when (text) {
+                "汇率" -> "Cambio"; "我的" -> "Cuenta"; else -> full
+            }
+            AppLanguage.DE -> when (text) {
+                "账单" -> "Umsätze"; "统计" -> "Statistik"; "汇率" -> "Kurse"; "我的" -> "Profil"; else -> full
+            }
+            AppLanguage.FR, AppLanguage.FR_CA -> when (text) {
+                "账单" -> "Opérations"; "统计" -> "Stats"; "汇率" -> "Taux"; "我的" -> "Profil"; else -> full
+            }
+            AppLanguage.RU -> when (text) {
+                "账单" -> "Операции"; "统计" -> "Статистика"; "汇率" -> "Курсы"; "我的" -> "Профиль"; else -> full
+            }
+            AppLanguage.PT_BR, AppLanguage.PT_PT -> when (text) {
+                "账单" -> "Extrato"; "统计" -> "Estatísticas"; "汇率" -> "Câmbio"; "我的" -> "Perfil"; else -> full
+            }
+            AppLanguage.IT -> when (text) {
+                "账单" -> "Movimenti"; "统计" -> "Statistiche"; "汇率" -> "Cambio"; "我的" -> "Profilo"; else -> full
             }
             else -> full.substringBefore(" ").take(13)
         }

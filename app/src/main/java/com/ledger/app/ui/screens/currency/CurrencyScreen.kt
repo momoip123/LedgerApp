@@ -116,24 +116,7 @@ fun CurrencyScreen(
             onRefresh = onRefresh,
             state = pullState,
             modifier = Modifier.fillMaxWidth().weight(1f),
-            indicator = {
-                val shown = state.rates.loading || pullState.distanceFraction > 0.01f
-                val offset = if (state.rates.loading) 56f else pullState.distanceFraction * 56f
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .graphicsLayer {
-                            translationY = offset * density
-                            alpha = if (shown) 1f else 0f
-                        }
-                        .shadow(8.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .padding(horizontal = 16.dp, vertical = 11.dp)
-                ) {
-                    ThreeDots(color = Color(0xFF2E6BE6))
-                }
-            }
+            indicator = {}
         ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
@@ -231,15 +214,9 @@ fun CurrencyScreen(
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (state.rates.loading) {
-                        ThreeDots(color = Color(0xFF2E6BE6), dot = 4.dp)
-                        Spacer(Modifier.width(6.dp))
-                        Text("刷新中", fontSize = 11.sp, color = Slate)
-                    } else {
-                        Icon(Icons.Filled.Refresh, "刷新", tint = Slate, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("刷新", fontSize = 11.sp, color = Slate)
-                    }
+                    Icon(Icons.Filled.Refresh, "刷新", tint = Slate, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (state.rates.loading) "刷新中" else "刷新", fontSize = 11.sp, color = Slate)
                 }
             }
         }
@@ -297,33 +274,6 @@ private fun formatRate(value: Double): String {
     return text.trimEnd('0').trimEnd('.')
 }
 
-@Composable
-private fun ThreeDots(color: Color, dot: androidx.compose.ui.unit.Dp = 6.dp) {
-    val transition = rememberInfiniteTransition(label = "rateRefreshDots")
-    val t by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-        label = "rateRefreshDotPhase"
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-        repeat(3) { index ->
-            val phase = (t + index * 0.33f) % 1f
-            val scale = 0.62f + 0.38f * sin(phase * PI).toFloat()
-            Box(
-                modifier = Modifier
-                    .size(dot)
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = 0.45f + 0.55f * scale
-                    }
-                    .clip(CircleShape)
-                    .background(color)
-            )
-        }
-    }
-}
 
 @Composable
 private fun RateRow(

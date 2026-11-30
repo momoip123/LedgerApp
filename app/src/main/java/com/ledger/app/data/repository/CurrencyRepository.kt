@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -115,7 +116,12 @@ class CurrencyRepository(
     }
 
     private fun fetchRates(url: String, key: String): Map<String, Double> {
-        val requestUrl = url
+        val normalizedUrl = url.trim().let {
+            if (it.contains("api.frankfurter.dev") && it.contains("openapi.json")) {
+                "https://api.frankfurter.dev/v2/rates?base=CNY"
+            } else it
+        }
+        val requestUrl = normalizedUrl
             .replace("{base}", "CNY")
             .replace("{key}", if (key.isBlank()) "" else URLEncoder.encode(key, "UTF-8"))
         val builder = Request.Builder().url(requestUrl).get()
@@ -137,7 +143,11 @@ class CurrencyRepository(
      * 3) { "data": { "base": "CNY", "rates": { ... } } }
      * 返回值统一成「1 CNY = X 目标币」的 rates，进而换算成「1 目标币 = ? CNY」。
      */
+    internal fun parseRatesForTest(body: String): Map<String, Double> = parseRates(body)
+
     private fun parseRates(body: String): Map<String, Double> {
+        val trimmed = body.trim()
+        if (trimmed.startsWith("[")) return parseFrankfurterV2(trimmed)
         val root = JSONObject(body)
         require(root.optString("result", "success") == "success") {
             root.optString("error-type").ifBlank { "接口返回失败" }
@@ -170,7 +180,10 @@ class CurrencyRepository(
             }
         }
         require(raw.isNotEmpty()) { "接口没有可用汇率" }
+        return normalizeRateMap(raw, base)
+    }
 
+    private fun normalizeRateMap(raw: Map<String, Double>, base: String): Map<String, Double> {
         val cnyPerBase = if (base == "CNY") 1.0 else raw["CNY"]
             ?: throw IllegalArgumentException("接口未返回 CNY 汇率，无法换算")
         return buildMap {
@@ -183,6 +196,37 @@ class CurrencyRepository(
                 }
             }
         }
+    }
+
+    /**
+     * Frankfurter v2 /rates 返回 JSON 数组：
+     * [{"date":"2026-11-30","base":"CNY","quote":"AED","rate":0.55208}, ...]
+     * 同一接口可能同时包含多个基准币种，这里选择带 CNY 的那组，统一成 1 CNY = X 目标币。
+     */
+    private fun parseFrankfurterV2(body: String): Map<String, Double> {
+        val rows = JSONArray(body)
+        require(rows.length() > 0) { "接口没有可用汇率" }
+        val parsed = buildList {
+            for (i in 0 until rows.length()) {
+                val obj = rows.optJSONObject(i) ?: continue
+                val base = obj.optString("base").uppercase()
+                val quote = obj.optString("quote").uppercase()
+                val rate = obj.optDouble("rate", Double.NaN)
+                if (base.isBlank() || quote.isBlank() || rate.isNaN() || rate <= 0.0) continue
+                add(base to (quote to rate))
+            }
+        }
+        require(parsed.isNotEmpty()) { "接口没有可用汇率" }
+        val base = parsed.firstOrNull { it.first == "CNY" }?.first
+            ?: parsed.first().first
+        val raw = buildMap {
+            parsed.filter { it.first == base }.forEach { (_, pair) ->
+                val (quote, rate) = pair
+                if (quote != base) put(quote, rate)
+            }
+        }
+        require(raw.isNotEmpty()) { "接口没有可用汇率" }
+        return normalizeRateMap(raw, base)
     }
 
     suspend fun addCustom(code: String, symbol: String, name: String, cnyPerUnit: Double) {

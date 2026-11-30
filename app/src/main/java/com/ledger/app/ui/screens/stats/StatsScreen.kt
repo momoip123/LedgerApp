@@ -610,7 +610,7 @@ fun StatsScreen(
                                 .background(Color(0xFFF0F4F8))
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
-                            Text("${com.ledger.app.ui.i18n.I18n.tr("共")} ${daysBetween(selStart, selEnd) + 1} ${com.ledger.app.ui.i18n.I18n.tr("天")}", fontSize = 10.sp, color = Color(0xFF5F6B7A))
+                            Text(com.ledger.app.ui.i18n.I18n.countUnit(daysBetween(selStart, selEnd) + 1, "天"), fontSize = 10.sp, color = Color(0xFF5F6B7A))
                         }
                     }
 
@@ -712,7 +712,7 @@ private fun TransactionListDialog(
                         Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            "${com.ledger.app.ui.i18n.I18n.tr("共")} ${items.size} ${com.ledger.app.ui.i18n.I18n.tr("笔")} · ${com.ledger.app.ui.i18n.I18n.tr("合计")} ${money(total)} CNY",
+                            "${com.ledger.app.ui.i18n.I18n.countUnit(items.size, "笔")} · ${com.ledger.app.ui.i18n.I18n.tr("合计")} ${money(total)} CNY",
                             fontSize = 10.sp,
                             color = HintGray
                         )
@@ -996,7 +996,7 @@ private fun OverviewCard(
                     .padding(top = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("${com.ledger.app.ui.i18n.I18n.tr("共")} $count ${com.ledger.app.ui.i18n.I18n.tr("笔")} $modeText", fontSize = 10.sp, color = HintGray, modifier = Modifier.weight(1f))
+                Text(com.ledger.app.ui.i18n.I18n.entryPhrase(count, mode.label), fontSize = 10.sp, color = HintGray, modifier = Modifier.weight(1f))
                 Text(com.ledger.app.ui.i18n.I18n.tr("查看明细 ›"), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
             }
         }
@@ -1043,7 +1043,7 @@ private fun TrendCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "${com.ledger.app.ui.i18n.I18n.tr(point.label)} · ${point.count} ${com.ledger.app.ui.i18n.I18n.tr("笔")} ${com.ledger.app.ui.i18n.I18n.tr(mode.label)} · ${money(point.amountCents)} CNY",
+                        "${com.ledger.app.ui.i18n.I18n.tr(point.label)} · ${com.ledger.app.ui.i18n.I18n.countUnit(point.count, "笔")} ${com.ledger.app.ui.i18n.I18n.tr(mode.label)} · ${money(point.amountCents)} CNY",
                         fontSize = 10.sp,
                         color = Slate,
                         modifier = Modifier.weight(1f)
@@ -1220,7 +1220,7 @@ private fun CategoryCard(
                     modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("${selectedStat.name} · ${detailTx.size} ${com.ledger.app.ui.i18n.I18n.tr("笔明细")}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF111111), modifier = Modifier.weight(1f))
+                    Text("${selectedStat.name} · ${com.ledger.app.ui.i18n.I18n.countUnit(detailTx.size, "笔明细")}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF111111), modifier = Modifier.weight(1f))
                     if (detailTx.isNotEmpty()) {
                         Text(
                             "${com.ledger.app.ui.i18n.I18n.tr("全部明细")} ›",
@@ -1275,7 +1275,7 @@ private fun CategoryRow(
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(stat.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
                 Spacer(Modifier.width(5.dp))
-                Text("${stat.count} ${com.ledger.app.ui.i18n.I18n.tr("笔")}", fontSize = 9.sp, color = HintGray)
+                Text(com.ledger.app.ui.i18n.I18n.countUnit(stat.count, "笔"), fontSize = 9.sp, color = HintGray)
             }
             Spacer(Modifier.height(4.dp))
             Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFF0F3F7))) {
@@ -1528,7 +1528,7 @@ private fun MonthCompareCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "${com.ledger.app.ui.i18n.I18n.tr(selectedBar.label)} · ${selectedTx.size} ${com.ledger.app.ui.i18n.I18n.tr("笔")} ${com.ledger.app.ui.i18n.I18n.tr(mode.label)} · ${money(selectedBar.amountCents)} CNY",
+                        "${com.ledger.app.ui.i18n.I18n.tr(selectedBar.label)} · ${com.ledger.app.ui.i18n.I18n.countUnit(selectedTx.size, "笔")} ${com.ledger.app.ui.i18n.I18n.tr(mode.label)} · ${money(selectedBar.amountCents)} CNY",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF111111),
@@ -1588,7 +1588,7 @@ private fun RankingCard(
                         .padding(top = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("${com.ledger.app.ui.i18n.I18n.tr("全部明细")} ${transactions.size} ${com.ledger.app.ui.i18n.I18n.tr("笔")} ›", fontSize = 11.sp, color = HintGray)
+                    Text("${com.ledger.app.ui.i18n.I18n.tr("全部明细")} · ${com.ledger.app.ui.i18n.I18n.countUnit(transactions.size, "笔")} ›", fontSize = 11.sp, color = HintGray)
                 }
             }
         }

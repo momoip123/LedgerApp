@@ -13,8 +13,8 @@ android {
         applicationId = "com.ledger.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 45
-        versionName = "1.35.0"
+        versionCode = 46
+        versionName = "1.36.0"
     }
 
     buildTypes {
