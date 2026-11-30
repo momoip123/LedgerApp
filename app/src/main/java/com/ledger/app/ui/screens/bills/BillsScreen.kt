@@ -8,10 +8,11 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.data.model.TransactionType
 import com.ledger.app.data.model.categoryOf
@@ -155,33 +158,70 @@ fun BillsStatsScreen(
         )
     }
     pendingDelete?.let { item ->
-        AlertDialog(
+        Dialog(
             onDismissRequest = { pendingDelete = null; openedBillId = null },
-            containerColor = LedgerGlass.dialogSurface,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("删除这笔账目？", color = Navy, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "「${item.title}」${formatSigned(item.cnyCents, TransactionType.valueOf(item.type))}\n删除后不可恢复。",
-                    fontSize = 13.sp,
-                    color = Slate,
-                    lineHeight = 20.sp
-                )
-            },
-            confirmButton = {
-                StackedDangerActions(
-                    cancelText = "取消",
-                    confirmText = "删除",
-                    onCancel = { pendingDelete = null; openedBillId = null },
-                    onConfirm = {
-                        onDelete(item.id)
-                        pendingDelete = null
-                        openedBillId = null
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = 360.dp),
+                shape = RoundedCornerShape(26.dp),
+                color = LedgerGlass.dialogSurface,
+                tonalElevation = 1.dp,
+                shadowElevation = 12.dp
+            ) {
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 22.dp)) {
+                    Text(
+                        "删除这笔账目？",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Navy
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "删除后不可恢复。",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF343A43),
+                        lineHeight = 23.sp
+                    )
+                    Spacer(Modifier.height(22.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFFFFEFED))
+                                .clickable {
+                                    onDelete(item.id)
+                                    pendingDelete = null
+                                    openedBillId = null
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("删除", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Coral)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFFF1F2F5))
+                                .clickable {
+                                    pendingDelete = null
+                                    openedBillId = null
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("取消", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3F4650))
+                        }
                     }
-                )
-            },
-            dismissButton = {}
-        )
+                }
+            }
+        }
     }
     editing?.let { item ->
         EditTransactionDialog(
