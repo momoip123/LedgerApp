@@ -45,7 +45,7 @@ class SettingsRepository(private val context: Context) {
         else {
             val legacyUrl = prefs[Keys.rateApiUrl].orEmpty().trim()
             if (legacyUrl.isBlank()) emptyList()
-            else listOf(RateApiEndpoint(id = "legacy", name = "默认接口", url = legacyUrl, key = prefs[Keys.rateApiKey].orEmpty()))
+            else listOf(RateApiEndpoint(id = "legacy", name = "默认接口", url = legacyUrl, key = prefs[Keys.rateApiKey].orEmpty(), enabled = true))
         }
     }
 
@@ -69,11 +69,12 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setRateApis(list: List<RateApiEndpoint>) {
+        val normalized = normalizeApis(list)
         context.dataStore.edit {
-            it[Keys.rateApis] = encodeApis(list)
+            it[Keys.rateApis] = encodeApis(normalized)
             // 兼容旧版本读取字段：保留第一个接口
-            it[Keys.rateApiUrl] = list.firstOrNull()?.url.orEmpty()
-            it[Keys.rateApiKey] = list.firstOrNull()?.key.orEmpty()
+            it[Keys.rateApiUrl] = normalized.firstOrNull()?.url.orEmpty()
+            it[Keys.rateApiKey] = normalized.firstOrNull()?.key.orEmpty()
         }
     }
 
@@ -85,6 +86,7 @@ class SettingsRepository(private val context: Context) {
                 put("name", api.name)
                 put("url", api.url)
                 put("key", api.key)
+                put("enabled", api.enabled)
             })
         }
         return array.toString()
@@ -94,22 +96,34 @@ class SettingsRepository(private val context: Context) {
         if (raw.isBlank()) return emptyList()
         return runCatching {
             val array = JSONArray(raw)
-            buildList {
+            var hasActive = false
+            val parsed = buildList {
                 for (i in 0 until array.length()) {
                     val obj = array.optJSONObject(i) ?: continue
                     val url = obj.optString("url").trim()
                     if (url.isBlank()) continue
+                    // 旧数据没有 enabled 字段：第一个接口默认启用，其余关闭
+                    val enabled = if (obj.has("enabled")) obj.optBoolean("enabled") else !hasActive
+                    if (enabled) hasActive = true
                     add(
                         RateApiEndpoint(
                             id = obj.optString("id").ifBlank { "api-$i" },
                             name = obj.optString("name"),
                             url = url,
-                            key = obj.optString("key")
+                            key = obj.optString("key"),
+                            enabled = enabled
                         )
                     )
                 }
             }
+            normalizeApis(parsed)
         }.getOrDefault(emptyList())
+    }
+
+    private fun normalizeApis(list: List<RateApiEndpoint>): List<RateApiEndpoint> {
+        if (list.isEmpty()) return list
+        val activeIndex = list.indexOfFirst { it.enabled }.let { if (it >= 0) it else 0 }
+        return list.mapIndexed { index, api -> api.copy(enabled = index == activeIndex) }
     }
 
     suspend fun setRateApi(url: String, key: String) {

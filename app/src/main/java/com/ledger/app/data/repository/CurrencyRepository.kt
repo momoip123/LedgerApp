@@ -67,12 +67,13 @@ class CurrencyRepository(
     }
 
     suspend fun refresh() {
-        val endpoints = settings.rateApis.first().filter { it.url.isNotBlank() }
+        val allApis = settings.rateApis.first().filter { it.url.isNotBlank() }
+        val endpoints = allApis.filter { it.enabled }
         if (endpoints.isEmpty()) {
             _state.value = RateState(
                 loading = false,
                 online = false,
-                error = "未配置汇率 API",
+                error = if (allApis.isEmpty()) "未配置汇率 API" else "未启用汇率接口",
                 updatedAt = 0L
             )
             return

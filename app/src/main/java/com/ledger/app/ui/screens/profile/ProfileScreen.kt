@@ -317,7 +317,7 @@ internal fun RateApiDialog(
     onTest: (RateApiEndpoint, (Long?, String?) -> Unit) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var apis by remember { mutableStateOf(initialApis) }
+    var apis by remember { mutableStateOf(normalizeActive(initialApis)) }
     var editing by remember { mutableStateOf<RateApiEndpoint?>(null) }
     var adding by remember { mutableStateOf(false) }
     var speedResults by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -330,7 +330,7 @@ internal fun RateApiDialog(
             Column {
                 Text("汇率 API 设置", color = Navy, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                 Spacer(Modifier.height(3.dp))
-                Text("可配置多个接口，按顺序自动尝试；上方为主接口", fontSize = 11.sp, color = Slate)
+                Text("可配置多个接口，点击勾选启用其中一个", fontSize = 11.sp, color = Slate)
             }
         },
         text = {
@@ -338,11 +338,14 @@ internal fun RateApiDialog(
                 if (apis.isEmpty()) {
                     Text("还没有接口，点击下方按钮添加。", fontSize = 12.sp, color = Slate, modifier = Modifier.padding(vertical = 10.dp))
                 }
-                apis.forEachIndexed { index, api ->
+                apis.forEach { api ->
                     ApiEndpointCard(
                         api = api,
-                        isPrimary = index == 0,
+                        enabled = api.enabled,
                         speed = speedResults[api.id],
+                        onActivate = {
+                            apis = apis.map { it.copy(enabled = it.id == api.id) }
+                        },
                         onTest = {
                             speedResults = speedResults + (api.id to "测速中…")
                             onTest(api) { ms, error ->
@@ -350,7 +353,9 @@ internal fun RateApiDialog(
                             }
                         },
                         onEdit = { editing = api },
-                        onDelete = { apis = apis.filterNot { it.id == api.id } }
+                        onDelete = {
+                            apis = normalizeActive(apis.filterNot { it.id == api.id })
+                        }
                     )
                     Spacer(Modifier.height(8.dp))
                 }
@@ -372,8 +377,8 @@ internal fun RateApiDialog(
                 cancelText = "取消",
                 confirmText = "保存并刷新",
                 onCancel = onDismiss,
-                onConfirm = { onSave(apis) },
-                enabled = true
+                onConfirm = { onSave(normalizeActive(apis)) },
+                enabled = apis.isEmpty() || apis.any { it.enabled }
             )
         },
         dismissButton = {}
@@ -384,7 +389,7 @@ internal fun RateApiDialog(
             initial = null,
             onDismiss = { adding = false },
             onSave = { api ->
-                apis = apis + api
+                apis = normalizeActive(apis + api.copy(enabled = apis.isEmpty()))
                 adding = false
             }
         )
@@ -404,8 +409,9 @@ internal fun RateApiDialog(
 @Composable
 private fun ApiEndpointCard(
     api: RateApiEndpoint,
-    isPrimary: Boolean,
+    enabled: Boolean,
     speed: String?,
+    onActivate: () -> Unit,
     onTest: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -413,43 +419,72 @@ private fun ApiEndpointCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(AppBg)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (enabled) Blue.copy(alpha = 0.07f) else AppBg)
+            .then(
+                if (enabled) Modifier.border(1.dp, Blue.copy(alpha = 0.32f), RoundedCornerShape(16.dp)) else Modifier
+            )
+            .clickable(onClick = onActivate)
+            .padding(horizontal = 12.dp, vertical = 11.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(api.displayName, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Navy, modifier = Modifier.weight(1f), maxLines = 1)
-            if (isPrimary) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Blue.copy(alpha = 0.12f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text("主接口", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Blue)
+        Row(verticalAlignment = Alignment.Top) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .size(20.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (enabled) Blue else Color.Transparent)
+                    .then(
+                        if (enabled) Modifier
+                        else Modifier.border(1.5.dp, Color(0xFFCBD2DA), RoundedCornerShape(50))
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (enabled) Text("✓", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            }
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(api.displayName, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Navy, modifier = Modifier.weight(1f), maxLines = 1)
+                    if (enabled) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Blue.copy(alpha = 0.13f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text("已启用", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Blue)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(api.url, fontSize = 10.sp, color = Slate, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    listOf("测速" to onTest, "编辑" to onEdit, "删除" to onDelete).forEachIndexed { index, (label, action) ->
+                        Text(
+                            label,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (label == "删除") com.ledger.app.ui.theme.Coral else Blue,
+                            modifier = Modifier.clickable(onClick = action).padding(vertical = 2.dp)
+                        )
+                        if (index < 2) Spacer(Modifier.width(14.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (speed != null) {
+                        Text(speed, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = if (speed == "失败") com.ledger.app.ui.theme.Coral else Mint)
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(3.dp))
-        Text(api.url, fontSize = 10.sp, color = Slate, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Spacer(Modifier.height(7.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            listOf("测速" to onTest, "编辑" to onEdit, "删除" to onDelete).forEachIndexed { index, (label, action) ->
-                Text(
-                    label,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (label == "删除") com.ledger.app.ui.theme.Coral else Blue,
-                    modifier = Modifier.clickable(onClick = action).padding(vertical = 2.dp)
-                )
-                if (index < 2) Spacer(Modifier.width(14.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            if (speed != null) {
-                Text(speed, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = if (speed == "失败") com.ledger.app.ui.theme.Coral else Mint)
-            }
-        }
     }
+}
+
+private fun normalizeActive(list: List<RateApiEndpoint>): List<RateApiEndpoint> {
+    if (list.isEmpty()) return list
+    val active = list.indexOfFirst { it.enabled }.let { if (it >= 0) it else 0 }
+    return list.mapIndexed { index, api -> api.copy(enabled = index == active) }
 }
 
 @Composable
