@@ -130,7 +130,6 @@ fun ProfileScreen(
                     name = state.profileName,
                     avatarIndex = state.profileAvatar,
                     imagePath = state.profileAvatarImage,
-                    scale = state.profileAvatarScale,
                     size = 44.dp
                 )
                 Spacer(Modifier.size(12.dp))
@@ -256,7 +255,6 @@ private fun ProfileAvatar(
     name: String,
     avatarIndex: Int,
     imagePath: String,
-    scale: Float,
     size: androidx.compose.ui.unit.Dp
 ) {
     val color = profileAvatarColors[avatarIndex.coerceIn(0, 3)]
@@ -273,9 +271,7 @@ private fun ProfileAvatar(
                 bitmap = bitmap.asImageBitmap(),
                 contentDescription = null,
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer(scaleX = scale, scaleY = scale)
+                modifier = Modifier.fillMaxSize()
             )
         } else {
             androidx.compose.material3.Text(
@@ -303,7 +299,6 @@ private fun ProfileSettingsDialog(
     var name by remember { mutableStateOf(initialName) }
     var avatar by remember { mutableIntStateOf(initialAvatar.coerceIn(0, 3)) }
     var imagePath by remember { mutableStateOf(initialImagePath) }
-    var imageScale by remember { mutableFloatStateOf(initialScale.coerceIn(1.0f, 2.5f)) }
     val pickImage = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri ->
@@ -353,7 +348,6 @@ private fun ProfileSettingsDialog(
                         name = name,
                         avatarIndex = avatar,
                         imagePath = imagePath,
-                        scale = imageScale,
                         size = 64.dp
                     )
                     Spacer(Modifier.width(14.dp))
@@ -378,20 +372,6 @@ private fun ProfileSettingsDialog(
                             )
                         }
                     }
-                }
-                if (imagePath.isNotBlank()) {
-                    Spacer(Modifier.height(14.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("头像大小", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
-                        Spacer(Modifier.weight(1f))
-                        Text("${(imageScale * 100).toInt()}%", fontSize = 11.sp, color = Navy)
-                    }
-                    androidx.compose.material3.Slider(
-                        value = imageScale,
-                        onValueChange = { imageScale = it.coerceIn(1.0f, 2.5f) },
-                        valueRange = 1.0f..2.5f,
-                        steps = 14
-                    )
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(if (imagePath.isBlank()) "头像颜色" else "默认头像颜色", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
@@ -427,7 +407,7 @@ private fun ProfileSettingsDialog(
                 cancelText = "取消",
                 confirmText = "保存",
                 onCancel = onDismiss,
-                onConfirm = { onSave(name.ifBlank { "记账人" }.trim(), avatar, imagePath, imageScale) }
+                onConfirm = { onSave(name.ifBlank { "记账人" }.trim(), avatar, imagePath, 1f) }
             )
         },
         dismissButton = {}
