@@ -71,6 +71,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -316,7 +319,23 @@ fun StatsScreen(
     }
 
     val screenHaze = androidx.compose.runtime.remember { HazeState() }
-    Column(modifier = Modifier.fillMaxSize()) {
+    val density = LocalDensity.current
+    var headerHeightPx by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val headerHeight = with(density) { headerHeightPx.toDp() }.takeIf { it > 0.dp } ?: 170.dp
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .zIndex(2f)
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0xFFEDF5FF).copy(alpha = 0.95f),
+                        0.82f to Color(0xFFEDF5FF).copy(alpha = 0.88f),
+                        1f to Color(0xFFEDF5FF).copy(alpha = 0f)
+                    )
+                )
+                .onSizeChanged { headerHeightPx = it.height }
+        ) {
         ReportTopBar(onBack = onBack)
         PeriodTabs(selected = period, onSelect = { p ->
             period = p
@@ -367,11 +386,12 @@ fun StatsScreen(
                 { showRangePicker = true }
             } else null
         )
+        }
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxSize().zIndex(1f)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().hazeSource(screenHaze),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 160.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = headerHeight + 4.dp, bottom = 160.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -430,7 +450,7 @@ fun StatsScreen(
                 Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(32.dp)
+                    .height(headerHeight)
                     .hazeTopBar(screenHaze)
             )
             Box(

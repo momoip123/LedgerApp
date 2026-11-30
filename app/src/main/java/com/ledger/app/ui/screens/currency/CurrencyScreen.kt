@@ -117,22 +117,25 @@ fun CurrencyScreen(
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     LaunchedEffect(scrolled) { onScrolledChange(scrolled) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Spacer(Modifier.height(88.dp))
-        val pullState = rememberPullToRefreshState()
+    val pullState = rememberPullToRefreshState()
 
-        PullToRefreshBox(
-            isRefreshing = state.rates.loading,
-            onRefresh = onRefresh,
-            state = pullState,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            indicator = {}
-        ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-
-        // 基准货币与换算金额
+    PullToRefreshBox(
+        isRefreshing = state.rates.loading,
+        onRefresh = onRefresh,
+        state = pullState,
+        modifier = Modifier.fillMaxSize(),
+        indicator = {}
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().hazeSource(screenHaze),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 88.dp, bottom = 150.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
         GlassCard(
-            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             blurRadius = 24.dp
@@ -200,9 +203,10 @@ fun CurrencyScreen(
         }
         }
 
-        Spacer(Modifier.height(12.dp))
+                }
+                item {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
@@ -231,40 +235,28 @@ fun CurrencyScreen(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().hazeSource(screenHaze),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 150.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(allCodes, key = { it }) { code ->
-                val targetCny = cnyPerUnit(code)
-                val rate = if (baseCny > 0.0 && targetCny > 0.0) baseCny / targetCny else 0.0
-                val value = rate * amount
-                RateRow(
-                    symbol = symbolOf(code, customCurrencies),
-                    code = code,
-                    name = nameOf(code, customCurrencies),
-                    value = if (value > 0.0) formatRate(value) else "—",
-                    base = base,
-                    baseToTarget = if (rate > 0.0) formatConversion(rate) else "—",
-                    targetToBase = if (rate > 0.0) formatConversion(1.0 / rate) else "—",
-                    onClick = { onSelectCurrency(code) }
+                }
+                items(allCodes, key = { it }) { code ->
+                    val targetCny = cnyPerUnit(code)
+                    val rate = if (baseCny > 0.0 && targetCny > 0.0) baseCny / targetCny else 0.0
+                    val value = rate * amount
+                    RateRow(
+                        symbol = symbolOf(code, customCurrencies),
+                        code = code,
+                        name = nameOf(code, customCurrencies),
+                        value = if (value > 0.0) formatRate(value) else "—",
+                        base = base,
+                        baseToTarget = if (rate > 0.0) formatConversion(rate) else "—",
+                        targetToBase = if (rate > 0.0) formatConversion(1.0 / rate) else "—",
+                        onClick = { onSelectCurrency(code) }
+                    )
+                }
+            }
+            if (GlassPerformance.blurEnabled) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp).hazeBottomBar(screenHaze)
                 )
             }
-        }
-        if (GlassPerformance.blurEnabled) {
-            Box(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(32.dp).hazeTopBar(screenHaze)
-            )
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp).hazeBottomBar(screenHaze)
-            )
-        }
-        }
-    }
         }
     }
 
