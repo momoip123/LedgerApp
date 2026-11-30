@@ -369,8 +369,6 @@ private fun RateRow(
                         lineHeight = 15.sp,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.width(5.dp))
-                    Text(code, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Slate, maxLines = 1)
                 }
             }
             Spacer(Modifier.width(8.dp))
