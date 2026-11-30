@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.animation.core.Animatable
@@ -68,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledger.app.data.local.TransactionEntity
+import com.ledger.app.data.model.Category
 import com.ledger.app.data.model.TransactionType
 import com.ledger.app.data.model.categoryOf
 import com.ledger.app.data.model.formatAmount
@@ -448,15 +448,22 @@ internal fun EditTransactionDialog(
                 }
                 Spacer(Modifier.height(14.dp))
                 Text("分类", fontSize = 12.sp, color = Slate)
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    categoriesFor(type).forEach { c ->
-                        EditCategoryChip(label = c.label, active = category == c.key) { category = c.key }
+                Spacer(Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    categoriesFor(type).chunked(4).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            rowItems.forEach { c ->
+                                EditCategoryTile(
+                                    category = c,
+                                    active = category == c.key,
+                                    modifier = Modifier.weight(1f)
+                                ) { category = c.key }
+                            }
+                            repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
                 }
             }
@@ -567,15 +574,54 @@ private fun EditValueRow(label: String, value: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EditCategoryChip(label: String, active: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (active) androidx.compose.ui.graphics.Color(0xFF2E9DFF).copy(alpha = 0.10f) else SurfaceWhite)
-            .border(1.dp, if (active) androidx.compose.ui.graphics.Color(0xFF2E9DFF).copy(alpha = 0.55f) else LineGray, RoundedCornerShape(50))
+private fun EditCategoryTile(
+    category: Category,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val blue = Color(0xFF2E9DFF)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (active) Color(0xFFEAF5FF) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(vertical = 8.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (active) Navy else Slate)
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                category.icon,
+                contentDescription = category.label,
+                tint = if (active) blue else Color(0xFFB5BCC7),
+                modifier = Modifier.size(27.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 7.dp, y = 4.dp)
+                    .size(13.dp)
+                    .clip(CircleShape)
+                    .background(if (active) Color.White else Color(0xFFF1F3F6)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = if (active) blue.copy(alpha = 0.65f) else Color(0xFFB5BCC7),
+                    modifier = Modifier.size(9.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            category.label,
+            fontSize = 11.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = if (active) blue else Color(0xFF9AA3B2),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

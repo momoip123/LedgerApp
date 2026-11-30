@@ -46,6 +46,31 @@ class DialogPreviewTest {
         compose.onNode(isDialog()).captureRoboImage("app/app/build/outputs/screenshots/20-edit-dialog.png")
     }
 
+
+    @Test
+    fun editIncomeDialog() {
+        val item = TransactionEntity(
+            id = 2L,
+            title = "工资",
+            amountMinor = 120000,
+            currency = "CNY",
+            cnyPerUnit = 1.0,
+            cnyCents = 120000,
+            type = "INCOME",
+            category = "职业收入",
+            note = "",
+            occurredAt = System.currentTimeMillis(),
+            dualCurrency = false
+        )
+        compose.setContent {
+            LedgerTheme {
+                EditTransactionDialog(item, "¥", "人民币", onDismiss = {}, onSave = { _, _, _, _, _ -> })
+            }
+        }
+        compose.waitForIdle()
+        compose.onNode(isDialog()).captureRoboImage("app/app/build/outputs/screenshots/21-edit-income-dialog.png")
+    }
+
     @Test
     fun languageDialog() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
