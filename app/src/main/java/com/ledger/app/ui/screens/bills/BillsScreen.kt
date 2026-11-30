@@ -369,7 +369,7 @@ private fun SwipeableBillRow(
     val scope = rememberCoroutineScope()
     val offset = remember(item.id) { Animatable(0f) }
     var dragOffset by remember(item.id) { mutableStateOf(0f) }
-    val revealPx = with(LocalDensity.current) { 82.dp.toPx() }
+    val revealPx = with(LocalDensity.current) { 76.dp.toPx() }
     LaunchedEffect(expanded, revealPx) {
         val target = if (expanded) -revealPx else 0f
         offset.animateTo(target)
@@ -380,9 +380,10 @@ private fun SwipeableBillRow(
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .fillMaxHeight()
-                    .width(82.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .padding(vertical = 7.dp, horizontal = 4.dp)
+                    .width(68.dp)
+                    .height(38.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(Coral.copy(alpha = 0.95f))
                     .clickable {
                         onRequestDelete()
@@ -390,10 +391,10 @@ private fun SwipeableBillRow(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Filled.Delete, contentDescription = "删除", tint = SurfaceWhite, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.height(3.dp))
-                    Text("删除", color = SurfaceWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Delete, contentDescription = "删除", tint = SurfaceWhite, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("删除", color = SurfaceWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
