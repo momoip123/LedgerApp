@@ -45,6 +45,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -72,6 +76,11 @@ import com.ledger.app.ui.theme.Navy
 import com.ledger.app.ui.theme.Purple
 import com.ledger.app.ui.theme.Slate
 import com.ledger.app.ui.theme.SurfaceWhite
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import com.ledger.app.ui.glass.hazeTopBar
+import com.ledger.app.ui.glass.hazeBottomBar
+import com.ledger.app.ui.glass.GlassPerformance
 
 @Composable
 fun ProfileScreen(
@@ -92,14 +101,17 @@ fun ProfileScreen(
     var rateApiDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
+    val screenHaze = remember { HazeState() }
     val scrollState = rememberScrollState()
     val thresholdPx = with(LocalDensity.current) { 24.dp.roundToPx() }
     val scrolled by remember(thresholdPx) { derivedStateOf { scrollState.value > thresholdPx } }
     LaunchedEffect(scrolled) { onScrolledChange(scrolled) }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .hazeSource(screenHaze)
             .verticalScroll(scrollState)
             .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 156.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -226,6 +238,15 @@ fun ProfileScreen(
                     onImport(excel)
                 },
                 onDismiss = { importDialog = false }
+            )
+        }
+    }
+        if (GlassPerformance.blurEnabled) {
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(32.dp).hazeTopBar(screenHaze)
+            )
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp).hazeBottomBar(screenHaze)
             )
         }
     }

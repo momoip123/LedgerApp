@@ -47,6 +47,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -75,6 +79,11 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import com.ledger.app.ui.glass.hazeTopBar
+import com.ledger.app.ui.glass.hazeBottomBar
+import com.ledger.app.ui.glass.GlassPerformance
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,6 +99,7 @@ fun CurrencyScreen(
     var amountText by remember { mutableStateOf("1") }
     val amount = amountText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 1.0
     val listState = rememberLazyListState()
+    val screenHaze = remember { HazeState() }
 
     val cnyPerUnit: (String) -> Double = { code ->
         if (code == "CNY") 1.0 else {
@@ -222,9 +232,10 @@ fun CurrencyScreen(
         }
 
         Spacer(Modifier.height(8.dp))
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier.fillMaxSize().hazeSource(screenHaze),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 150.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -243,6 +254,15 @@ fun CurrencyScreen(
                     onClick = { onSelectCurrency(code) }
                 )
             }
+        }
+        if (GlassPerformance.blurEnabled) {
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(32.dp).hazeTopBar(screenHaze)
+            )
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp).hazeBottomBar(screenHaze)
+            )
+        }
         }
     }
         }

@@ -81,6 +81,11 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.absoluteValue
 import kotlin.math.max
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import com.ledger.app.ui.glass.hazeTopBar
+import com.ledger.app.ui.glass.hazeBottomBar
+import com.ledger.app.ui.glass.GlassPerformance
 
 private val PrimaryBlue = Color(0xFF2E6BE6)
 private val OptionBlue = Color(0xFF00A8FF)
@@ -304,6 +309,7 @@ fun StatsScreen(
         filtered.sortedByDescending { it.cnyCents }.map { transactionItem(it, mode) }
     }
 
+    val screenHaze = androidx.compose.runtime.remember { HazeState() }
     Column(modifier = Modifier.fillMaxSize()) {
         ReportTopBar(onBack = onBack)
         PeriodTabs(selected = period, onSelect = { p ->
@@ -355,8 +361,9 @@ fun StatsScreen(
             showArrows = period != ReportPeriod.CUSTOM
         )
 
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().hazeSource(screenHaze),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 160.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -410,6 +417,23 @@ fun StatsScreen(
                     }
                 )
             }
+        }
+        if (GlassPerformance.blurEnabled) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(32.dp)
+                    .hazeTopBar(screenHaze)
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .hazeBottomBar(screenHaze)
+            )
+        }
         }
     }
 
