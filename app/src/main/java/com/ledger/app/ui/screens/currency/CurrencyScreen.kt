@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +58,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import com.ledger.app.data.model.CurrencyInfo
 import com.ledger.app.data.model.currencyNames
@@ -118,6 +122,9 @@ fun CurrencyScreen(
     LaunchedEffect(scrolled) { onScrolledChange(scrolled) }
 
     val pullState = rememberPullToRefreshState()
+    val density = LocalDensity.current
+    var sectionHeightPx by remember { mutableIntStateOf(0) }
+    val sectionHeight = with(density) { if (sectionHeightPx > 0) sectionHeightPx.toDp() else 44.dp }
 
     PullToRefreshBox(
         isRefreshing = state.rates.loading,
@@ -198,10 +205,55 @@ fun CurrencyScreen(
         }
 
             Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().hazeSource(screenHaze),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = sectionHeight + 8.dp, bottom = 150.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(allCodes, key = { it }) { code ->
+                        val targetCny = cnyPerUnit(code)
+                        val rate = if (baseCny > 0.0 && targetCny > 0.0) baseCny / targetCny else 0.0
+                        val value = rate * amount
+                        RateRow(
+                            symbol = symbolOf(code, customCurrencies),
+                            code = code,
+                            name = nameOf(code, customCurrencies),
+                            value = if (value > 0.0) formatRate(value) else "—",
+                            base = base,
+                            baseToTarget = if (rate > 0.0) formatConversion(rate) else "—",
+                            targetToBase = if (rate > 0.0) formatConversion(1.0 / rate) else "—",
+                            onClick = { onSelectCurrency(code) }
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(sectionHeight)
+                        .zIndex(2f)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color(0xFFEAF6FF).copy(alpha = 0.94f),
+                                0.82f to Color(0xFFEAF6FF).copy(alpha = 0.86f),
+                                1f to Color(0xFFEAF6FF).copy(alpha = 0f)
+                            )
+                        )
+                        .then(
+                            if (GlassPerformance.blurEnabled) Modifier.hazeTopBar(screenHaze) else Modifier
+                        )
+                )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .zIndex(3f)
+                        .onSizeChanged { sectionHeightPx = it.height }
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
             Column(Modifier.weight(1f)) {
                 Text("全球货币汇率", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
                 Spacer(Modifier.height(2.dp))
@@ -226,31 +278,6 @@ fun CurrencyScreen(
                     Text(if (state.rates.loading) "刷新中" else "刷新", fontSize = 11.sp, color = Slate)
                 }
             }
-        }
-
-            Spacer(Modifier.height(8.dp))
-            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().hazeSource(screenHaze),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 150.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(allCodes, key = { it }) { code ->
-                        val targetCny = cnyPerUnit(code)
-                        val rate = if (baseCny > 0.0 && targetCny > 0.0) baseCny / targetCny else 0.0
-                        val value = rate * amount
-                        RateRow(
-                            symbol = symbolOf(code, customCurrencies),
-                            code = code,
-                            name = nameOf(code, customCurrencies),
-                            value = if (value > 0.0) formatRate(value) else "—",
-                            base = base,
-                            baseToTarget = if (rate > 0.0) formatConversion(rate) else "—",
-                            targetToBase = if (rate > 0.0) formatConversion(1.0 / rate) else "—",
-                            onClick = { onSelectCurrency(code) }
-                        )
-                    }
                 }
                 if (GlassPerformance.blurEnabled) {
                     Box(
