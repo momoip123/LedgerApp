@@ -188,37 +188,19 @@ fun BillsStatsScreen(
                         lineHeight = 23.sp
                     )
                     Spacer(Modifier.height(22.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(Color(0xFFFFEFED))
-                                .clickable {
-                                    onDelete(item.id)
-                                    pendingDelete = null
-                                    openedBillId = null
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("删除", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Coral)
+                    StackedDangerActions(
+                        cancelText = "取消",
+                        confirmText = "删除",
+                        onCancel = {
+                            pendingDelete = null
+                            openedBillId = null
+                        },
+                        onConfirm = {
+                            onDelete(item.id)
+                            pendingDelete = null
+                            openedBillId = null
                         }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(Color(0xFFF1F2F5))
-                                .clickable {
-                                    pendingDelete = null
-                                    openedBillId = null
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("取消", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3F4650))
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -473,14 +455,14 @@ private fun SwipeableBillRow(
                     .width(68.dp)
                     .height(38.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Coral.copy(alpha = 0.95f))
+                    .background(Color(0xFFFFECEA))
                     .clickable { onRequestDelete() },
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Delete, contentDescription = "删除", tint = SurfaceWhite, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color(0xFFF2543D), modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("删除", color = SurfaceWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("删除", color = Color(0xFFF2543D), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

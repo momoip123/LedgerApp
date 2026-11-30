@@ -309,7 +309,7 @@ private fun SwipeableTransactionRow(
                 .fillMaxHeight()
                 .width(82.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Coral.copy(alpha = 0.95f))
+                .background(Color(0xFFFFECEA))
                 .clickable {
                     onRequestDelete()
                     onExpandedChange(false)
@@ -317,9 +317,9 @@ private fun SwipeableTransactionRow(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.Delete, contentDescription = "删除", tint = SurfaceWhite, modifier = Modifier.size(22.dp))
+                Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color(0xFFF2543D), modifier = Modifier.size(22.dp))
                 Spacer(Modifier.height(3.dp))
-                Text("删除", color = SurfaceWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("删除", color = Color(0xFFF2543D), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
 

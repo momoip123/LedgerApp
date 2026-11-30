@@ -509,7 +509,7 @@ internal fun RateApiDialog(
                         apis = normalizeActive(apis.filterNot { it.id == target.id })
                         pendingDelete = null
                     },
-                    confirmColor = com.ledger.app.ui.theme.Coral
+                    confirmColor = androidx.compose.ui.graphics.Color(0xFFF2543D)
                 )
             },
             dismissButton = {}
@@ -598,7 +598,7 @@ private fun ApiEndpointCard(
                             label,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (label == "删除") com.ledger.app.ui.theme.Coral else Blue,
+                            color = if (label == "删除") androidx.compose.ui.graphics.Color(0xFFF2543D) else Blue,
                             modifier = Modifier.clickable(onClick = action).padding(vertical = 2.dp)
                         )
                         if (index < 2) Spacer(Modifier.width(14.dp))

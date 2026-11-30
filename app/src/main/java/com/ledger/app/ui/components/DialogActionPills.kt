@@ -44,11 +44,11 @@ fun DialogActionPills(
                 .weight(1f)
                 .height(46.dp)
                 .clip(RoundedCornerShape(50))
-                .background(Color(0xFFF1F2F5))
+                .background(Color(0xFFF2F3F4))
                 .clickable(onClick = onCancel),
             contentAlignment = Alignment.Center
         ) {
-            Text(cancelText, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3F4650))
+            Text(cancelText, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF333A45))
         }
         Box(
             modifier = Modifier
