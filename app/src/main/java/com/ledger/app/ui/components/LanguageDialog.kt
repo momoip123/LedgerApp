@@ -59,7 +59,7 @@ fun LanguageDialog(context: Context, onDismiss: () -> Unit) {
             }
         },
         text = {
-            val rows = remember { AppLanguage.entries.chunked(2) }
+            val rows = remember { AppLanguage.supported.chunked(2) }
             LazyColumn(
                 modifier = Modifier.heightIn(max = 430.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)

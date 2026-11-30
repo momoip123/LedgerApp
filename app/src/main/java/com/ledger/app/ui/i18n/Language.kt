@@ -11,7 +11,7 @@ enum class AppLanguage(val code: String, val native: String) {
     EN_GB("en-GB", "English (UK)"),
     FR("fr-FR", "Français"),
     FR_CA("fr-CA", "Français (Canada)"),
-    PT_BR("pt-BR", "Português (Brasil)"),
+    PT_BR("pt-BR", "Português"),
     PT_PT("pt-PT", "Português (Portugal)"),
     ES("es-ES", "Español"),
     AR("ar", "العربية"),
@@ -19,6 +19,7 @@ enum class AppLanguage(val code: String, val native: String) {
     DE("de-DE", "Deutsch"),
     JA("ja-JP", "日本語"),
     KO("ko-KR", "한국어"),
+    KO_KP("ko-KP", "조선어"),
     HI("hi-IN", "हिन्दी"),
     ID("id-ID", "Bahasa Indonesia"),
     TR("tr-TR", "Türkçe"),
@@ -55,6 +56,13 @@ enum class AppLanguage(val code: String, val native: String) {
     SW("sw-KE", "Kiswahili"),
     HA("ha-NG", "Hausa");
 
+    companion object {
+        /** 界面上可供选择的语言；其余语言仅保留翻译数据，用于兼容旧版本。 */
+        val supported: List<AppLanguage> = listOf(
+            ZH, ZH_TW, EN, FR, RU, ES, AR, KO_KP, KO, JA, PT_BR, ID, HI, BN
+        )
+    }
+
     val locale: java.util.Locale get() = java.util.Locale.forLanguageTag(code)
     val isRtl: Boolean get() = this == AR || this == UR || this == FA || this == HE
 }
@@ -81,6 +89,14 @@ private val TRANS: Map<String, List<String>> = mapOf(
     "全部" to listOf("All", "すべて", "전체", "Todo", "Tout", "Alle", "Все"),
     "近一年" to listOf("Last year", "過去1年", "최근 1년", "Último año", "Dernière année", "Letztes Jahr", "Последний год"),
     "近30天" to listOf("Last 30 days", "過去30日", "최근 30일", "Últimos 30 días", "30 derniers jours", "Letzte 30 Tage", "Последние 30 дней"),
+    "自定义头像" to listOf("Custom avatar", "カスタムアバター", "사용자 지정 아바타", "Avatar personalizado", "Avatar personnalisé", "Eigenes Profilbild", "Своё изображение"),
+    "选择图片" to listOf("Choose image", "画像を選択", "이미지 선택", "Elegir imagen", "Choisir une image", "Bild auswählen", "Выбрать изображение"),
+    "更换图片" to listOf("Change image", "画像を変更", "이미지 변경", "Cambiar imagen", "Changer d’image", "Bild ändern", "Сменить изображение"),
+    "头像大小" to listOf("Avatar size", "アバターの大きさ", "아바타 크기", "Tamaño del avatar", "Taille de l’avatar", "Avatar-Größe", "Размер изображения"),
+    "点击可重新选择" to listOf("Tap to choose again", "タップして再選択", "다시 선택하려면 탭", "Toca para elegir de nuevo", "Appuyez pour changer", "Tippen zum Ändern", "Нажмите, чтобы выбрать"),
+    "默认头像颜色" to listOf("Default avatar color", "既定のアバター色", "기본 아바타 색상", "Color de avatar predeterminado", "Couleur par défaut", "Standard-Avatarfarbe", "Цвет аватара по умолчанию"),
+    "PDF 文档" to listOf("PDF document", "PDF 文書", "PDF 문서", "Documento PDF", "Document PDF", "PDF-Dokument", "PDF-документ"),
+    "适合打印和分享的 .pdf · 自动分页排版" to listOf("Print-ready .pdf · automatic pagination", "印刷・共有向け .pdf · 自動改ページ", "인쇄·공유용 .pdf · 자동 페이지 나눔", "PDF listo para imprimir · paginación automática", "PDF prêt à imprimer · pagination automatique", "Druckfertiges PDF · automatische Seitenumbrüche", "PDF для печати · автоматическая разбивка"),
     "收起" to listOf("Show less", "閉じる", "접기", "Mostrar menos", "Réduire", "Weniger anzeigen", "Свернуть"),
     "查看更多" to listOf("View more", "もっと見る", "더 보기", "Ver más", "Voir plus", "Mehr anzeigen", "Показать ещё"),
     "合计" to listOf("Total", "合計", "합계", "Total", "Total", "Gesamt", "Итого"),
@@ -606,11 +622,14 @@ private val TW_MAP: Map<Char, Char> = mapOf(
         loadExtra(context)
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
         if (saved != null) {
-            language = AppLanguage.entries.firstOrNull { it.code == saved } ?: LEGACY[saved] ?: AppLanguage.EN
+            val remembered = AppLanguage.supported.firstOrNull { it.code == saved }
+                ?: LEGACY[saved]?.takeIf { it in AppLanguage.supported }
+            language = remembered ?: AppLanguage.EN
             return
         }
         val locales = context.resources.configuration.locales
-        language = systemLanguage((0 until locales.size()).map { locales[it] })
+        val detected = systemLanguage((0 until locales.size()).map { locales[it] })
+        language = if (detected in AppLanguage.supported) detected else AppLanguage.EN
     }
 
     /** 把系统 Locale 列表映射为 App 语言，地区变体优先，语言级兜底 */
@@ -695,7 +714,7 @@ private val TW_MAP: Map<Char, Char> = mapOf(
             AppLanguage.JA -> when (text) {
                 "汇率" -> "為替"; "统计" -> "統計"; "我的" -> "マイ"; else -> full
             }
-            AppLanguage.KO -> when (text) {
+            AppLanguage.KO, AppLanguage.KO_KP -> when (text) {
                 "汇率" -> "환율"; "统计" -> "통계"; "我的" -> "내 정보"; else -> full
             }
             AppLanguage.EN, AppLanguage.EN_GB -> when (text) {
@@ -730,7 +749,7 @@ private val TW_MAP: Map<Char, Char> = mapOf(
         val baseColumn = when (lang) {
             AppLanguage.EN, AppLanguage.EN_GB -> 0
             AppLanguage.JA -> 1
-            AppLanguage.KO -> 2
+            AppLanguage.KO, AppLanguage.KO_KP -> 2
             AppLanguage.ES -> 3
             AppLanguage.FR, AppLanguage.FR_CA -> 4
             AppLanguage.DE -> 5

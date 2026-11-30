@@ -42,8 +42,9 @@ class LanguageIndexTest {
 
     @Test
     fun allSupportedLanguagesAreAvailableAndUnique() {
-        assertEquals(49, AppLanguage.entries.size)
-        assertEquals(49, AppLanguage.entries.map { it.code }.toSet().size)
+        assertEquals(50, AppLanguage.entries.size)
+        assertEquals(50, AppLanguage.entries.map { it.code }.toSet().size)
+        assertEquals(14, AppLanguage.supported.size)
     }
 
     @Test
@@ -62,6 +63,19 @@ class LanguageIndexTest {
             org.junit.Assert.assertTrue("untranslated: $lang", saved.isNotBlank())
             val rates = I18n.tr("全球货币汇率")
             org.junit.Assert.assertFalse("Chinese leftover: $lang -> $rates", rates.contains("货币"))
+        }
+    }
+
+    @Test
+    fun supportedLanguagesStayTranslatedForNewFeatures() {
+        val keys = listOf("自定义头像", "选择图片", "更换图片", "头像大小", "默认头像颜色", "PDF 文档", "自定义时间", "快捷选择", "近30天")
+        AppLanguage.supported.forEach { lang ->
+            I18n.set(ApplicationProvider.getApplicationContext(), lang)
+            keys.forEach { key ->
+                if (lang != AppLanguage.ZH && lang != AppLanguage.ZH_TW) {
+                    org.junit.Assert.assertNotEquals("untranslated: $lang / $key", key, I18n.tr(key))
+                }
+            }
         }
     }
 
