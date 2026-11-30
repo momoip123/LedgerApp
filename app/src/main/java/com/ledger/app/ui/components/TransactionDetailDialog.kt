@@ -113,7 +113,8 @@ fun TransactionDetailDialog(
                 cancelText = "关闭",
                 confirmText = "编辑",
                 onCancel = onClose,
-                onConfirm = onEdit
+                onConfirm = onEdit,
+                confirmColor = androidx.compose.ui.graphics.Color(0xFFF2543D)
             )
         },
         dismissButton = {}

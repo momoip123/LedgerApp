@@ -385,8 +385,8 @@ internal fun EditTransactionDialog(
     var note by remember(item.id) { mutableStateOf(item.note) }
     var category by remember(item.id) { mutableStateOf<String?>(null) }
     val originalCategory = item.category.substringBefore(" · ")
-    val effectiveCategory = category ?: originalCategory
     var type by remember(item.id) { mutableStateOf(TransactionType.valueOf(item.type)) }
+    val effectiveCategory = category ?: if (type == TransactionType.valueOf(item.type)) originalCategory else categoriesFor(type).first().key
     var editTarget by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
 
@@ -421,7 +421,10 @@ internal fun EditTransactionDialog(
                                 .height(38.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(if (!active) AppBg else if (value == TransactionType.EXPENSE) Coral else Mint)
-                                .clickable { type = value },
+                                .clickable {
+                                    type = value
+                                    category = null
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (active) SurfaceWhite else Slate)
