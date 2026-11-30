@@ -374,11 +374,17 @@ private fun SwipeableBillRow(
     val scope = rememberCoroutineScope()
     val offset = remember(item.id) { Animatable(0f) }
     var dragOffset by remember(item.id) { mutableStateOf(0f) }
+    var dragging by remember(item.id) { mutableStateOf(false) }
     val revealPx = with(LocalDensity.current) { 76.dp.toPx() }
     LaunchedEffect(expanded, revealPx) {
-        val target = if (expanded) -revealPx else 0f
-        offset.animateTo(target)
-        dragOffset = target
+        if (expanded) {
+            offset.animateTo(-revealPx)
+            dragOffset = -revealPx
+        } else {
+            // 关闭时立即归位，避免上一条还停在滑开状态
+            offset.snapTo(0f)
+            dragOffset = 0f
+        }
     }
     Box(Modifier.fillMaxWidth().clipToBounds().testTag("bill-row-${item.id}")) {
         BillRow(
@@ -398,7 +404,13 @@ private fun SwipeableBillRow(
                         dragOffset = (dragOffset + delta).coerceIn(-revealPx, 0f)
                         scope.launch { offset.snapTo(dragOffset) }
                     },
+                    onDragStarted = {
+                        dragging = true
+                        // 开始滑另一条时，先收起上一条已展开的账单
+                        if (!expanded) onExpandedChange(false)
+                    },
                     onDragStopped = {
+                        dragging = false
                         val open = dragOffset <= -revealPx * 0.45f
                         onExpandedChange(open)
                         if (!open) {
@@ -413,7 +425,7 @@ private fun SwipeableBillRow(
                 if (expanded) onExpandedChange(false) else onClick()
             }
         )
-        if (expanded || dragOffset < -4f) {
+        if (expanded || (dragging && dragOffset < -4f)) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)

@@ -242,6 +242,23 @@ class ScreenShotTest {
 
 
     @Test
+    fun billSwipeSecondClosesFirst() {
+        compose.setContent {
+            LedgerTheme {
+                Shell(BottomTab.STATS) {
+                    BillsStatsScreen(sampleState(), { _, _, _, _, _, _ -> }, {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("bill-row-6").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("bill-row-1").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onFirst().captureRoboImage("app/build/outputs/screenshots/39-bill-second-open.png")
+    }
+
+    @Test
     fun billSwipeDelete() {
         compose.setContent {
             LedgerTheme {
