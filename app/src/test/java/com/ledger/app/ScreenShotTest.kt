@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
@@ -265,6 +267,51 @@ class ScreenShotTest {
         compose.waitForIdle()
         compose.onNode(hasScrollAction()).performScrollToIndex(3)
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/03-stats-lower.png")
+    }
+
+    @Test
+    fun categorySelection() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) { StatsScreen(sampleState()) }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNode(hasScrollAction()).performScrollToIndex(2)
+        compose.waitForIdle()
+        compose.onAllNodesWithText("住房").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/34-category-selected.png")
+    }
+
+    @Test
+    fun barSelection() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) { StatsScreen(sampleState()) }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNode(hasScrollAction()).performScrollToIndex(3)
+        compose.waitForIdle()
+        compose.onAllNodesWithText("9月").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/35-bar-selected.png")
+    }
+
+    @Test
+    fun transactionDetailDialog() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    StatsScreen(sampleState())
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("查看明细 ›").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/33-detail-dialog.png")
     }
 
     @Test

@@ -2,6 +2,9 @@ package com.ledger.app.ui.screens.stats
 
 import android.graphics.Paint
 import android.graphics.Typeface
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,11 +18,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -94,7 +99,13 @@ private data class ReportSummary(
     val titlePrefix: String
 )
 
-private data class TrendPoint(val label: String, val amountCents: Long)
+private data class TrendPoint(
+    val label: String,
+    val amountCents: Long,
+    val count: Int = 0,
+    val startMillis: Long = 0L,
+    val endMillis: Long = 0L
+)
 
 private data class CategoryStat(
     val name: String,
@@ -105,6 +116,7 @@ private data class CategoryStat(
 )
 
 private data class TransactionItem(
+    val id: Long,
     val category: String,
     val source: String,
     val timeText: String,
@@ -114,7 +126,13 @@ private data class TransactionItem(
     val income: Boolean
 )
 
-private data class MonthBarStat(val label: String, val amountCents: Long, val isCurrent: Boolean)
+private data class MonthBarStat(
+    val label: String,
+    val amountCents: Long,
+    val isCurrent: Boolean,
+    val startMillis: Long,
+    val endMillis: Long
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -133,6 +151,8 @@ fun StatsScreen(
     var showRangePicker by remember { mutableStateOf(false) }
     var categoryExpanded by remember { mutableStateOf(false) }
     var subCategory by remember { mutableStateOf(false) }
+    var detailTitle by remember { mutableStateOf<String?>(null) }
+    var detailItems by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
 
     LaunchedEffect(period, mode, year, month) { onScrolledChange(false) }
 
@@ -301,8 +321,29 @@ fun StatsScreen(
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 160.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { OverviewCard(summary = summary, mode = mode) }
-            item { TrendCard(title = trendTitle, points = trend, mode = mode) }
+            item {
+                OverviewCard(
+                    summary = summary,
+                    mode = mode,
+                    count = filtered.size,
+                    onOpenDetail = {
+                        detailTitle = "${summary.titlePrefix}${mode.label}全部明细"
+                        detailItems = filtered.sortedByDescending { it.occurredAt }
+                    }
+                )
+            }
+            item {
+                TrendCard(
+                    title = trendTitle,
+                    points = trend,
+                    mode = mode,
+                    onOpenDetail = { point ->
+                        detailTitle = "${point.label} ${mode.label}明细"
+                        detailItems = filtered.filter { it.occurredAt in point.startMillis..point.endMillis }
+                            .sortedByDescending { it.occurredAt }
+                    }
+                )
+            }
             item {
                 CategoryCard(
                     title = "${summary.titlePrefix}${mode.label}分类构成",
@@ -312,18 +353,47 @@ fun StatsScreen(
                     onToggleExpand = { categoryExpanded = !categoryExpanded },
                     income = mode == TransactionType.INCOME,
                     subCategory = subCategory,
-                    onSubCategory = { subCategory = it; categoryExpanded = false }
+                    onSubCategory = { subCategory = it; categoryExpanded = false },
+                    transactions = filtered,
+                    onOpenDetail = { name, list ->
+                        detailTitle = "$name ${mode.label}明细"
+                        detailItems = list
+                    }
                 )
             }
-            item { MonthCompareCard(bars = monthBars, mode = mode) }
+            item {
+                MonthCompareCard(
+                    bars = monthBars,
+                    mode = mode,
+                    transactions = state.transactions,
+                    onOpenDetail = { bar, list ->
+                        detailTitle = "${bar.label}${mode.label}明细"
+                        detailItems = list
+                    }
+                )
+            }
             item {
                 RankingCard(
                     title = "${year}年${if (period == ReportPeriod.MONTH) "${month + 1}月" else summary.titlePrefix}${mode.label}排行",
                     items = ranking,
-                    income = mode == TransactionType.INCOME
+                    income = mode == TransactionType.INCOME,
+                    transactions = filtered,
+                    onOpenDetail = { name, list ->
+                        detailTitle = name
+                        detailItems = list
+                    }
                 )
             }
         }
+    }
+
+    detailTitle?.let { title ->
+        TransactionListDialog(
+            title = title,
+            items = detailItems,
+            income = mode == TransactionType.INCOME,
+            onDismiss = { detailTitle = null }
+        )
     }
 
     if (showRangePicker) {
@@ -546,6 +616,149 @@ fun StatsScreen(
     }
 }
 
+@Composable
+private fun MiniTransactionRow(tx: TransactionEntity, income: Boolean) {
+    val cat = categoryOf(tx.category.substringBefore(" · "))
+    val time = SimpleDateFormat("M/d HH:mm", Locale.CHINA).format(Date(tx.occurredAt))
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(26.dp).clip(CircleShape).background(cat.tint.copy(alpha = 0.13f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(cat.icon, null, tint = cat.tint, modifier = Modifier.size(14.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                tx.title.ifBlank { cat.label },
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF222222),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                listOf(time, tx.category, tx.note.ifBlank { "无备注" }).joinToString(" · "),
+                fontSize = 8.sp,
+                color = HintGray,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            (if (income) "+" else "-") + money(tx.cnyCents),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (income) IncomeGreen else Color(0xFF111111)
+        )
+    }
+}
+
+@Composable
+private fun TransactionListDialog(
+    title: String,
+    items: List<TransactionEntity>,
+    income: Boolean,
+    onDismiss: () -> Unit
+) {
+    val total = items.sumOf { it.cnyCents }
+    val fmt = remember { SimpleDateFormat("M月d日 HH:mm", Locale.CHINA) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = Color.White,
+            tonalElevation = 1.dp,
+            shadowElevation = 10.dp
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "共 ${items.size} 笔 · 合计 ${money(total)} 元",
+                            fontSize = 10.sp,
+                            color = HintGray
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFF6F7F9))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
+                    ) { Text("×", fontSize = 17.sp, color = Color(0xFF777777)) }
+                }
+                Spacer(Modifier.height(10.dp))
+                if (items.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                        Text("暂无明细", fontSize = 12.sp, color = HintGray)
+                    }
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+                        items(items, key = { it.id }) { tx ->
+                            val cat = categoryOf(tx.category.substringBefore(" · "))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(34.dp).clip(CircleShape).background(cat.tint.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) { Icon(cat.icon, null, tint = cat.tint, modifier = Modifier.size(17.dp)) }
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        tx.title.ifBlank { cat.label },
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF222222),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        "${fmt.format(Date(tx.occurredAt))} · ${tx.category}",
+                                        fontSize = 9.sp,
+                                        color = HintGray
+                                    )
+                                    if (tx.note.isNotBlank()) {
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            tx.note,
+                                            fontSize = 9.sp,
+                                            color = Slate,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    (if (income) "+" else "-") + money(tx.cnyCents),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (income) IncomeGreen else Color(0xFF111111)
+                                )
+                            }
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFF2F4F7)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 private data class QuickRange(val label: String, val start: Long, val end: Long)
 
 @Composable
@@ -730,7 +943,12 @@ private fun ReportCard(modifier: Modifier = Modifier, content: @Composable () ->
 }
 
 @Composable
-private fun OverviewCard(summary: ReportSummary, mode: TransactionType) {
+private fun OverviewCard(
+    summary: ReportSummary,
+    mode: TransactionType,
+    count: Int,
+    onOpenDetail: () -> Unit
+) {
     ReportCard {
         Column {
             Row {
@@ -749,6 +967,18 @@ private fun OverviewCard(summary: ReportSummary, mode: TransactionType) {
                 OverviewItem("收支结余(元)", (if (summary.balanceCents < 0) "-" else "") + money(summary.balanceCents), Modifier.weight(1f),
                     if (summary.balanceCents >= 0) IncomeGreen else Color(0xFF111111))
             }
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFF0F3F7)))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenDetail)
+                    .padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("共 $count 笔${mode.label}，查看全部明细", fontSize = 10.sp, color = HintGray, modifier = Modifier.weight(1f))
+                Text("查看明细 ›", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+            }
         }
     }
 }
@@ -763,25 +993,62 @@ private fun OverviewItem(label: String, value: String, modifier: Modifier = Modi
 }
 
 @Composable
-private fun TrendCard(title: String, points: List<TrendPoint>, mode: TransactionType) {
+private fun TrendCard(
+    title: String,
+    points: List<TrendPoint>,
+    mode: TransactionType,
+    onOpenDetail: (TrendPoint) -> Unit
+) {
+    var selected by remember(points) { mutableIntStateOf(points.lastIndex.coerceAtLeast(0)) }
     ReportCard {
         Column {
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
             Spacer(Modifier.height(12.dp))
-            TrendChart(points = points, income = mode == TransactionType.INCOME)
+            TrendChart(
+                points = points,
+                income = mode == TransactionType.INCOME,
+                selected = selected,
+                onSelect = { selected = it }
+            )
+            val point = points.getOrNull(selected)
+            if (point != null) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFFF6F9FC))
+                        .clickable { onOpenDetail(point) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${point.label} · ${point.count} 笔${mode.label} · ${money(point.amountCents)} 元",
+                        fontSize = 10.sp,
+                        color = Slate,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("查看明细 ›", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun TrendChart(points: List<TrendPoint>, income: Boolean) {
+private fun TrendChart(
+    points: List<TrendPoint>,
+    income: Boolean,
+    selected: Int,
+    onSelect: (Int) -> Unit
+) {
     if (points.isEmpty()) {
         Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
             Text("暂无数据", fontSize = 12.sp, color = HintGray)
         }
         return
     }
-    var selected by remember(points) { mutableIntStateOf(points.lastIndex) }
+    val safeSelected = selected.coerceIn(0, points.lastIndex)
     val maxValue = max(1L, points.maxOf { it.amountCents })
     val yMax = niceCeil(maxValue)
     val density = LocalDensity.current
@@ -809,7 +1076,7 @@ private fun TrendChart(points: List<TrendPoint>, income: Boolean) {
                         val right = 8.dp.toPx()
                         val usable = size.width - left - right
                         val step = if (points.size > 1) usable / (points.size - 1) else usable
-                        selected = ((offset.x - left) / step).toInt().coerceIn(0, points.lastIndex)
+                        onSelect(((offset.x - left) / step).toInt().coerceIn(0, points.lastIndex))
                     }
                 }
         ) {
@@ -844,7 +1111,7 @@ private fun TrendChart(points: List<TrendPoint>, income: Boolean) {
             drawPath(line, PrimaryBlue, style = Stroke(width = 2.dp.toPx()))
             pts.forEachIndexed { i, p -> if (i % 4 == 0 || i == pts.lastIndex) drawCircle(Color(0x552E6BE6), 2.5.dp.toPx(), p) }
 
-            val p = pts[selected]
+            val p = pts[safeSelected]
             val guideTop = top
             var dashY = guideTop
             while (dashY < top + chartH) {
@@ -854,7 +1121,7 @@ private fun TrendChart(points: List<TrendPoint>, income: Boolean) {
             drawCircle(PrimaryBlue, 5.dp.toPx(), p)
             drawCircle(Color.White, 2.2.dp.toPx(), p)
 
-            val text = "${points[selected].label} ${if (income) "收入" else "支出"} ¥${money(points[selected].amountCents)}"
+            val text = "${points[safeSelected].label} ${if (income) "收入" else "支出"} ¥${money(points[safeSelected].amountCents)}"
             val textW = tooltipPaint.measureText(text)
             val bubbleW = textW + 16.dp.toPx()
             val bubbleH = 24.dp.toPx()
@@ -884,8 +1151,19 @@ private fun CategoryCard(
     onToggleExpand: () -> Unit,
     income: Boolean,
     subCategory: Boolean,
-    onSubCategory: (Boolean) -> Unit
+    onSubCategory: (Boolean) -> Unit,
+    transactions: List<TransactionEntity>,
+    onOpenDetail: (String, List<TransactionEntity>) -> Unit
 ) {
+    var selected by remember(stats) { mutableIntStateOf(-1) }
+    val selectedStat = stats.getOrNull(selected)
+    val detailTx = remember(selectedStat, transactions, subCategory) {
+        if (selectedStat == null) emptyList() else transactions.filter { tx ->
+            if (subCategory) tx.category == selectedStat.name
+            else tx.category.substringBefore(" · ") == selectedStat.name ||
+                categoryOf(tx.category.substringBefore(" · ")).label == selectedStat.name
+        }.sortedByDescending { it.occurredAt }
+    }
     ReportCard {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -914,16 +1192,52 @@ private fun CategoryCard(
             Box(Modifier.fillMaxWidth().height(210.dp), contentAlignment = Alignment.Center) {
                 if (stats.isEmpty()) Text("暂无分类数据", fontSize = 12.sp, color = HintGray)
                 else {
-                    DonutChart(stats = stats, totalCents = totalCents, modifier = Modifier.fillMaxWidth().height(210.dp))
+                    DonutChart(
+                        stats = stats,
+                        totalCents = totalCents,
+                        modifier = Modifier.fillMaxWidth().height(210.dp),
+                        selectedIndex = selected,
+                        onSelect = { selected = if (selected == it) -1 else it }
+                    )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(money(totalCents), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
-                        Text("${stats.first().name} (元)", fontSize = 10.sp, color = HintGray)
+                        Text("${selectedStat?.name ?: stats.first().name} (元)", fontSize = 10.sp, color = HintGray)
                     }
                 }
             }
             Spacer(Modifier.height(4.dp))
             val shown = if (expanded) stats else stats.take(6)
-            shown.forEachIndexed { index, s -> CategoryRow(index + 1, s, income) }
+            shown.forEachIndexed { index, s ->
+                CategoryRow(
+                    rank = index + 1,
+                    stat = s,
+                    income = income,
+                    selected = index == selected,
+                    onClick = { selected = if (selected == index) -1 else index }
+                )
+            }
+            if (selectedStat != null) {
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFF0F3F7)))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${selectedStat.name} · ${detailTx.size} 笔明细", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF111111), modifier = Modifier.weight(1f))
+                    if (detailTx.isNotEmpty()) {
+                        Text(
+                            "查看全部 ›",
+                            fontSize = 10.sp,
+                            color = PrimaryBlue,
+                            modifier = Modifier.clickable { onOpenDetail(selectedStat.name, detailTx) }
+                        )
+                    }
+                }
+                detailTx.take(3).forEach { tx -> MiniTransactionRow(tx, income) }
+                if (detailTx.isEmpty()) {
+                    Text("该分类本期没有可展示的明细", fontSize = 10.sp, color = HintGray, modifier = Modifier.padding(vertical = 10.dp))
+                }
+            }
             Box(
                 modifier = Modifier.fillMaxWidth().clickable { onToggleExpand() }.padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
@@ -938,8 +1252,22 @@ private fun CategoryCard(
 }
 
 @Composable
-private fun CategoryRow(rank: Int, stat: CategoryStat, income: Boolean) {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun CategoryRow(
+    rank: Int,
+    stat: CategoryStat,
+    income: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Color(0xFFF2F7FD) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(rank.toString(), fontSize = 12.sp, color = HintGray, modifier = Modifier.width(18.dp))
         Box(
             modifier = Modifier.size(34.dp).clip(CircleShape).background(stat.color.copy(alpha = 0.14f)),
@@ -966,7 +1294,18 @@ private fun CategoryRow(rank: Int, stat: CategoryStat, income: Boolean) {
 }
 
 @Composable
-private fun DonutChart(stats: List<CategoryStat>, totalCents: Long, modifier: Modifier = Modifier) {
+private fun DonutChart(
+    stats: List<CategoryStat>,
+    totalCents: Long,
+    modifier: Modifier = Modifier,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit
+) {
+    val selection by animateFloatAsState(
+        targetValue = if (selectedIndex >= 0) 1f else 0f,
+        animationSpec = tween(320),
+        label = "donutSelection"
+    )
     val density = LocalDensity.current
     val paint = remember(density) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -975,22 +1314,50 @@ private fun DonutChart(stats: List<CategoryStat>, totalCents: Long, modifier: Mo
             typeface = Typeface.DEFAULT
         }
     }
-    Canvas(modifier) {
+    Canvas(
+        modifier = modifier.pointerInput(stats, selectedIndex) {
+            detectTapGestures { tap ->
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val r = minOf(size.width, size.height) / 2f - 44.dp.toPx()
+                val dist = kotlin.math.hypot((tap.x - cx).toDouble(), (tap.y - cy).toDouble()).toFloat()
+                if (dist in (r - 36.dp.toPx())..(r + 36.dp.toPx())) {
+                    val deg = Math.toDegrees(
+                        kotlin.math.atan2((tap.y - cy).toDouble(), (tap.x - cx).toDouble())
+                    ).toFloat()
+                    val relative = (deg + 90f + 360f) % 360f
+                    var cursor = 0f
+                    var hit = -1
+                    stats.forEachIndexed { index, stat ->
+                        val sweep = stat.ratio * 360f
+                        if (hit < 0 && relative >= cursor && relative < cursor + sweep) hit = index
+                        cursor += sweep
+                    }
+                    if (hit >= 0) onSelect(hit)
+                }
+            }
+        }
+    ) {
         val stroke = 20.dp.toPx()
         val cx = size.width / 2
         val cy = size.height / 2
         val r = minOf(size.width, size.height) / 2 - 44.dp.toPx()
         var start = -90f
-        stats.forEach { s ->
+        stats.forEachIndexed { index, s ->
             val sweep = s.ratio * 360f
+            val isSelected = index == selectedIndex
+            val offset = if (isSelected) 8.dp.toPx() * selection else 0f
+            val midRad = Math.toRadians((start + sweep / 2).toDouble())
+            val dx = (kotlin.math.cos(midRad) * offset).toFloat()
+            val dy = (kotlin.math.sin(midRad) * offset).toFloat()
             drawArc(
-                color = s.color,
+                color = if (selectedIndex >= 0 && !isSelected) s.color.copy(alpha = 0.5f) else s.color,
                 startAngle = start + 1.5f,
                 sweepAngle = max(1f, sweep - 3f),
                 useCenter = false,
-                topLeft = Offset(cx - r, cy - r),
+                topLeft = Offset(cx - r + dx, cy - r + dy),
                 size = Size(r * 2, r * 2),
-                style = Stroke(width = stroke)
+                style = Stroke(width = if (isSelected) stroke + 3.dp.toPx() * selection else stroke)
             )
             start += sweep
         }
@@ -1014,39 +1381,129 @@ private fun DonutChart(stats: List<CategoryStat>, totalCents: Long, modifier: Mo
 }
 
 @Composable
-private fun MonthCompareCard(bars: List<MonthBarStat>, mode: TransactionType) {
+private fun MonthCompareCard(
+    bars: List<MonthBarStat>,
+    mode: TransactionType,
+    transactions: List<TransactionEntity>,
+    onOpenDetail: (MonthBarStat, List<TransactionEntity>) -> Unit
+) {
+    var selected by remember(bars) { mutableIntStateOf(-1) }
+    val selectedBar = bars.getOrNull(selected)
+    val selectedTx = remember(selectedBar, transactions, mode) {
+        if (selectedBar == null) emptyList() else transactions.filter {
+            it.type == mode.name && it.occurredAt in selectedBar.startMillis..selectedBar.endMillis
+        }.sortedByDescending { it.occurredAt }
+    }
     ReportCard {
         Column {
             Text("月${mode.label}对比", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
             Spacer(Modifier.height(14.dp))
             val maxV = max(1L, bars.maxOfOrNull { it.amountCents } ?: 1L)
             Row(
-                modifier = Modifier.fillMaxWidth().height(160.dp),
+                modifier = Modifier.fillMaxWidth().height(172.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.Bottom
             ) {
-                bars.forEach { bar ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                        Text(money(bar.amountCents), fontSize = 9.sp, color = if (bar.isCurrent) PrimaryBlue else HintGray, maxLines = 1)
+                bars.forEachIndexed { index, bar ->
+                    val isSelected = selected == index
+                    val emphasis by animateFloatAsState(
+                        targetValue = if (isSelected) 1f else 0f,
+                        animationSpec = tween(260),
+                        label = "barEmphasis"
+                    )
+                    val baseHeight = (96.dp * (bar.amountCents.toFloat() / maxV)).coerceAtLeast(2.dp)
+                    val animatedHeight by animateDpAsState(
+                        targetValue = baseHeight + if (isSelected) 12.dp else 0.dp,
+                        animationSpec = tween(260),
+                        label = "barHeight"
+                    )
+                    val barWidth by animateDpAsState(
+                        targetValue = 26.dp + 6.dp * emphasis,
+                        animationSpec = tween(260),
+                        label = "barWidth"
+                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { selected = if (selected == index) -1 else index }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Text(
+                            money(bar.amountCents),
+                            fontSize = 9.sp,
+                            color = if (bar.isCurrent || isSelected) PrimaryBlue else HintGray,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1
+                        )
                         Spacer(Modifier.height(4.dp))
                         Box(
                             modifier = Modifier
-                                .width(26.dp)
-                                .height((96.dp * (bar.amountCents.toFloat() / maxV)).coerceAtLeast(2.dp))
+                                .width(barWidth)
+                                .height(animatedHeight)
                                 .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp))
-                                .background(if (bar.isCurrent) PrimaryBlue else Color(0xFFBFD3F7))
+                                .background(
+                                    when {
+                                        isSelected -> PrimaryBlue
+                                        bar.isCurrent -> PrimaryBlue.copy(alpha = 0.82f)
+                                        else -> Color(0xFFBFD3F7)
+                                    }
+                                )
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text(bar.label, fontSize = 10.sp, color = if (bar.isCurrent) Color(0xFF111111) else HintGray, fontWeight = if (bar.isCurrent) FontWeight.Bold else FontWeight.Normal)
+                        Text(
+                            bar.label,
+                            fontSize = 10.sp,
+                            color = if (bar.isCurrent || isSelected) Color(0xFF111111) else HintGray,
+                            fontWeight = if (bar.isCurrent || isSelected) FontWeight.Bold else FontWeight.Normal
+                        )
                     }
                 }
+            }
+            if (selectedBar != null) {
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFF0F3F7)))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${selectedBar.label} · ${selectedTx.size} 笔${mode.label} · ${money(selectedBar.amountCents)} 元",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF111111),
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (selectedTx.isNotEmpty()) {
+                        Text(
+                            "查看全部 ›",
+                            fontSize = 10.sp,
+                            color = PrimaryBlue,
+                            modifier = Modifier.clickable { onOpenDetail(selectedBar, selectedTx) }
+                        )
+                    }
+                }
+                selectedTx.take(3).forEach { tx -> MiniTransactionRow(tx, mode == TransactionType.INCOME) }
+                if (selectedTx.isEmpty()) {
+                    Text("该月没有可展示的明细", fontSize = 10.sp, color = HintGray, modifier = Modifier.padding(vertical = 10.dp))
+                }
+            } else {
+                Spacer(Modifier.height(8.dp))
+                Text("点击柱状图可查看对应月份的收支明细", fontSize = 10.sp, color = HintGray)
             }
         }
     }
 }
 
 @Composable
-private fun RankingCard(title: String, items: List<TransactionItem>, income: Boolean) {
+private fun RankingCard(
+    title: String,
+    items: List<TransactionItem>,
+    income: Boolean,
+    transactions: List<TransactionEntity>,
+    onOpenDetail: (String, List<TransactionEntity>) -> Unit
+) {
     ReportCard {
         Column {
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
@@ -1055,11 +1512,24 @@ private fun RankingCard(title: String, items: List<TransactionItem>, income: Boo
                 Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { Text("本期暂无记录", fontSize = 12.sp, color = HintGray) }
             } else {
                 items.take(10).forEachIndexed { i, item ->
-                    RankingRow(item, income)
+                    RankingRow(
+                        item = item,
+                        income = income,
+                        onClick = {
+                            val tx = transactions.firstOrNull { it.id == item.id }
+                            if (tx != null) onOpenDetail("${item.category} · ${item.merchant}", listOf(tx))
+                        }
+                    )
                     if (i != items.take(10).lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFF0F2F5)))
                 }
-                Box(Modifier.fillMaxWidth().clickable { }.padding(top = 10.dp), contentAlignment = Alignment.Center) {
-                    Text("全部排行 ›", fontSize = 11.sp, color = HintGray)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenDetail("$title · 全部记录", transactions) }
+                        .padding(top = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("查看全部 ${transactions.size} 笔 ›", fontSize = 11.sp, color = HintGray)
                 }
             }
         }
@@ -1067,8 +1537,15 @@ private fun RankingCard(title: String, items: List<TransactionItem>, income: Boo
 }
 
 @Composable
-private fun RankingRow(item: TransactionItem, income: Boolean) {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun RankingRow(item: TransactionItem, income: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Box(Modifier.size(34.dp).clip(CircleShape).background(item.color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
             Icon(categoryOf(item.category).icon, null, tint = item.color, modifier = Modifier.size(17.dp))
         }
@@ -1098,11 +1575,19 @@ private fun buildTrend(tx: List<TransactionEntity>, range: Pair<Long, Long>, per
     val endCal = Calendar.getInstance().apply { timeInMillis = range.second }
     if (period == ReportPeriod.YEAR) {
         return (0..11).map { m ->
-            val monthCal = Calendar.getInstance().apply { timeInMillis = range.first; set(Calendar.MONTH, m); set(Calendar.DAY_OF_MONTH, 1) }
-            TrendPoint("${m + 1}月", tx.filter {
-                val c = Calendar.getInstance().apply { timeInMillis = it.occurredAt }
-                c.get(Calendar.MONTH) == m && c.get(Calendar.YEAR) == cal.get(Calendar.YEAR)
-            }.sumOf { it.cnyCents })
+            val monthCal = (cal.clone() as Calendar).apply {
+                set(Calendar.MONTH, m); set(Calendar.DAY_OF_MONTH, 1)
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+            val monthEnd = (monthCal.clone() as Calendar).apply { add(Calendar.MONTH, 1); add(Calendar.MILLISECOND, -1) }
+            val list = tx.filter { it.occurredAt in monthCal.timeInMillis..monthEnd.timeInMillis }
+            TrendPoint(
+                "${m + 1}月",
+                list.sumOf { it.cnyCents },
+                count = list.size,
+                startMillis = monthCal.timeInMillis,
+                endMillis = monthEnd.timeInMillis
+            )
         }
     }
     val points = mutableListOf<TrendPoint>()
@@ -1111,7 +1596,14 @@ private fun buildTrend(tx: List<TransactionEntity>, range: Pair<Long, Long>, per
     while (cal.timeInMillis <= endCal.timeInMillis && guard < 400) {
         val dayStart = cal.timeInMillis
         val dayEnd = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1); add(Calendar.MILLISECOND, -1) }.timeInMillis
-        points += TrendPoint(fmt.format(Date(dayStart)), tx.filter { it.occurredAt in dayStart..dayEnd }.sumOf { it.cnyCents })
+        val dayItems = tx.filter { it.occurredAt in dayStart..dayEnd }
+        points += TrendPoint(
+            fmt.format(Date(dayStart)),
+            dayItems.sumOf { it.cnyCents },
+            count = dayItems.size,
+            startMillis = dayStart,
+            endMillis = dayEnd
+        )
         cal.add(Calendar.DAY_OF_YEAR, 1)
         guard++
     }
@@ -1137,15 +1629,18 @@ private fun buildMonthBars(all: List<TransactionEntity>, mode: TransactionType, 
         }
         val m = c.get(Calendar.MONTH) + 1
         val isCurrent = offset == 0
+        val monthStart = (c.clone() as Calendar).apply {
+            set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val monthEnd = (monthStart.clone() as Calendar).apply { add(Calendar.MONTH, 1); add(Calendar.MILLISECOND, -1) }
         MonthBarStat(
             label = if (isCurrent) "本月" else "${m}月",
             amountCents = all.filter {
-                it.type == mode.name && run {
-                    val t = Calendar.getInstance().apply { timeInMillis = it.occurredAt }
-                    t.get(Calendar.YEAR) == c.get(Calendar.YEAR) && t.get(Calendar.MONTH) == c.get(Calendar.MONTH)
-                }
+                it.type == mode.name && it.occurredAt in monthStart.timeInMillis..monthEnd.timeInMillis
             }.sumOf { it.cnyCents },
-            isCurrent = isCurrent
+            isCurrent = isCurrent,
+            startMillis = monthStart.timeInMillis,
+            endMillis = monthEnd.timeInMillis
         )
     }
 }
@@ -1160,6 +1655,7 @@ private fun transactionItem(tx: TransactionEntity, mode: TransactionType): Trans
         else -> "手动记账"
     }
     return TransactionItem(
+        id = tx.id,
         category = cat.label,
         source = source,
         timeText = fmt.format(Date(tx.occurredAt)),
