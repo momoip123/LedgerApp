@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,6 +34,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Surface
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import com.ledger.app.ui.i18n.Text
@@ -315,16 +319,6 @@ fun StatsScreen(
         PeriodTabs(selected = period, onSelect = { p ->
             period = p
             if (p == ReportPeriod.CUSTOM) {
-                if (customStart <= 0L) {
-                    val end = Calendar.getInstance().apply {
-                        set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
-                    }
-                    val start = (end.clone() as Calendar).apply {
-                        add(Calendar.DAY_OF_YEAR, -14); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                    }
-                    customStart = start.timeInMillis
-                    customEnd = end.timeInMillis
-                }
                 showRangePicker = true
             }
         })
@@ -448,221 +442,190 @@ fun StatsScreen(
 
     if (showRangePicker) {
         val todayStart = remember { startOfDay(System.currentTimeMillis()) }
-        val defaultStart = remember { addDays(todayStart, -14) }
+        val allStart = remember(state.transactions) {
+            state.transactions.minOfOrNull { it.occurredAt }?.let { startOfDay(it) }
+                ?: addDays(todayStart, -3650)
+        }
         var selStart by remember {
-            mutableLongStateOf(if (customStart > 0) startOfDay(customStart) else defaultStart)
+            mutableLongStateOf(if (customStart > 0) startOfDay(customStart) else addDays(todayStart, -29))
         }
         var selEnd by remember {
-            mutableLongStateOf(if (customEnd > 0) startOfDay(customEnd) else todayStart)
+            mutableLongStateOf(if (customEnd > 0) endOfDay(customEnd) else endOfDay(todayStart))
         }
-        var shownMonth by remember { mutableLongStateOf(monthStartOf(selStart)) }
+        var activeQuick by remember { mutableStateOf<String?>(null) }
+        var pickerTarget by remember { mutableIntStateOf(0) }
+        val slashFormat = remember { SimpleDateFormat("yyyy/M/d", Locale.CHINA) }
 
-        val quickRanges = remember(todayStart) { buildQuickRanges(todayStart) }
-
-        fun selectDay(day: Long) {
-            if (selStart == selEnd) {
-                if (day != selStart) {
-                    val anchor = selStart
-                    selStart = minOf(anchor, day)
-                    selEnd = maxOf(anchor, day)
-                }
-            } else {
-                selStart = day
-                selEnd = day
-            }
+        fun useQuick(label: String, daysBack: Int?) {
+            val start = if (daysBack == null) allStart else addDays(todayStart, -daysBack)
+            selStart = startOfDay(start)
+            selEnd = endOfDay(todayStart)
+            activeQuick = label
         }
 
         Dialog(
             onDismissRequest = { showRangePicker = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(26.dp),
-                color = Color.White,
-                tonalElevation = 1.dp,
-                shadowElevation = 10.dp
-            ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("选择日期范围", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
-                            Spacer(Modifier.height(2.dp))
-                            Text("自定义报表统计区间", fontSize = 11.sp, color = HintGray)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFF6F7F9))
-                                .clickable { showRangePicker = false },
-                            contentAlignment = Alignment.Center
-                        ) { Text("×", fontSize = 17.sp, color = Color(0xFF777777)) }
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    // 月份切换
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${yearOf(shownMonth)}年${monthOf(shownMonth) + 1}月",
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF111111)
-                        )
-                        Spacer(Modifier.weight(1f))
-                        MonthArrow(Icons.Filled.KeyboardArrowLeft) { shownMonth = addMonths(shownMonth, -1) }
-                        Spacer(Modifier.width(8.dp))
-                        MonthArrow(Icons.Filled.KeyboardArrowRight) { shownMonth = addMonths(shownMonth, 1) }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth()) {
-                        listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+                    color = Color.White.copy(alpha = 0.97f),
+                    tonalElevation = 2.dp,
+                    shadowElevation = 18.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.width(36.dp))
                             Text(
-                                label,
+                                "自定义时间",
                                 modifier = Modifier.weight(1f),
                                 textAlign = TextAlign.Center,
-                                fontSize = 11.sp,
-                                color = Color(0xFFA3A3A3)
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF111111)
                             )
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-
-                    val daysInMonth = daysInMonthOf(shownMonth)
-                    val firstOffset = mondayFirstOffset(shownMonth)
-                    repeat(6) { week ->
-                        Row(Modifier.fillMaxWidth()) {
-                            repeat(7) { col ->
-                                val dayNumber = week * 7 + col - firstOffset + 1
-                                if (dayNumber in 1..daysInMonth) {
-                                    val dayTime = dayMillis(shownMonth, dayNumber)
-                                    val isStart = dayTime == selStart
-                                    val isEnd = dayTime == selEnd
-                                    val isEndpoint = isStart || isEnd
-                                    val inRange = dayTime in selStart..selEnd
-                                    val colInWeek = (mondayFirstOffset(dayTime))
-                                    val leftRound = isStart || colInWeek == 0 || dayNumber == 1
-                                    val rightRound = isEnd || colInWeek == 6 || dayNumber == daysInMonth
-                                    val rangeShape = RoundedCornerShape(
-                                        topStart = if (leftRound) 12.dp else 0.dp,
-                                        bottomStart = if (leftRound) 12.dp else 0.dp,
-                                        topEnd = if (rightRound) 12.dp else 0.dp,
-                                        bottomEnd = if (rightRound) 12.dp else 0.dp
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(42.dp)
-                                            .clickable { selectDay(dayTime) },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (inRange && selStart != selEnd) {
-                                            Box(Modifier.fillMaxSize().clip(rangeShape).background(Color(0xFFE6EDF6)))
-                                        }
-                                        if (isEndpoint && selStart == selEnd) {
-                                            Box(Modifier.size(34.dp).clip(CircleShape).background(PrimaryBlue))
-                                        } else if (isEndpoint) {
-                                            Box(Modifier.size(34.dp).clip(CircleShape).background(PrimaryBlue))
-                                        } else if (dayTime == todayStart) {
-                                            Box(
-                                                Modifier.size(34.dp).clip(CircleShape)
-                                                    .border(1.dp, PrimaryBlue.copy(alpha = 0.55f), CircleShape)
-                                            )
-                                        }
-                                        Text(
-                                            "$dayNumber",
-                                            fontSize = 13.sp,
-                                            fontWeight = if (isEndpoint) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isEndpoint) Color.White else Color(0xFF333333)
-                                        )
-                                    }
-                                } else {
-                                    Spacer(Modifier.weight(1f).height(42.dp))
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // 快捷区间：今天 / 明天 / 本周 / 下周 / 本月
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        quickRanges.forEach { quick ->
-                            val active = selStart == quick.start && selEnd == quick.end
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (active) Color(0xFFE6EDF6) else Color(0xFFF6F7F9))
-                                    .clickable {
-                                        selStart = quick.start
-                                        selEnd = quick.end
-                                        shownMonth = monthStartOf(quick.start)
-                                    }
-                                    .padding(vertical = 8.dp),
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFF2F3F5))
+                                    .clickable { showRangePicker = false },
                                 contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    quick.label,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) PrimaryBlue else Color(0xFF777777)
-                                )
+                            ) { Text("×", fontSize = 22.sp, color = Color(0xFF333333)) }
+                        }
+
+                        Spacer(Modifier.height(26.dp))
+                        Text("快捷选择", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            listOf(
+                                Triple("全部", null, allStart),
+                                Triple("近一年", 365, addDays(todayStart, -365)),
+                                Triple("近30天", 29, addDays(todayStart, -29)),
+                                Triple("近7天", 6, addDays(todayStart, -6))
+                            ).forEach { (label, daysBack, _) ->
+                                val active = activeQuick == label
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (active) Color(0xFFE6EFFF) else Color(0xFFF2F3F5))
+                                        .clickable { useQuick(label, daysBack) }
+                                        .padding(vertical = 11.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        label,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (active) PrimaryBlue else Color(0xFF333333)
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(24.dp))
+                        Text("自定义", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
+                        Spacer(Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            DateField(
+                                text = slashFormat.format(Date(selStart)),
+                                modifier = Modifier.weight(1f)
+                            ) { pickerTarget = 1 }
+                            Text("—", modifier = Modifier.padding(horizontal = 8.dp), color = Color(0xFFB8B8B8), fontSize = 15.sp)
+                            DateField(
+                                text = slashFormat.format(Date(selEnd)),
+                                modifier = Modifier.weight(1f)
+                            ) { pickerTarget = 2 }
+                        }
 
-                    // 已选择区间
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("已选择", fontSize = 11.sp, color = HintGray)
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            if (selStart == selEnd) formatDay(selStart)
-                            else "${formatDay(selStart)} — ${formatDay(selEnd)}",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF111111),
-                            modifier = Modifier.weight(1f)
-                        )
+                        Spacer(Modifier.height(28.dp))
                         Box(
                             modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(Color(0xFFF0F4F8))
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
-                        ) {
-                            Text(com.ledger.app.ui.i18n.I18n.countUnit(daysBetween(selStart, selEnd) + 1, "天"), fontSize = 10.sp, color = Color(0xFF5F6B7A))
-                        }
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { showRangePicker = false }) {
-                            Text("取消", color = HintGray, fontSize = 13.sp)
-                        }
-                        Spacer(Modifier.weight(1f))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(PrimaryBlue)
+                                .background(if (selStart <= selEnd) PrimaryBlue else Color(0xFFB9C7DD))
                                 .clickable {
-                                    customStart = selStart
-                                    customEnd = endOfDay(selEnd)
+                                    customStart = startOfDay(minOf(selStart, selEnd))
+                                    customEnd = endOfDay(maxOf(selStart, selEnd))
                                     period = ReportPeriod.CUSTOM
                                     showRangePicker = false
-                                }
-                                .padding(horizontal = 30.dp, vertical = 10.dp)
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text("确定", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            Text("确定", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     }
                 }
             }
         }
+
+        if (pickerTarget != 0) {
+            val initial = if (pickerTarget == 1) selStart else selEnd
+            val localInitial = Calendar.getInstance().apply { timeInMillis = initial }
+            val utcInitial = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+                clear()
+                set(localInitial.get(Calendar.YEAR), localInitial.get(Calendar.MONTH), localInitial.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
+            }.timeInMillis
+            val dpState = rememberDatePickerState(initialSelectedDateMillis = utcInitial)
+            DatePickerDialog(
+                onDismissRequest = { pickerTarget = 0 },
+                confirmButton = {
+                    TextButton(onClick = {
+                        dpState.selectedDateMillis?.let { millis ->
+                            val utc = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = millis }
+                            val chosen = Calendar.getInstance().apply {
+                                set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH))
+                                set(Calendar.HOUR_OF_DAY, 0)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                            if (pickerTarget == 1) {
+                                selStart = chosen
+                                if (selEnd < startOfDay(chosen)) selEnd = endOfDay(chosen)
+                            } else {
+                                selEnd = endOfDay(chosen)
+                                if (selStart > endOfDay(chosen)) selStart = startOfDay(chosen)
+                            }
+                            activeQuick = null
+                        }
+                        pickerTarget = 0
+                    }) { Text("确定") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pickerTarget = 0 }) { Text("取消") }
+                }
+            ) { DatePicker(state = dpState) }
+        }
+    }
+}
+
+@Composable
+private fun DateField(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .height(46.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFFF2F3F5))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            fontSize = 14.sp,
+            color = Color(0xFF777777),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -904,7 +867,7 @@ private fun PeriodTabs(selected: ReportPeriod, onSelect: (ReportPeriod) -> Unit)
             .padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        listOf(ReportPeriod.WEEK, ReportPeriod.MONTH, ReportPeriod.YEAR).forEach { p ->
+        listOf(ReportPeriod.WEEK, ReportPeriod.MONTH, ReportPeriod.YEAR, ReportPeriod.CUSTOM).forEach { p ->
             val active = p == selected
             Box(
                 modifier = Modifier
@@ -917,7 +880,7 @@ private fun PeriodTabs(selected: ReportPeriod, onSelect: (ReportPeriod) -> Unit)
             ) {
                 Text(
                     p.label,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (active) Color.White else Slate
                 )

@@ -325,6 +325,21 @@ class ScreenShotTest {
     }
 
     @Test
+    fun customRangeDialog() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    StatsScreen(sampleState())
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("自定义").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/52-custom-range.png")
+    }
+
+    @Test
     fun reportLower() {
         compose.setContent {
             LedgerTheme {
