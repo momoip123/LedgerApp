@@ -880,7 +880,7 @@ private fun PeriodTabs(selected: ReportPeriod, onSelect: (ReportPeriod) -> Unit)
             .padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        listOf(ReportPeriod.WEEK, ReportPeriod.MONTH, ReportPeriod.YEAR, ReportPeriod.CUSTOM).forEach { p ->
+        listOf(ReportPeriod.WEEK, ReportPeriod.MONTH, ReportPeriod.YEAR).forEach { p ->
             val active = p == selected
             Box(
                 modifier = Modifier
@@ -1614,7 +1614,7 @@ private fun RankingRow(item: TransactionItem, income: Boolean, onClick: () -> Un
                 Text(item.category, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
                 Spacer(Modifier.width(5.dp))
                 Box(Modifier.clip(RoundedCornerShape(3.dp)).border(1.dp, PrimaryBlue.copy(alpha = 0.45f), RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp)) {
-                    com.ledger.app.ui.i18n.RawText(item.source, fontSize = 8.sp, color = PrimaryBlue, maxLines = 1)
+                    Text(item.source, fontSize = 8.sp, color = PrimaryBlue, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(3.dp))

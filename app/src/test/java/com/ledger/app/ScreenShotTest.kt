@@ -384,21 +384,6 @@ class ScreenShotTest {
     }
 
     @Test
-    fun customDateDialog() {
-        compose.setContent {
-            LedgerTheme {
-                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
-                    StatsScreen(sampleState())
-                }
-            }
-        }
-        compose.waitForIdle()
-        compose.onNodeWithText("自定义").performClick()
-        compose.waitForIdle()
-        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/32-custom-date.png")
-    }
-
-    @Test
     fun currency() {
         compose.setContent { LedgerTheme { Shell(BottomTab.CURRENCY) { CurrencyScreen(sampleState(), {}, {}, {}) } } }
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/04-currency.png")
