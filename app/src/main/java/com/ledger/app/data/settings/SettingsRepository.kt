@@ -28,6 +28,8 @@ class SettingsRepository(private val context: Context) {
         val rateApiKey = stringPreferencesKey("rate_api_key")
         val profileName = stringPreferencesKey("profile_name")
         val profileAvatar = stringPreferencesKey("profile_avatar")
+        val profileAvatarImage = stringPreferencesKey("profile_avatar_image")
+        val profileAvatarScale = stringPreferencesKey("profile_avatar_scale")
         val rateApis = stringPreferencesKey("rate_apis")
     }
 
@@ -39,6 +41,8 @@ class SettingsRepository(private val context: Context) {
     val rateApiKey: Flow<String> = context.dataStore.data.map { it[Keys.rateApiKey] ?: "" }
     val profileName: Flow<String> = context.dataStore.data.map { it[Keys.profileName] ?: "记账人" }
     val profileAvatar: Flow<String> = context.dataStore.data.map { it[Keys.profileAvatar] ?: "0" }
+    val profileAvatarImage: Flow<String> = context.dataStore.data.map { it[Keys.profileAvatarImage] ?: "" }
+    val profileAvatarScale: Flow<Float> = context.dataStore.data.map { (it[Keys.profileAvatarScale] ?: "1.0").toFloatOrNull() ?: 1.0f }
     val rateApis: Flow<List<RateApiEndpoint>> = context.dataStore.data.map { prefs ->
         val saved = decodeApis(prefs[Keys.rateApis].orEmpty())
         if (saved.isNotEmpty()) saved
@@ -61,10 +65,12 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.converterCurrency] = code }
     }
 
-    suspend fun setProfile(name: String, avatar: Int) {
+    suspend fun setProfile(name: String, avatar: Int, imagePath: String = "", scale: Float = 1.0f) {
         context.dataStore.edit {
             it[Keys.profileName] = name.trim().ifBlank { "记账人" }.take(12)
             it[Keys.profileAvatar] = avatar.coerceIn(0, 3).toString()
+            it[Keys.profileAvatarImage] = imagePath
+            it[Keys.profileAvatarScale] = scale.coerceIn(1.0f, 2.5f).toString()
         }
     }
 

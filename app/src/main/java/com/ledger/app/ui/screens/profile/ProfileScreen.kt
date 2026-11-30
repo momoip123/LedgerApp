@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +53,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -75,6 +78,7 @@ import com.ledger.app.ui.theme.Mint
 import com.ledger.app.ui.theme.Navy
 import com.ledger.app.ui.theme.Purple
 import com.ledger.app.ui.theme.Slate
+import java.io.File
 import com.ledger.app.ui.theme.SurfaceWhite
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -86,12 +90,12 @@ import com.ledger.app.ui.glass.GlassPerformance
 fun ProfileScreen(
     state: LedgerState,
     onOpenCurrency: () -> Unit,
-    onExport: (Boolean) -> Unit,
+    onExport: (Int) -> Unit,
     onImport: (Boolean) -> Unit,
     onReminderToggle: (Boolean) -> Unit,
     onSaveRateApis: (List<RateApiEndpoint>) -> Unit = {},
     onTestRateApi: (RateApiEndpoint, (Long?, String?) -> Unit) -> Unit = { _, _ -> },
-    onSaveProfile: (String, Int) -> Unit = { _, _ -> },
+    onSaveProfile: (String, Int, String, Float) -> Unit = { _, _, _, _ -> },
     onScrolledChange: (Boolean) -> Unit = {}
 ) {
     var exportDialog by remember { mutableStateOf(false) }
@@ -122,21 +126,13 @@ fun ProfileScreen(
                 modifier = Modifier.fillMaxWidth().clickable { profileDialog = true },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val avatarColor = profileAvatarColors[state.profileAvatar.coerceIn(0, 3)]
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(avatarColor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    androidx.compose.material3.Text(
-                        state.profileName.take(1).ifBlank { "记" },
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
+                ProfileAvatar(
+                    name = state.profileName,
+                    avatarIndex = state.profileAvatar,
+                    imagePath = state.profileAvatarImage,
+                    scale = state.profileAvatarScale,
+                    size = 44.dp
+                )
                 Spacer(Modifier.size(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text("个人资料设置", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1A1A1A))
@@ -160,7 +156,7 @@ fun ProfileScreen(
                 onClick = { rateApiDialog = true }
             )
             Spacer(Modifier.height(8.dp))
-            SettingRow(icon = Icons.Filled.Download, tint = Blue, title = "导出账单", trailing = "CSV / Excel", onClick = { exportDialog = true })
+            SettingRow(icon = Icons.Filled.Download, tint = Blue, title = "导出账单", trailing = "CSV / Excel / PDF", onClick = { exportDialog = true })
             Spacer(Modifier.height(8.dp))
             SettingRow(icon = Icons.Filled.UploadFile, tint = Mint, title = "导入账单", trailing = "CSV / Excel", onClick = { importDialog = true })
             Spacer(Modifier.height(8.dp))
@@ -193,9 +189,9 @@ fun ProfileScreen(
             BillFormatDialog(
                 title = "导出账单",
                 hint = "选择文件格式，随后在系统文件选择器里选保存位置",
-                onPick = { excel ->
+                onPick = { format ->
                     exportDialog = false
-                    onExport(excel)
+                    onExport(format)
                 },
                 onDismiss = { exportDialog = false }
             )
@@ -205,9 +201,11 @@ fun ProfileScreen(
             ProfileSettingsDialog(
                 initialName = state.profileName,
                 initialAvatar = state.profileAvatar,
-                onSave = { name, avatar ->
+                initialImagePath = state.profileAvatarImage,
+                initialScale = state.profileAvatarScale,
+                onSave = { name, avatar, image, scale ->
                     profileDialog = false
-                    onSaveProfile(name, avatar)
+                    onSaveProfile(name, avatar, image, scale)
                 },
                 onDismiss = { profileDialog = false }
             )
@@ -233,9 +231,10 @@ fun ProfileScreen(
             BillFormatDialog(
                 title = "导入账单",
                 hint = "支持本应用导出的模板，也兼容含「日期 / 金额」表头的表格",
-                onPick = { excel ->
+                showPdf = false,
+                onPick = { format ->
                     importDialog = false
-                    onImport(excel)
+                    onImport(format == 1)
                 },
                 onDismiss = { importDialog = false }
             )
@@ -252,17 +251,72 @@ fun ProfileScreen(
     }
 }
 
+@Composable
+private fun ProfileAvatar(
+    name: String,
+    avatarIndex: Int,
+    imagePath: String,
+    scale: Float,
+    size: androidx.compose.ui.unit.Dp
+) {
+    val color = profileAvatarColors[avatarIndex.coerceIn(0, 3)]
+    val bitmap = remember(imagePath) {
+        if (imagePath.isBlank()) null
+        else runCatching { android.graphics.BitmapFactory.decodeFile(imagePath) }.getOrNull()
+    }
+    Box(
+        modifier = Modifier.size(size).clip(CircleShape).background(color),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            androidx.compose.foundation.Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(scaleX = scale, scaleY = scale)
+            )
+        } else {
+            androidx.compose.material3.Text(
+                name.take(1).ifBlank { "记" },
+                fontSize = (size.value * 0.42f).sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
+    }
+}
+
 private val profileAvatarColors = listOf(Navy, Mint, Blue, Purple)
 
 @Composable
 private fun ProfileSettingsDialog(
     initialName: String,
     initialAvatar: Int,
-    onSave: (String, Int) -> Unit,
+    initialImagePath: String = "",
+    initialScale: Float = 1.0f,
+    onSave: (String, Int, String, Float) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var name by remember { mutableStateOf(initialName) }
     var avatar by remember { mutableIntStateOf(initialAvatar.coerceIn(0, 3)) }
+    var imagePath by remember { mutableStateOf(initialImagePath) }
+    var imageScale by remember { mutableFloatStateOf(initialScale.coerceIn(1.0f, 2.5f)) }
+    val pickImage = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val target = File(context.filesDir, "profile_avatar_${System.currentTimeMillis()}.jpg")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+                imagePath = target.absolutePath
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -293,27 +347,76 @@ private fun ProfileSettingsDialog(
                         }
                     )
                 }
-                Spacer(Modifier.height(16.dp))
-                Text("头像颜色", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ProfileAvatar(
+                        name = name,
+                        avatarIndex = avatar,
+                        imagePath = imagePath,
+                        scale = imageScale,
+                        size = 64.dp
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("自定义头像", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+                        Spacer(Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFFEAF3FF))
+                                .clickable { pickImage.launch("image/*") }
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                        ) {
+                            Text(if (imagePath.isBlank()) "选择图片" else "更换图片", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1A6BFF))
+                        }
+                        if (imagePath.isNotBlank()) {
+                            Text(
+                                "点击可重新选择",
+                                fontSize = 10.sp,
+                                color = Slate,
+                                modifier = Modifier.padding(top = 4.dp).clickable { imagePath = "" }
+                            )
+                        }
+                    }
+                }
+                if (imagePath.isNotBlank()) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("头像大小", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+                        Spacer(Modifier.weight(1f))
+                        Text("${(imageScale * 100).toInt()}%", fontSize = 11.sp, color = Navy)
+                    }
+                    androidx.compose.material3.Slider(
+                        value = imageScale,
+                        onValueChange = { imageScale = it.coerceIn(1.0f, 2.5f) },
+                        valueRange = 1.0f..2.5f,
+                        steps = 14
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(if (imagePath.isBlank()) "头像颜色" else "默认头像颜色", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     profileAvatarColors.forEachIndexed { index, color ->
                         Box(
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
                                 .border(
-                                    width = if (avatar == index) 2.dp else 0.dp,
-                                    color = if (avatar == index) Navy else Color.Transparent,
+                                    width = if (avatar == index && imagePath.isBlank()) 2.dp else 0.dp,
+                                    color = if (avatar == index && imagePath.isBlank()) Navy else Color.Transparent,
                                     shape = CircleShape
                                 )
-                                .padding(if (avatar == index) 3.dp else 0.dp)
+                                .padding(if (avatar == index && imagePath.isBlank()) 3.dp else 0.dp)
                                 .clip(CircleShape)
                                 .background(color)
-                                .clickable { avatar = index },
+                                .clickable {
+                                    avatar = index
+                                    imagePath = ""
+                                },
                             contentAlignment = Alignment.Center
                         ) {
-                            androidx.compose.material3.Text(name.take(1).ifBlank { "记" }, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            androidx.compose.material3.Text(name.take(1).ifBlank { "记" }, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     }
                 }
@@ -324,7 +427,7 @@ private fun ProfileSettingsDialog(
                 cancelText = "取消",
                 confirmText = "保存",
                 onCancel = onDismiss,
-                onConfirm = { onSave(name.ifBlank { "记账人" }.trim(), avatar) }
+                onConfirm = { onSave(name.ifBlank { "记账人" }.trim(), avatar, imagePath, imageScale) }
             )
         },
         dismissButton = {}
@@ -633,7 +736,8 @@ private fun ApiInputField(
 private fun BillFormatDialog(
     title: String,
     hint: String,
-    onPick: (Boolean) -> Unit,
+    showPdf: Boolean = true,
+    onPick: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     androidx.compose.material3.AlertDialog(
@@ -644,9 +748,13 @@ private fun BillFormatDialog(
             Column {
                 Text(hint, fontSize = 12.sp, color = Slate, lineHeight = 18.sp)
                 Spacer(Modifier.height(12.dp))
-                FormatOption("CSV 表格", "纯文本 .csv · 体积小，兼容各种表格软件") { onPick(false) }
+                FormatOption("CSV 表格", "纯文本 .csv · 体积小，兼容各种表格软件") { onPick(0) }
                 Spacer(Modifier.height(8.dp))
-                FormatOption("Excel 工作簿", "标准 .xlsx · 双击即可用 Excel / WPS 打开") { onPick(true) }
+                FormatOption("Excel 工作簿", "标准 .xlsx · 双击即可用 Excel / WPS 打开") { onPick(1) }
+                if (showPdf) {
+                    Spacer(Modifier.height(8.dp))
+                    FormatOption("PDF 文档", "适合打印和分享的 .pdf · 自动分页排版") { onPick(2) }
+                }
             }
         },
         confirmButton = {

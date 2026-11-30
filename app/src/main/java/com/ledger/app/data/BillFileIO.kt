@@ -16,6 +16,7 @@ object BillFileIO {
 
     const val MIME_CSV = "text/csv"
     const val MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    const val MIME_PDF = "application/pdf"
 
     val HEADER = listOf("日期", "类型", "分类", "标题", "金额", "币种", "折合人民币", "备注")
 
@@ -53,6 +54,80 @@ object BillFileIO {
         val needsQuote = value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
         val escaped = value.replace("\"", "\"\"")
         return if (needsQuote) "\"$escaped\"" else escaped
+    }
+
+    fun writePdf(rows: List<List<String>>, out: OutputStream) {
+        val document = android.graphics.pdf.PdfDocument()
+        val pageWidth = 842
+        val pageHeight = 595
+        val margin = 28f
+        val columns = floatArrayOf(28f, 116f, 166f, 320f, 408f, 468f, 520f, 640f)
+        val headerPaint = android.graphics.Paint().apply {
+            isAntiAlias = true
+            textSize = 9.5f
+            color = android.graphics.Color.rgb(20, 40, 70)
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        }
+        val bodyPaint = android.graphics.Paint().apply {
+            isAntiAlias = true
+            textSize = 8.5f
+            color = android.graphics.Color.rgb(40, 48, 60)
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+        }
+        val titlePaint = android.graphics.Paint().apply {
+            isAntiAlias = true
+            textSize = 16f
+            color = android.graphics.Color.rgb(15, 30, 60)
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        }
+        val linePaint = android.graphics.Paint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.rgb(215, 225, 238)
+            strokeWidth = 0.7f
+        }
+        val rowsPerPage = 24
+        val dataRows = rows.drop(1)
+        val pageCount = maxOf(1, (dataRows.size + rowsPerPage - 1) / rowsPerPage)
+        fun fit(text: String, paint: android.graphics.Paint, width: Float): String {
+            if (paint.measureText(text) <= width) return text
+            var end = text.length
+            while (end > 0 && paint.measureText(text.substring(0, end) + "…") > width) end--
+            return text.substring(0, end) + "…"
+        }
+        try {
+            for (pageIndex in 0 until pageCount) {
+                val page = document.startPage(
+                    android.graphics.pdf.PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageIndex + 1).create()
+                )
+                val canvas = page.canvas
+                canvas.drawColor(android.graphics.Color.WHITE)
+                canvas.drawText("账单明细", margin, 34f, titlePaint)
+                var y = 58f
+                columns.forEachIndexed { index, x ->
+                    val width = if (index < columns.lastIndex) columns[index + 1] - x - 4f else pageWidth - x - margin
+                    canvas.drawText(fit(rows.first().getOrElse(index) { "" }, headerPaint, width), x, y, headerPaint)
+                }
+                y += 5f
+                canvas.drawLine(margin, y, pageWidth - margin, y, linePaint)
+                y += 15f
+                val start = 1 + pageIndex * rowsPerPage
+                val end = minOf(start + rowsPerPage, rows.size)
+                for (r in start until end) {
+                    val row = rows[r]
+                    columns.forEachIndexed { index, x ->
+                        val width = if (index < columns.lastIndex) columns[index + 1] - x - 4f else pageWidth - x - margin
+                        canvas.drawText(fit(row.getOrElse(index) { "" }, bodyPaint, width), x, y, bodyPaint)
+                    }
+                    y += 18f
+                }
+                canvas.drawText("第 ${pageIndex + 1} / $pageCount 页", pageWidth - 110f, pageHeight - 18f, bodyPaint)
+                document.finishPage(page)
+            }
+            document.writeTo(out)
+            out.flush()
+        } finally {
+            document.close()
+        }
     }
 
     fun writeXlsx(rows: List<List<String>>, out: OutputStream) {

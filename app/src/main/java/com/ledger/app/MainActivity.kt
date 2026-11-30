@@ -93,14 +93,15 @@ class MainActivity : ComponentActivity() {
                 val context = LocalContext.current
                 var tab by remember { mutableStateOf(BottomTab.HOME) }
                 var pendingExcel by remember { mutableStateOf(false) }
+                var pendingExportFormat by remember { mutableStateOf(0) }
                 val pendingCategory: String? = null
 
                 val exportLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.CreateDocument("*/*")
                 ) { uri: Uri? ->
                     if (uri != null) {
-                        viewModel.exportBills(uri, pendingExcel) { ok ->
-                            val label = if (pendingExcel) "Excel" else "CSV"
+                        viewModel.exportBills(uri, pendingExportFormat) { ok ->
+                            val label = when (pendingExportFormat) { 1 -> "Excel"; 2 -> "PDF"; else -> "CSV" }
                             Toast.makeText(context, I18n.tr(if (ok) "账单已导出为 $label" else "导出失败"), Toast.LENGTH_SHORT).show()
                         }
                     }
@@ -214,9 +215,9 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     onOpenCurrency = { tab = BottomTab.CURRENCY },
                                     onScrolledChange = { contentScrolled = it },
-                                    onExport = { excel ->
-                                        pendingExcel = excel
-                                        val ext = if (excel) "xlsx" else "csv"
+                                    onExport = { format ->
+                                        pendingExportFormat = format
+                                        val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
                                         exportLauncher.launch("账单-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
                                     },
                                     onImport = { excel ->
@@ -231,8 +232,8 @@ class MainActivity : ComponentActivity() {
                                             )
                                         )
                                     },
-                                    onSaveProfile = { name, avatar ->
-                                        viewModel.saveProfile(name, avatar)
+                                    onSaveProfile = { name, avatar, image, scale ->
+                                        viewModel.saveProfile(name, avatar, image, scale)
                                         Toast.makeText(context, I18n.tr("个人资料已保存"), Toast.LENGTH_SHORT).show()
                                     },
                                     onSaveRateApis = { apis ->

@@ -60,6 +60,8 @@ data class LedgerState(
     val rateApiKey: String = "",
     val profileName: String = "记账人",
     val profileAvatar: Int = 0,
+    val profileAvatarImage: String = "",
+    val profileAvatarScale: Float = 1.0f,
     val rateApis: List<RateApiEndpoint> = emptyList()
 ) {
     val monthCount: Int get() = transactions.count { it.occurredAt >= monthRange().first }
@@ -85,6 +87,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val rateApiKey: String,
         val profileName: String = "记账人",
         val profileAvatar: Int = 0,
+        val profileAvatarImage: String = "",
+        val profileAvatarScale: Float = 1.0f,
         val rateApis: List<RateApiEndpoint> = emptyList()
     )
 
@@ -97,15 +101,24 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     ) { reminder, dark, converter, url, key ->
         SettingsSnapshot(reminder, dark, converter, url, key)
     }
-    private val settingsFlow = combine(
-        coreSettingsFlow,
+    private val profileFlow = combine(
         settings.profileName,
         settings.profileAvatar,
+        settings.profileAvatarImage,
+        settings.profileAvatarScale
+    ) { name, avatar, image, scale ->
+        listOf(name, avatar, image, scale.toString())
+    }
+    private val settingsFlow = combine(
+        coreSettingsFlow,
+        profileFlow,
         settings.rateApis
-    ) { snapshot, name, avatar, apis ->
+    ) { snapshot, profile, apis ->
         snapshot.copy(
-            profileName = name,
-            profileAvatar = avatar.toIntOrNull() ?: 0,
+            profileName = profile[0],
+            profileAvatar = profile[1].toIntOrNull() ?: 0,
+            profileAvatarImage = profile[2],
+            profileAvatarScale = profile[3].toFloatOrNull() ?: 1.0f,
             rateApis = apis
         )
     }
@@ -177,6 +190,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             rateApiKey = settings.rateApiKey,
             profileName = settings.profileName,
             profileAvatar = settings.profileAvatar,
+            profileAvatarImage = settings.profileAvatarImage,
+            profileAvatarScale = settings.profileAvatarScale,
             rateApis = settings.rateApis
         )
     }
@@ -296,8 +311,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { settings.setConverterCurrency(code) }
     }
 
-    fun saveProfile(name: String, avatar: Int) {
-        viewModelScope.launch { settings.setProfile(name, avatar) }
+    fun saveProfile(name: String, avatar: Int, imagePath: String, scale: Float) {
+        viewModelScope.launch { settings.setProfile(name, avatar, imagePath, scale) }
     }
 
     fun convert(amountCny: Double, code: String, custom: List<CurrencyInfo>): Double {
@@ -314,7 +329,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun symbolFor(code: String, custom: List<CurrencyInfo>): String =
         currencyRepo.symbolFor(code, custom)
 
-    fun exportBills(uri: Uri, excel: Boolean, onDone: (Boolean) -> Unit) {
+    fun exportBills(uri: Uri, format: Int, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
             val ok = runCatching {
                 val rows: List<TransactionEntity> = transactions.transactions.first()
@@ -338,7 +353,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 withContext(Dispatchers.IO) {
                     getApplication<Application>().contentResolver.openOutputStream(uri)?.use { stream ->
-                        if (excel) BillFileIO.writeXlsx(data, stream) else BillFileIO.writeCsv(data, stream)
+                        when (format) {
+                            1 -> BillFileIO.writeXlsx(data, stream)
+                            2 -> BillFileIO.writePdf(data, stream)
+                            else -> BillFileIO.writeCsv(data, stream)
+                        }
                     }
                 }
                 true
