@@ -16,6 +16,31 @@ class LanguageIndexTest {
     }
 
     @Test
+    fun systemLocaleSelectsMatchingAppLanguage() {
+        val zhCN = java.util.Locale("zh", "CN")
+        val zhTW = java.util.Locale("zh", "TW")
+        val zhHK = java.util.Locale("zh", "HK")
+        assertEquals(AppLanguage.ZH, I18n.systemLanguage(listOf(zhCN)))
+        assertEquals(AppLanguage.ZH_TW, I18n.systemLanguage(listOf(zhTW)))
+        assertEquals(AppLanguage.ZH_HK, I18n.systemLanguage(listOf(zhHK)))
+        assertEquals(AppLanguage.PT_BR, I18n.systemLanguage(listOf(java.util.Locale("pt", "BR"))))
+        assertEquals(AppLanguage.PT_PT, I18n.systemLanguage(listOf(java.util.Locale("pt", "PT"))))
+        assertEquals(AppLanguage.FR_CA, I18n.systemLanguage(listOf(java.util.Locale("fr", "CA"))))
+        assertEquals(AppLanguage.EN_GB, I18n.systemLanguage(listOf(java.util.Locale("en", "GB"))))
+        assertEquals(AppLanguage.SR_LATN, I18n.systemLanguage(listOf(java.util.Locale.forLanguageTag("sr-Latn-RS"))))
+        assertEquals(AppLanguage.SR_CYRL, I18n.systemLanguage(listOf(java.util.Locale.forLanguageTag("sr-Cyrl-RS"))))
+        assertEquals(AppLanguage.JA, I18n.systemLanguage(listOf(java.util.Locale("ja", "JP"))))
+        assertEquals(AppLanguage.AR, I18n.systemLanguage(listOf(java.util.Locale("ar", "EG"))))
+    }
+
+    @Test
+    fun unsupportedSystemLocaleFallsBackToEnglish() {
+        assertEquals(AppLanguage.EN, I18n.systemLanguage(listOf(java.util.Locale("yo", "NG"))))
+        assertEquals(AppLanguage.EN, I18n.systemLanguage(emptyList()))
+        assertEquals(AppLanguage.AR, I18n.systemLanguage(listOf(java.util.Locale("yo", "NG"), java.util.Locale("ar", "EG"))))
+    }
+
+    @Test
     fun allFiftyLanguagesAreAvailableAndUnique() {
         assertEquals(50, AppLanguage.entries.size)
         assertEquals(50, AppLanguage.entries.map { it.code }.toSet().size)

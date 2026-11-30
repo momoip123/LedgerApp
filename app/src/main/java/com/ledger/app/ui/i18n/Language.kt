@@ -565,15 +565,56 @@ private val TW_MAP: Map<Char, Char> = mapOf(
         input.forEach { ch -> append(TW_MAP[ch] ?: ch) }
     }
 
+    private val LEGACY = mapOf(
+        "zh" to AppLanguage.ZH, "en" to AppLanguage.EN, "ja" to AppLanguage.JA,
+        "ko" to AppLanguage.KO, "es" to AppLanguage.ES, "fr" to AppLanguage.FR,
+        "de" to AppLanguage.DE, "ru" to AppLanguage.RU
+    )
+
+    /**
+     * 首次打开（尚无用户选择）跟随系统语言；用户主动切换后以保存值为准。
+     * 系统语言不在支持范围时回退英文，避免海外用户看到中文。
+     */
     fun init(context: Context) {
         loadExtra(context)
-        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return
-        val legacy = mapOf(
-            "zh" to AppLanguage.ZH, "en" to AppLanguage.EN, "ja" to AppLanguage.JA,
-            "ko" to AppLanguage.KO, "es" to AppLanguage.ES, "fr" to AppLanguage.FR,
-            "de" to AppLanguage.DE, "ru" to AppLanguage.RU
-        )
-        language = AppLanguage.entries.firstOrNull { it.code == saved } ?: legacy[saved] ?: AppLanguage.ZH
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+        if (saved != null) {
+            language = AppLanguage.entries.firstOrNull { it.code == saved } ?: LEGACY[saved] ?: AppLanguage.ZH
+            return
+        }
+        val locales = context.resources.configuration.locales
+        language = systemLanguage((0 until locales.size()).map { locales[it] })
+    }
+
+    /** 把系统 Locale 列表映射为 App 语言，地区变体优先，语言级兜底 */
+    internal fun systemLanguage(locales: List<java.util.Locale>): AppLanguage {
+        for (locale in locales) {
+            val tag = locale.toLanguageTag().lowercase().replace('_', '-')
+            if (tag.isBlank() || tag == "und") continue
+            AppLanguage.entries.firstOrNull { it.code.lowercase() == tag }?.let { return it }
+            val parts = tag.split("-")
+            val lang = parts.first()
+            when (lang) {
+                "zh" -> {
+                    val hant = parts.contains("hant")
+                    val hans = parts.contains("hans")
+                    if (hant || (!hans && parts.any { it == "tw" || it == "hk" || it == "mo" })) {
+                        return if (parts.any { it == "hk" || it == "mo" }) AppLanguage.ZH_HK else AppLanguage.ZH_TW
+                    }
+                    return AppLanguage.ZH
+                }
+                "en" -> return if (parts.any { it == "gb" || it == "uk" }) AppLanguage.EN_GB else AppLanguage.EN
+                "fr" -> return if (parts.contains("ca")) AppLanguage.FR_CA else AppLanguage.FR
+                "pt" -> return if (parts.contains("pt")) AppLanguage.PT_PT else AppLanguage.PT_BR
+                "sr" -> return if (parts.contains("latn")) AppLanguage.SR_LATN else AppLanguage.SR_CYRL
+                "no", "nb" -> return AppLanguage.NB
+                "in" -> return AppLanguage.ID
+                "iw" -> return AppLanguage.HE
+                "fil" -> return AppLanguage.FIL
+            }
+            AppLanguage.entries.firstOrNull { it.code.substringBefore("-").lowercase() == lang }?.let { return it }
+        }
+        return AppLanguage.EN
     }
 
     fun set(context: Context, lang: AppLanguage) {
