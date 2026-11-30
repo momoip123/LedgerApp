@@ -68,7 +68,8 @@ class LanguageIndexTest {
 
     @Test
     fun supportedLanguagesStayTranslatedForNewFeatures() {
-        val keys = listOf("自定义头像", "选择图片", "更换图片", "头像大小", "默认头像颜色", "PDF 文档", "自定义时间", "快捷选择", "近30天")
+        val keys = listOf("自定义头像", "选择图片", "更换图片", "头像大小", "默认头像颜色", "PDF 文档", "自定义时间", "快捷选择", "近30天",
+            "医疗健康", "教育学习", "人情往来", "通讯", "金融保险", "其他支出", "职业收入", "理财收入", "副业收入", "其他收入")
         AppLanguage.supported.forEach { lang ->
             I18n.set(ApplicationProvider.getApplicationContext(), lang)
             keys.forEach { key ->

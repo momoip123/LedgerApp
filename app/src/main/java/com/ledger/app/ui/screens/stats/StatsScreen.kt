@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Surface
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -318,8 +320,16 @@ fun StatsScreen(
         ReportTopBar(onBack = onBack)
         PeriodTabs(selected = period, onSelect = { p ->
             period = p
-            if (p == ReportPeriod.CUSTOM) {
-                showRangePicker = true
+            if (p == ReportPeriod.CUSTOM && (customStart <= 0L || customEnd <= 0L)) {
+                val end = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
+                }
+                val start = (end.clone() as Calendar).apply {
+                    add(Calendar.DAY_OF_YEAR, -29)
+                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                }
+                customStart = start.timeInMillis
+                customEnd = end.timeInMillis
             }
         })
         FilterBar(
@@ -352,7 +362,10 @@ fun StatsScreen(
                     if (target != null) year = target
                 }
             },
-            showArrows = period != ReportPeriod.CUSTOM
+            showArrows = period != ReportPeriod.CUSTOM,
+            onPickRange = if (period == ReportPeriod.CUSTOM) {
+                { showRangePicker = true }
+            } else null
         )
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -441,191 +454,56 @@ fun StatsScreen(
     }
 
     if (showRangePicker) {
-        val todayStart = remember { startOfDay(System.currentTimeMillis()) }
-        val allStart = remember(state.transactions) {
-            state.transactions.minOfOrNull { it.occurredAt }?.let { startOfDay(it) }
-                ?: addDays(todayStart, -3650)
-        }
-        var selStart by remember {
-            mutableLongStateOf(if (customStart > 0) startOfDay(customStart) else addDays(todayStart, -29))
-        }
-        var selEnd by remember {
-            mutableLongStateOf(if (customEnd > 0) endOfDay(customEnd) else endOfDay(todayStart))
-        }
-        var activeQuick by remember { mutableStateOf<String?>(null) }
-        var pickerTarget by remember { mutableIntStateOf(0) }
-        val slashFormat = remember { SimpleDateFormat("yyyy/M/d", Locale.CHINA) }
-
-        fun useQuick(label: String, daysBack: Int?) {
-            val start = if (daysBack == null) allStart else addDays(todayStart, -daysBack)
-            selStart = startOfDay(start)
-            selEnd = endOfDay(todayStart)
-            activeQuick = label
-        }
-
-        Dialog(
-            onDismissRequest = { showRangePicker = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-                    color = Color.White.copy(alpha = 0.97f),
-                    tonalElevation = 2.dp,
-                    shadowElevation = 18.dp
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(Modifier.width(36.dp))
-                            Text(
-                                "自定义时间",
-                                modifier = Modifier.weight(1f),
-                                textAlign = TextAlign.Center,
-                                fontSize = 21.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF111111)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFF2F3F5))
-                                    .clickable { showRangePicker = false },
-                                contentAlignment = Alignment.Center
-                            ) { Text("×", fontSize = 22.sp, color = Color(0xFF333333)) }
-                        }
-
-                        Spacer(Modifier.height(26.dp))
-                        Text("快捷选择", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            listOf(
-                                Triple("全部", null, allStart),
-                                Triple("近一年", 365, addDays(todayStart, -365)),
-                                Triple("近30天", 29, addDays(todayStart, -29)),
-                                Triple("近7天", 6, addDays(todayStart, -6))
-                            ).forEach { (label, daysBack, _) ->
-                                val active = activeQuick == label
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(if (active) Color(0xFFE6EFFF) else Color(0xFFF2F3F5))
-                                        .clickable { useQuick(label, daysBack) }
-                                        .padding(vertical = 11.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        label,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) PrimaryBlue else Color(0xFF333333)
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(24.dp))
-                        Text("自定义", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
-                        Spacer(Modifier.height(12.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            DateField(
-                                text = slashFormat.format(Date(selStart)),
-                                modifier = Modifier.weight(1f)
-                            ) { pickerTarget = 1 }
-                            Text("—", modifier = Modifier.padding(horizontal = 8.dp), color = Color(0xFFB8B8B8), fontSize = 15.sp)
-                            DateField(
-                                text = slashFormat.format(Date(selEnd)),
-                                modifier = Modifier.weight(1f)
-                            ) { pickerTarget = 2 }
-                        }
-
-                        Spacer(Modifier.height(28.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (selStart <= selEnd) PrimaryBlue else Color(0xFFB9C7DD))
-                                .clickable {
-                                    customStart = startOfDay(minOf(selStart, selEnd))
-                                    customEnd = endOfDay(maxOf(selStart, selEnd))
-                                    period = ReportPeriod.CUSTOM
-                                    showRangePicker = false
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("确定", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-                    }
-                }
-            }
-        }
-
-        if (pickerTarget != 0) {
-            val initial = if (pickerTarget == 1) selStart else selEnd
-            val localInitial = Calendar.getInstance().apply { timeInMillis = initial }
-            val utcInitial = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+        val utcStart = remember(customStart) {
+            val local = Calendar.getInstance().apply { timeInMillis = if (customStart > 0) customStart else System.currentTimeMillis() }
+            Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
                 clear()
-                set(localInitial.get(Calendar.YEAR), localInitial.get(Calendar.MONTH), localInitial.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
+                set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
             }.timeInMillis
-            val dpState = rememberDatePickerState(initialSelectedDateMillis = utcInitial)
-            DatePickerDialog(
-                onDismissRequest = { pickerTarget = 0 },
-                confirmButton = {
-                    TextButton(onClick = {
-                        dpState.selectedDateMillis?.let { millis ->
-                            val utc = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = millis }
-                            val chosen = Calendar.getInstance().apply {
-                                set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH))
-                                set(Calendar.HOUR_OF_DAY, 0)
-                                set(Calendar.MINUTE, 0)
-                                set(Calendar.SECOND, 0)
-                                set(Calendar.MILLISECOND, 0)
-                            }.timeInMillis
-                            if (pickerTarget == 1) {
-                                selStart = chosen
-                                if (selEnd < startOfDay(chosen)) selEnd = endOfDay(chosen)
-                            } else {
-                                selEnd = endOfDay(chosen)
-                                if (selStart > endOfDay(chosen)) selStart = startOfDay(chosen)
-                            }
-                            activeQuick = null
-                        }
-                        pickerTarget = 0
-                    }) { Text("确定") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pickerTarget = 0 }) { Text("取消") }
-                }
-            ) { DatePicker(state = dpState) }
         }
-    }
-}
-
-@Composable
-private fun DateField(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier = modifier
-            .height(46.dp)
-            .clip(RoundedCornerShape(50))
-            .background(Color(0xFFF2F3F5))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text,
-            fontSize = 14.sp,
-            color = Color(0xFF777777),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        val utcEnd = remember(customEnd) {
+            val local = Calendar.getInstance().apply { timeInMillis = if (customEnd > 0) customEnd else System.currentTimeMillis() }
+            Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+                clear()
+                set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
+            }.timeInMillis
+        }
+        val rangeState = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = utcStart,
+            initialSelectedEndDateMillis = utcEnd
         )
+        DatePickerDialog(
+            onDismissRequest = { showRangePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val startMillis = rangeState.selectedStartDateMillis ?: utcStart
+                    val endMillis = rangeState.selectedEndDateMillis ?: utcEnd
+                    fun toLocal(millis: Long): Long {
+                        val utc = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = millis }
+                        return Calendar.getInstance().apply {
+                            clear()
+                            set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
+                        }.timeInMillis
+                    }
+                    val start = startOfDay(toLocal(startMillis))
+                    val end = endOfDay(toLocal(endMillis))
+                    customStart = minOf(start, end)
+                    customEnd = maxOf(start, end)
+                    period = ReportPeriod.CUSTOM
+                    showRangePicker = false
+                }) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRangePicker = false }) { Text("取消") }
+            }
+        ) {
+            DateRangePicker(
+                state = rangeState,
+                showModeToggle = false,
+                title = null,
+                headline = null
+            )
+        }
     }
 }
 
@@ -896,7 +774,8 @@ private fun FilterBar(
     onMode: (TransactionType) -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
-    showArrows: Boolean
+    showArrows: Boolean,
+    onPickRange: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -907,7 +786,17 @@ private fun FilterBar(
         if (showArrows) {
             Text("‹", fontSize = 22.sp, color = Color(0xFF333333), modifier = Modifier.clickable { onPrev() }.padding(horizontal = 6.dp))
         }
-        Text(label, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
+        Row(
+            modifier = Modifier
+                .then(if (onPickRange != null) Modifier.clickable { onPickRange() } else Modifier)
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
+            if (onPickRange != null) {
+                Text("⌄", fontSize = 15.sp, color = Color(0xFF333333), modifier = Modifier.padding(start = 4.dp))
+            }
+        }
         if (showArrows) {
             Text("›", fontSize = 22.sp, color = Color(0xFF333333), modifier = Modifier.clickable { onNext() }.padding(horizontal = 6.dp))
         }
