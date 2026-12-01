@@ -246,7 +246,7 @@ class MainActivity : ComponentActivity() {
                                     onTestRateApi = { api, callback -> viewModel.testRateApi(api, callback) },
                                     onClearAll = {
                                         viewModel.clearAllTransactions()
-                                        Toast.makeText(context, I18n.tr("已清空全部账单"), Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, I18n.tr("已清空全部记账数据"), Toast.LENGTH_SHORT).show()
                                     }
                                 )
                                 BottomTab.ADD -> Unit
