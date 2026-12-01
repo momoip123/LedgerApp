@@ -31,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +56,7 @@ private val WeekChinese = listOf("一", "二", "三", "四", "五", "六", "日"
 private val WeekEnglish = listOf("M", "T", "W", "T", "F", "S", "S")
 private val RangeBand = Color(0xFFCFE4F7)
 private val ArrowBg = Color(0xFFF0F7FD)
+private val GridLine = Color(0x160F2A44)
 private val DialogBgTop = Color(0xFFF4FBFF)
 private val DialogBgBottom = Color(0xFFEEFAF5)
 private val CalendarLocale: Locale
@@ -141,7 +144,7 @@ fun LedgerDatePickerDialog(
             Spacer(Modifier.height(6.dp))
             RawText(
                 fullDateLabel(selected),
-                fontSize = 21.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = Navy,
                 letterSpacing = (-0.3).sp
@@ -156,7 +159,7 @@ fun LedgerDatePickerDialog(
                 grid = monthGrid(year, month),
                 selectedStart = selected,
                 selectedEnd = null,
-                cellHeight = 42.dp,
+                cellHeight = 38.dp,
                 onPick = { selected = it }
             )
             Actions(
@@ -196,6 +199,17 @@ fun LedgerDateRangePickerDialog(
                 .verticalScroll(rememberScrollState())
         ) {
             val second = nextMonth(year, month)
+            Text("选择日期", fontSize = 10.sp, color = Slate)
+            Spacer(Modifier.height(4.dp))
+            RawText(
+                rangeHeadline(start, end),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Navy,
+                letterSpacing = (-0.3).sp,
+                maxLines = 1
+            )
+            Spacer(Modifier.height(12.dp))
             MonthHeader(year, month, { shiftMonth(year, month, -1) { y, m -> year = y; month = m } }) {
                 shiftMonth(year, month, 1) { y, m -> year = y; month = m }
             }
@@ -204,7 +218,7 @@ fun LedgerDateRangePickerDialog(
                 grid = monthGrid(year, month),
                 selectedStart = start,
                 selectedEnd = end,
-                cellHeight = 38.dp
+                cellHeight = 33.dp
             ) { day ->
                 pickRangeDay(day, start, end, onStart = { start = it; end = null }) { s, e ->
                     start = s
@@ -214,7 +228,7 @@ fun LedgerDateRangePickerDialog(
             Spacer(Modifier.height(10.dp))
             RawText(
                 monthLabel(second.first, second.second),
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = Navy
             )
@@ -224,7 +238,7 @@ fun LedgerDateRangePickerDialog(
                 grid = monthGrid(second.first, second.second),
                 selectedStart = start,
                 selectedEnd = end,
-                cellHeight = 38.dp
+                cellHeight = 33.dp
             ) { day ->
                 pickRangeDay(day, start, end, onStart = { start = it; end = null }) { s, e ->
                     start = s
@@ -241,6 +255,24 @@ fun LedgerDateRangePickerDialog(
                 }
             )
         }
+    }
+}
+
+private fun shortDate(millis: Long): String {
+    val c = Calendar.getInstance().apply { timeInMillis = millis }
+    return if (I18n.isChinese) "${c.get(Calendar.MONTH) + 1}月${c.get(Calendar.DAY_OF_MONTH)}日"
+    else SimpleDateFormat("MMM d", CalendarLocale).format(Date(millis))
+}
+
+private fun rangeHeadline(start: Long?, end: Long?): String {
+    if (start == null) return I18n.tr("选择日期范围")
+    val startCal = Calendar.getInstance().apply { timeInMillis = start }
+    val endCal = end?.let { Calendar.getInstance().apply { timeInMillis = it } }
+    return when {
+        endCal == null -> fullDateLabel(start)
+        startCal.get(Calendar.YEAR) == endCal.get(Calendar.YEAR) && startCal.get(Calendar.MONTH) == endCal.get(Calendar.MONTH) ->
+            "${fullDateLabel(start)} - ${startCal.get(Calendar.DAY_OF_MONTH).let { endCal.get(Calendar.DAY_OF_MONTH) }}日"
+        else -> "${fullDateLabel(start)} - ${shortDate(end)}"
     }
 }
 
@@ -285,7 +317,7 @@ private fun MonthHeader(year: Int, month: Int, onPrev: () -> Unit, onNext: () ->
     Row(verticalAlignment = Alignment.CenterVertically) {
         RawText(
             monthLabel(year, month),
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             color = Navy,
             modifier = Modifier.weight(1f)
@@ -316,7 +348,7 @@ private fun WeekHeader() {
         weekLabels().forEach { label ->
             RawText(
                 label,
-                fontSize = 10.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.Medium,
                 color = Slate.copy(alpha = 0.75f),
                 textAlign = TextAlign.Center,
@@ -324,6 +356,7 @@ private fun WeekHeader() {
             )
         }
     }
+    Box(Modifier.fillMaxWidth().height(0.6.dp).background(GridLine))
 }
 
 @Composable
@@ -357,6 +390,10 @@ private fun CalendarMonth(
                             .height(cellHeight)
                             .clip(shape)
                             .background(if (isActive) RangeBand else Color.Transparent)
+                            .drawBehind {
+                                drawLine(GridLine, Offset(0f, size.height), Offset(size.width, size.height), 0.8f)
+                                if (index < 6) drawLine(GridLine, Offset(size.width, 0f), Offset(size.width, size.height), 0.8f)
+                            }
                             .clickable(enabled = cell != null) { cell?.let { onPick(it.millis) } },
                         contentAlignment = Alignment.Center
                     ) {
@@ -371,7 +408,7 @@ private fun CalendarMonth(
                             ) {
                                 RawText(
                                     cell.day.toString(),
-                                    fontSize = 14.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = if (isEdge) FontWeight.Bold else FontWeight.Medium,
                                     color = if (isEdge) Color.White else Navy,
                                     textAlign = TextAlign.Center
