@@ -173,7 +173,7 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     initialTab = 0,
                                     showTabSwitch = false,
-                                    onSaveEdit = { original, title, amountText, note, category, type ->
+                                    onSaveEdit = { original, title, amountText, note, category, type, occurredAt ->
                                         viewModel.updateTransaction(
                                             id = original.id,
                                             title = title,
@@ -182,7 +182,7 @@ class MainActivity : ComponentActivity() {
                                             currency = original.currency,
                                             type = type,
                                             category = category,
-                                            occurredAt = original.occurredAt
+                                            occurredAt = occurredAt
                                         ) {
                                             Toast.makeText(context, I18n.tr("已更新"), Toast.LENGTH_SHORT).show()
                                         }
@@ -194,11 +194,11 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     initialTab = 1,
                                     showTabSwitch = false,
-                                    onSaveEdit = { original, title, amountText, note, category, type ->
+                                    onSaveEdit = { original, title, amountText, note, category, type, occurredAt ->
                                         viewModel.updateTransaction(
                                             id = original.id, title = title, note = note,
                                             amountText = amountText, currency = original.currency,
-                                            type = type, category = category, occurredAt = original.occurredAt
+                                            type = type, category = category, occurredAt = occurredAt
                                         ) { Toast.makeText(context, I18n.tr("已更新"), Toast.LENGTH_SHORT).show() }
                                     },
                                     onDelete = viewModel::deleteTransaction,

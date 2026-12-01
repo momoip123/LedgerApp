@@ -132,34 +132,31 @@ fun LedgerDatePickerDialog(
     ) {
         Column(
             modifier = Modifier
-                .width(340.dp)
+                .width(350.dp)
                 .heightIn(max = 700.dp)
                 .clip(RoundedCornerShape(28.dp))
                 .background(Brush.linearGradient(listOf(DialogBgTop, DialogBgBottom)))
                 .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(28.dp))
-                .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 12.dp)
+                .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 12.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            Text("选择日期", fontSize = 10.sp, color = Slate)
-            Spacer(Modifier.height(6.dp))
-            RawText(
-                fullDateLabel(selected),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = Navy,
-                letterSpacing = (-0.3).sp
-            )
-            Spacer(Modifier.height(16.dp))
-            MonthHeader(year, month, { shiftMonth(year, month, -1) { y, m -> year = y; month = m } }) {
-                shiftMonth(year, month, 1) { y, m -> year = y; month = m }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("选择日期", fontSize = 11.sp, color = Slate, modifier = Modifier.weight(1f))
+                RoundArrow(Icons.Filled.KeyboardArrowLeft) {
+                    shiftMonth(year, month, -1) { y, m -> year = y; month = m }
+                }
+                Spacer(Modifier.width(6.dp))
+                RoundArrow(Icons.Filled.KeyboardArrowRight) {
+                    shiftMonth(year, month, 1) { y, m -> year = y; month = m }
+                }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             WeekHeader()
             CalendarMonth(
                 grid = monthGrid(year, month),
                 selectedStart = selected,
                 selectedEnd = null,
-                cellHeight = 38.dp,
+                cellHeight = 50.dp,
                 onPick = { selected = it }
             )
             Actions(
@@ -408,7 +405,7 @@ private fun CalendarMonth(
                             ) {
                                 RawText(
                                     cell.day.toString(),
-                                    fontSize = 13.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = if (isEdge) FontWeight.Bold else FontWeight.Medium,
                                     color = if (isEdge) Color.White else Navy,
                                     textAlign = TextAlign.Center

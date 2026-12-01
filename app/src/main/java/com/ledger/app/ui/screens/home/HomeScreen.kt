@@ -83,6 +83,7 @@ import com.ledger.app.data.model.categoriesFor
 import com.ledger.app.ui.components.AddFab
 import com.ledger.app.ui.components.CategoryBubble
 import com.ledger.app.ui.components.LedgerCard
+import com.ledger.app.ui.components.LedgerDatePickerDialog
 import com.ledger.app.ui.components.TopContentInset
 import com.ledger.app.ui.components.SectionTitle
 import com.ledger.app.ui.components.DialogActionPills
@@ -101,13 +102,17 @@ import kotlin.math.roundToInt
 import com.ledger.app.ui.theme.Navy
 import com.ledger.app.ui.theme.Slate
 import com.ledger.app.ui.theme.SurfaceWhite
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
     state: LedgerState,
     onAdd: () -> Unit,
     onDelete: (Long) -> Unit,
-    onSaveEdit: (TransactionEntity, String, String, String, String, TransactionType) -> Unit,
+    onSaveEdit: (TransactionEntity, String, String, String, String, TransactionType, Long) -> Unit,
     onScrolledChange: (Boolean) -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
@@ -252,8 +257,8 @@ fun HomeScreen(
             symbol = symbolOf(item.currency, state.customCurrencies),
             currencyName = nameOf(item.currency, state.customCurrencies),
             onDismiss = { editing = null },
-            onSave = { title, amountText, note, category, type ->
-                onSaveEdit(item, title, amountText, note, category, type)
+            onSave = { title, amountText, note, category, type, dateMillis ->
+                onSaveEdit(item, title, amountText, note, category, type, dateMillis)
                 editing = null
             }
         )
@@ -382,7 +387,7 @@ internal fun EditTransactionDialog(
     symbol: String,
     currencyName: String,
     onDismiss: () -> Unit,
-    onSave: (title: String, amountText: String, note: String, category: String, type: TransactionType) -> Unit
+    onSave: (title: String, amountText: String, note: String, category: String, type: TransactionType, occurredAt: Long) -> Unit
 ) {
     var title by remember(item.id) { mutableStateOf(item.title) }
     var amount by remember(item.id) { mutableStateOf(formatAmount(item.amountMinor, false).replace(",", "")) }
@@ -393,6 +398,8 @@ internal fun EditTransactionDialog(
     val originalType = TransactionType.valueOf(item.type)
     val originalCategory = item.category.substringBefore(" · ")
     var type by remember(item.id) { mutableStateOf(originalType) }
+    var occurredAt by remember(item.id) { mutableStateOf(item.occurredAt) }
+    var showEditDatePicker by remember { mutableStateOf(false) }
     val effectiveCategory = when {
         category == null && type == originalType -> item.category
         category == null -> categoriesFor(type).first().key
@@ -445,7 +452,9 @@ internal fun EditTransactionDialog(
                         }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(8.dp))
+                EditValueRow("日期", editDateLabel(occurredAt)) { showEditDatePicker = true }
+                Spacer(Modifier.height(8.dp))
                 EditValueRow("消费备注", title.ifBlank { "未填写" }) {
                     draft = title
                     editTarget = "title"
@@ -492,7 +501,7 @@ internal fun EditTransactionDialog(
                 confirmText = "保存",
                 onCancel = onDismiss,
                 onConfirm = {
-                    if (valid) onSave(title.ifBlank { effectiveCategory }, amount, note, effectiveCategory, type)
+                    if (valid) onSave(title.ifBlank { effectiveCategory }, amount, note, effectiveCategory, type, occurredAt)
                 },
                 confirmColor = if (type == TransactionType.EXPENSE) Coral else Mint,
                 enabled = valid
@@ -500,6 +509,25 @@ internal fun EditTransactionDialog(
         },
         dismissButton = {}
     )
+
+    if (showEditDatePicker) {
+        LedgerDatePickerDialog(
+            initialMillis = occurredAt,
+            onDismiss = { showEditDatePicker = false },
+            onConfirm = { millis ->
+                val selected = Calendar.getInstance().apply { timeInMillis = millis }
+                val timeSource = Calendar.getInstance().apply { timeInMillis = occurredAt }
+                occurredAt = Calendar.getInstance().apply {
+                    set(selected.get(Calendar.YEAR), selected.get(Calendar.MONTH), selected.get(Calendar.DAY_OF_MONTH))
+                    set(Calendar.HOUR_OF_DAY, timeSource.get(Calendar.HOUR_OF_DAY))
+                    set(Calendar.MINUTE, timeSource.get(Calendar.MINUTE))
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                showEditDatePicker = false
+            }
+        )
+    }
 
     val expanded = categoriesFor(type).firstOrNull { it.key == expandedCategory }
     if (expanded != null) {
@@ -716,4 +744,10 @@ private fun EditCategoryTile(
             overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+private fun editDateLabel(millis: Long): String {
+    val locale = if (com.ledger.app.ui.i18n.I18n.isChinese) Locale.CHINA else Locale.US
+    val pattern = if (com.ledger.app.ui.i18n.I18n.isChinese) "yyyy年M月d日" else "MMM d, yyyy"
+    return SimpleDateFormat(pattern, locale).format(Date(millis))
 }

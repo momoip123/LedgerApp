@@ -147,13 +147,13 @@ class ScreenShotTest {
 
     @Test
     fun home() {
-        compose.setContent { LedgerTheme { Shell(BottomTab.HOME) { HomeScreen(sampleState(), {}, {}, { _, _, _, _, _, _ -> }) } } }
+        compose.setContent { LedgerTheme { Shell(BottomTab.HOME) { HomeScreen(sampleState(), {}, {}, { _, _, _, _, _, _, _ -> }) } } }
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/01-home.png")
     }
 
     @Test
     fun homeTop() {
-        compose.setContent { LedgerTheme { Shell(BottomTab.HOME, scrolled = false) { HomeScreen(sampleState(), {}, {}, { _, _, _, _, _, _ -> }) } } }
+        compose.setContent { LedgerTheme { Shell(BottomTab.HOME, scrolled = false) { HomeScreen(sampleState(), {}, {}, { _, _, _, _, _, _, _ -> }) } } }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/01-home-top.png")
     }
@@ -166,7 +166,7 @@ class ScreenShotTest {
     fun homeTw() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         I18n.set(ctx, AppLanguage.ZH_TW)
-        compose.setContent { LedgerTheme { Shell(BottomTab.HOME) { HomeScreen(sampleState(), {}, {}, { _, _, _, _, _, _ -> }) } } }
+        compose.setContent { LedgerTheme { Shell(BottomTab.HOME) { HomeScreen(sampleState(), {}, {}, { _, _, _, _, _, _, _ -> }) } } }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/13-home-tw.png")
         I18n.set(ctx, AppLanguage.ZH)
@@ -221,7 +221,7 @@ class ScreenShotTest {
 
     @Test
     fun bills() {
-        compose.setContent { LedgerTheme { Shell(BottomTab.STATS) { BillsStatsScreen(sampleState(), { _, _, _, _, _, _ -> }, {}) } } }
+        compose.setContent { LedgerTheme { Shell(BottomTab.STATS) { BillsStatsScreen(sampleState(), { _, _, _, _, _, _, _ -> }, {}) } } }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/12-bills.png")
     }
@@ -231,7 +231,7 @@ class ScreenShotTest {
         compose.setContent {
             LedgerTheme {
                 Shell(BottomTab.HOME) {
-                    BillsStatsScreen(sampleState(), { _, _, _, _, _, _ -> }, {}, initialTab = 0, showTabSwitch = false)
+                    BillsStatsScreen(sampleState(), { _, _, _, _, _, _, _ -> }, {}, initialTab = 0, showTabSwitch = false)
                 }
             }
         }
@@ -258,7 +258,7 @@ class ScreenShotTest {
         compose.setContent {
             LedgerTheme {
                 Shell(BottomTab.STATS) {
-                    BillsStatsScreen(sampleState(), { _, _, _, _, _, _ -> }, {})
+                    BillsStatsScreen(sampleState(), { _, _, _, _, _, _, _ -> }, {})
                 }
             }
         }
@@ -275,7 +275,7 @@ class ScreenShotTest {
         compose.setContent {
             LedgerTheme {
                 Shell(BottomTab.STATS) {
-                    BillsStatsScreen(sampleState(), { _, _, _, _, _, _ -> }, {})
+                    BillsStatsScreen(sampleState(), { _, _, _, _, _, _, _ -> }, {})
                 }
             }
         }
@@ -475,7 +475,7 @@ class ScreenShotTest {
     fun arabicHome() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         I18n.set(ctx, AppLanguage.AR)
-        compose.setContent { LedgerTheme { Shell(BottomTab.HOME) { HomeScreen(sampleState(), {}, {}, { _, _, _, _, _, _ -> }) } } }
+        compose.setContent { LedgerTheme { Shell(BottomTab.HOME) { HomeScreen(sampleState(), {}, {}, { _, _, _, _, _, _, _ -> }) } } }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/48-arabic-home.png")
         I18n.set(ctx, AppLanguage.ZH)
