@@ -281,20 +281,119 @@ object BillFileIO {
     }
 
     fun readXlsx(input: InputStream): List<List<String>> {
+        val bytes = input.readBytes()
+        val central = runCatching { readXlsxFromCentralDirectory(bytes) }.getOrNull()
+        if (central != null && central.first.isNotEmpty()) {
+            val shared = central.second?.let { parseSharedStrings(it) } ?: emptyList()
+            val parsed = runCatching { parseSheet(central.first, shared) }.getOrDefault(emptyList())
+            if (parsed.isNotEmpty()) return parsed
+        }
+        return readXlsxFromStream(bytes)
+    }
+
+    private fun readXlsxFromStream(bytes: ByteArray): List<List<String>> {
         var sheetXml: String? = null
         var sharedXml: String? = null
-        ZipInputStream(input).use { zip ->
+        ZipInputStream(java.io.ByteArrayInputStream(bytes)).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
                 val name = entry.name
-                if (name == "xl/worksheets/sheet1.xml") sheetXml = zip.readBytes().toString(Charsets.UTF_8)
-                if (name == "xl/sharedStrings.xml") sharedXml = zip.readBytes().toString(Charsets.UTF_8)
-                entry = zip.nextEntry
+                if (name.startsWith("xl/worksheets/") && name.endsWith(".xml")) {
+                    val entryBytes = readZipEntrySafely(zip)
+                    if (entryBytes.isNotEmpty()) sheetXml = entryBytes.toString(Charsets.UTF_8)
+                } else if (name == "xl/sharedStrings.xml") {
+                    val entryBytes = readZipEntrySafely(zip)
+                    if (entryBytes.isNotEmpty()) sharedXml = entryBytes.toString(Charsets.UTF_8)
+                }
+                entry = runCatching { zip.nextEntry }.getOrNull()
             }
         }
         val sheet = sheetXml ?: return emptyList()
         val shared = sharedXml?.let { parseSharedStrings(it) } ?: emptyList()
         return parseSheet(sheet, shared)
+    }
+
+    /**
+     * 不依赖本地条目头里的 size，直接从 ZIP 中央目录取出工作表与共享字符串。
+     * 可兼容把本地 size 写成 0、只有中央目录 size 正确的外部分账文件。
+     */
+    private fun readXlsxFromCentralDirectory(bytes: ByteArray): Pair<String, String?>? {
+        val eocd = (bytes.size - 22 downTo maxOf(0, bytes.size - 22 - 0xFFFF))
+            .firstOrNull { offset -> u32(bytes, offset) == 0x06054b50L } ?: return null
+        val centralOffset = u32(bytes, eocd + 16).toInt()
+        var pointer = centralOffset
+        var sheetXml: String? = null
+        var sharedXml: String? = null
+        while (pointer + 46 <= bytes.size && u32(bytes, pointer) == 0x02014b50L) {
+            val method = u16(bytes, pointer + 10)
+            val compressedSize = u32(bytes, pointer + 20).toLong()
+            val nameLength = u16(bytes, pointer + 28)
+            val extraLength = u16(bytes, pointer + 30)
+            val commentLength = u16(bytes, pointer + 32)
+            val localOffset = u32(bytes, pointer + 42).toInt()
+            val name = String(bytes, pointer + 46, nameLength, Charsets.UTF_8)
+            val isSheet = name.startsWith("xl/worksheets/") && name.endsWith(".xml")
+            val isShared = name == "xl/sharedStrings.xml"
+            if ((isSheet || isShared) && compressedSize != 0xFFFFFFFFL) {
+                val start = localOffset + 30 + u16(bytes, localOffset + 26) + u16(bytes, localOffset + 28)
+                if (start >= 0 && start + compressedSize <= bytes.size) {
+                    val raw = bytes.copyOfRange(start, (start + compressedSize).toInt())
+                    val content = if (method == 0) raw else inflateRaw(raw) ?: ByteArray(0)
+                    if (content.isNotEmpty()) {
+                        if (isSheet) sheetXml = content.toString(Charsets.UTF_8)
+                        else sharedXml = content.toString(Charsets.UTF_8)
+                    }
+                }
+            }
+            pointer += 46 + nameLength + extraLength + commentLength
+        }
+        return sheetXml?.let { it to sharedXml }
+    }
+
+    private fun inflateRaw(data: ByteArray): ByteArray? = runCatching {
+        val inflater = java.util.zip.Inflater(true)
+        try {
+            inflater.setInput(data)
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (!inflater.finished()) {
+                val count = inflater.inflate(buffer)
+                if (count == 0) {
+                    if (inflater.needsInput() || inflater.needsDictionary()) break
+                } else out.write(buffer, 0, count)
+            }
+            out.toByteArray()
+        } finally {
+            inflater.end()
+        }
+    }.getOrNull()
+
+    private fun u16(bytes: ByteArray, offset: Int): Int {
+        if (offset + 2 > bytes.size) return 0
+        return (bytes[offset].toInt() and 0xFF) or ((bytes[offset + 1].toInt() and 0xFF) shl 8)
+    }
+
+    private fun u32(bytes: ByteArray, offset: Int): Long {
+        if (offset + 4 > bytes.size) return 0
+        return (bytes[offset].toLong() and 0xFF) or
+            ((bytes[offset + 1].toLong() and 0xFF) shl 8) or
+            ((bytes[offset + 2].toLong() and 0xFF) shl 16) or
+            ((bytes[offset + 3].toLong() and 0xFF) shl 24)
+    }
+
+    private fun readZipEntrySafely(zip: ZipInputStream): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        try {
+            while (true) {
+                val read = zip.read(buffer)
+                if (read < 0) break
+                out.write(buffer, 0, read)
+            }
+        } catch (_: java.util.zip.ZipException) {
+            // 有些文件把本地条目 size 写成 0，实际数据已完整解压，这里保留已读内容
+        }
+        return out.toByteArray()
     }
 
     private fun parseSharedStrings(xml: String): List<String> {
