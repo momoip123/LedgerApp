@@ -329,10 +329,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun symbolFor(code: String, custom: List<CurrencyInfo>): String =
         currencyRepo.symbolFor(code, custom)
 
-    fun exportBills(uri: Uri, format: Int, onDone: (Boolean) -> Unit) {
+    fun exportBills(uri: Uri, format: Int, startMillis: Long, endMillis: Long, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
             val ok = runCatching {
-                val rows: List<TransactionEntity> = transactions.transactions.first()
+                val rows: List<TransactionEntity> = transactions.transactions.first().filter {
+                    it.occurredAt in startMillis..endMillis
+                }
                 val data = mutableListOf<List<String>>()
                 data.add(BillFileIO.HEADER)
                 val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)

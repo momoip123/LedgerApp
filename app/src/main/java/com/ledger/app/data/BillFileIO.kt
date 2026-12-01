@@ -25,6 +25,7 @@ object BillFileIO {
         rows.forEach { row ->
             sb.append(row.joinToString(",") { csvCell(it) }).append("\r\n")
         }
+        out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
         out.write(sb.toString().toByteArray(Charsets.UTF_8))
         out.flush()
     }
@@ -61,7 +62,13 @@ object BillFileIO {
         val pageWidth = 842
         val pageHeight = 595
         val margin = 28f
-        val columns = floatArrayOf(28f, 116f, 166f, 320f, 408f, 468f, 520f, 640f)
+        val widths = floatArrayOf(68f, 38f, 76f, 172f, 56f, 40f, 74f, 262f)
+        val columns = FloatArray(widths.size)
+        var cursor = margin
+        widths.forEachIndexed { index, width ->
+            columns[index] = cursor
+            cursor += width
+        }
         val headerPaint = android.graphics.Paint().apply {
             isAntiAlias = true
             textSize = 9.5f
@@ -85,44 +92,74 @@ object BillFileIO {
             color = android.graphics.Color.rgb(215, 225, 238)
             strokeWidth = 0.7f
         }
-        val rowsPerPage = 24
-        val dataRows = rows.drop(1)
-        val pageCount = maxOf(1, (dataRows.size + rowsPerPage - 1) / rowsPerPage)
-        fun fit(text: String, paint: android.graphics.Paint, width: Float): String {
-            if (paint.measureText(text) <= width) return text
-            var end = text.length
-            while (end > 0 && paint.measureText(text.substring(0, end) + "…") > width) end--
-            return text.substring(0, end) + "…"
-        }
-        try {
-            for (pageIndex in 0 until pageCount) {
-                val page = document.startPage(
-                    android.graphics.pdf.PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageIndex + 1).create()
-                )
-                val canvas = page.canvas
-                canvas.drawColor(android.graphics.Color.WHITE)
-                canvas.drawText("账单明细", margin, 34f, titlePaint)
-                var y = 58f
-                columns.forEachIndexed { index, x ->
-                    val width = if (index < columns.lastIndex) columns[index + 1] - x - 4f else pageWidth - x - margin
-                    canvas.drawText(fit(rows.first().getOrElse(index) { "" }, headerPaint, width), x, y, headerPaint)
-                }
-                y += 5f
-                canvas.drawLine(margin, y, pageWidth - margin, y, linePaint)
-                y += 15f
-                val start = 1 + pageIndex * rowsPerPage
-                val end = minOf(start + rowsPerPage, rows.size)
-                for (r in start until end) {
-                    val row = rows[r]
-                    columns.forEachIndexed { index, x ->
-                        val width = if (index < columns.lastIndex) columns[index + 1] - x - 4f else pageWidth - x - margin
-                        canvas.drawText(fit(row.getOrElse(index) { "" }, bodyPaint, width), x, y, bodyPaint)
-                    }
-                    y += 18f
-                }
-                canvas.drawText("第 ${pageIndex + 1} / $pageCount 页", pageWidth - 110f, pageHeight - 18f, bodyPaint)
-                document.finishPage(page)
+        val bodyLineHeight = 12f
+        val headerLineHeight = 12.5f
+
+        fun wrapText(text: String, paint: android.graphics.Paint, width: Float): List<String> {
+            if (text.isBlank()) return listOf("")
+            val lines = mutableListOf<String>()
+            var start = 0
+            while (start < text.length) {
+                val count = paint.breakText(text, start, text.length, true, width, null)
+                val step = if (count <= 0) 1 else count
+                lines += text.substring(start, start + step)
+                start += step
             }
+            return lines
+        }
+
+        val headerLines = rows.firstOrNull()?.mapIndexed { index, value ->
+            wrapText(value, headerPaint, widths[index] - 6f)
+        } ?: emptyList()
+        val headerHeight = (headerLines.maxOfOrNull { it.size } ?: 1) * headerLineHeight + 8f
+
+        var pageIndex = 1
+        var page = document.startPage(
+            android.graphics.pdf.PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageIndex).create()
+        )
+        var canvas = page.canvas
+        fun startPage() {
+            canvas.drawColor(android.graphics.Color.WHITE)
+            canvas.drawText("账单明细", margin, 32f, titlePaint)
+            var y = 54f
+            headerLines.forEachIndexed { columnIndex, lines ->
+                lines.forEachIndexed { lineIndex, line ->
+                    canvas.drawText(line, columns[columnIndex], y + lineIndex * headerLineHeight, headerPaint)
+                }
+            }
+            y += headerHeight
+            canvas.drawLine(margin, y, pageWidth - margin, y, linePaint)
+        }
+        startPage()
+        var y = 54f + headerHeight + 8f
+
+        rows.drop(1).forEach { row ->
+            val cellLines = row.indices.map { index ->
+                wrapText(row.getOrElse(index) { "" }, bodyPaint, widths[index] - 6f)
+            }
+            val lineCount = maxOf(1, cellLines.maxOfOrNull { it.size } ?: 1)
+            val rowHeight = lineCount * bodyLineHeight + 5f
+            if (y + rowHeight > pageHeight - 26f) {
+                canvas.drawText("第 $pageIndex 页", pageWidth - margin - 50f, pageHeight - 14f, bodyPaint)
+                document.finishPage(page)
+                pageIndex++
+                page = document.startPage(
+                    android.graphics.pdf.PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageIndex).create()
+                )
+                canvas = page.canvas
+                startPage()
+                y = 54f + headerHeight + 8f
+            }
+            cellLines.forEachIndexed { columnIndex, lines ->
+                lines.forEachIndexed { lineIndex, line ->
+                    canvas.drawText(line, columns[columnIndex], y + lineIndex * bodyLineHeight, bodyPaint)
+                }
+            }
+            y += rowHeight
+        }
+        canvas.drawText("第 $pageIndex 页", pageWidth - margin - 50f, pageHeight - 14f, bodyPaint)
+        document.finishPage(page)
+        try {
             document.writeTo(out)
             out.flush()
         } finally {
@@ -164,7 +201,18 @@ object BillFileIO {
     private fun buildSheet(rows: List<List<String>>): String {
         val sb = StringBuilder()
         sb.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-        sb.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
+        sb.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>""")
+        val columnCount = rows.maxOfOrNull { it.size } ?: 0
+        for (c in 0 until columnCount) {
+            val maxChars = rows.maxOfOrNull { row ->
+                row.getOrNull(c)?.let { value ->
+                    value.fold(0) { total, ch -> total + if (ch.code > 255) 2 else 1 }
+                } ?: 0
+            } ?: 0
+            val width = (maxChars + 3).coerceIn(10, 120)
+            sb.append("<col min=\"${c + 1}\" max=\"${c + 1}\" width=\"$width\" customWidth=\"1\"/>")
+        }
+        sb.append("</cols><sheetData>")
         rows.forEachIndexed { r, row ->
             sb.append("<row r=\"${r + 1}\">")
             row.forEachIndexed { c, value ->

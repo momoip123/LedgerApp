@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,7 +63,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledger.app.ui.LedgerState
+import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.ui.components.LedgerCard
+import com.ledger.app.ui.components.LedgerDatePickerDialog
 import com.ledger.app.ui.glass.GlassCard
 import com.ledger.app.ui.components.TopContentInset
 import com.ledger.app.ui.components.LanguageDialog
@@ -79,6 +82,10 @@ import com.ledger.app.ui.theme.Navy
 import com.ledger.app.ui.theme.Purple
 import com.ledger.app.ui.theme.Slate
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import com.ledger.app.ui.theme.SurfaceWhite
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -90,7 +97,7 @@ import com.ledger.app.ui.glass.GlassPerformance
 fun ProfileScreen(
     state: LedgerState,
     onOpenCurrency: () -> Unit,
-    onExport: (Int) -> Unit,
+    onExport: (Int, Long, Long) -> Unit,
     onImport: (Boolean) -> Unit,
     onReminderToggle: (Boolean) -> Unit,
     onSaveRateApis: (List<RateApiEndpoint>) -> Unit = {},
@@ -187,12 +194,11 @@ fun ProfileScreen(
         }
 
         if (exportDialog) {
-            BillFormatDialog(
-                title = "导出账单",
-                hint = "选择文件格式，随后在系统文件选择器里选保存位置",
-                onPick = { format ->
+            ExportBillDialog(
+                transactions = state.transactions,
+                onPick = { format, startMillis, endMillis ->
                     exportDialog = false
-                    onExport(format)
+                    onExport(format, startMillis, endMillis)
                 },
                 onDismiss = { exportDialog = false }
             )
@@ -711,6 +717,250 @@ private fun ApiInputField(
                 inner()
             }
         )
+    }
+}
+
+private enum class ExportPeriod(val label: String) { WEEK("周报"), MONTH("月报"), YEAR("年报"), CUSTOM("自定义") }
+
+@Composable
+private fun ExportBillDialog(
+    transactions: List<TransactionEntity>,
+    onPick: (Int, Long, Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val calendar = remember { Calendar.getInstance() }
+    val latestCal = remember(transactions) {
+        transactions.maxOfOrNull { it.occurredAt }?.let { Calendar.getInstance().apply { timeInMillis = it } }
+    }
+    val earliestCal = remember(transactions) {
+        transactions.minOfOrNull { it.occurredAt }?.let { Calendar.getInstance().apply { timeInMillis = it } }
+    }
+    var period by remember { mutableStateOf(ExportPeriod.MONTH) }
+    var weekAnchor by remember { mutableLongStateOf(latestCal?.timeInMillis ?: System.currentTimeMillis()) }
+    var year by remember(latestCal) { mutableIntStateOf(latestCal?.get(Calendar.YEAR) ?: calendar.get(Calendar.YEAR)) }
+    var month by remember(latestCal) { mutableIntStateOf(latestCal?.get(Calendar.MONTH) ?: calendar.get(Calendar.MONTH)) }
+    var customStart by remember { mutableLongStateOf(0L) }
+    var customEnd by remember { mutableLongStateOf(0L) }
+    var editingField by remember { mutableStateOf<Int?>(null) }
+
+    val earliestMonthIndex = (earliestCal ?: latestCal ?: calendar).let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
+    val latestMonthIndex = (latestCal ?: calendar).let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
+    val earliestYear = (earliestCal ?: calendar).get(Calendar.YEAR)
+    val latestYear = (latestCal ?: calendar).get(Calendar.YEAR)
+    val todayEnd = remember { Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
+    }.timeInMillis }
+
+    val range: Pair<Long, Long> = remember(period, year, month, weekAnchor, customStart, customEnd) {
+        when (period) {
+            ExportPeriod.WEEK -> {
+                val end = Calendar.getInstance().apply {
+                    timeInMillis = weekAnchor
+                    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
+                }
+                val start = (end.clone() as Calendar).apply {
+                    add(Calendar.DAY_OF_YEAR, -6)
+                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                }
+                start.timeInMillis to end.timeInMillis
+            }
+            ExportPeriod.MONTH -> {
+                val start = Calendar.getInstance().apply {
+                    clear(); set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, 1)
+                }
+                val end = (start.clone() as Calendar).apply {
+                    set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+                    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
+                }
+                start.timeInMillis to end.timeInMillis
+            }
+            ExportPeriod.YEAR -> {
+                val start = Calendar.getInstance().apply {
+                    clear(); set(Calendar.YEAR, year); set(Calendar.MONTH, Calendar.JANUARY); set(Calendar.DAY_OF_MONTH, 1)
+                }
+                val end = (start.clone() as Calendar).apply {
+                    add(Calendar.YEAR, 1); add(Calendar.MILLISECOND, -1)
+                }
+                start.timeInMillis to end.timeInMillis
+            }
+            ExportPeriod.CUSTOM -> if (customStart > 0L && customEnd >= customStart) {
+                customStart to customEnd
+            } else {
+                val end = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
+                }
+                val start = (end.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -29) }
+                start.timeInMillis to end.timeInMillis
+            }
+        }
+    }
+
+    val rangeLabel = when (period) {
+        ExportPeriod.WEEK, ExportPeriod.CUSTOM -> {
+            val fmt = SimpleDateFormat("M/d", Locale.CHINA)
+            "${fmt.format(Date(range.first))} - ${fmt.format(Date(range.second))}"
+        }
+        ExportPeriod.MONTH -> "${year}年${month + 1}月"
+        ExportPeriod.YEAR -> "${year}年"
+    }
+
+    fun shiftWeek(delta: Int) {
+        val target = Calendar.getInstance().apply { timeInMillis = weekAnchor; add(Calendar.DAY_OF_YEAR, delta * 7) }
+        val minAnchor = earliestCal?.let { cal ->
+            (cal.clone() as Calendar).apply {
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                add(Calendar.DAY_OF_YEAR, 6)
+            }
+        }
+        val maxAnchor = latestCal?.let { cal ->
+            (cal.clone() as Calendar).apply {
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+        }
+        val next = when {
+            minAnchor != null && target.before(minAnchor) -> minAnchor
+            maxAnchor != null && target.after(maxAnchor) -> maxAnchor
+            else -> target
+        }
+        weekAnchor = next.timeInMillis
+    }
+
+    fun shiftMonth(delta: Int) {
+        val current = year * 12 + month
+        val target = (current + delta).coerceIn(earliestMonthIndex, latestMonthIndex)
+        year = target / 12
+        month = target % 12
+    }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = LedgerGlass.dialogSurface,
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("导出账单", color = Navy, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
+                Text("选择统计周期和文件格式，仅导出该日期范围内的账单", fontSize = 12.sp, color = Slate, lineHeight = 18.sp)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ExportPeriod.entries.forEach { p ->
+                        val active = p == period
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (active) Blue else AppBg)
+                                .clickable {
+                                    period = p
+                                    if (p == ExportPeriod.WEEK) {
+                                        weekAnchor = latestCal?.timeInMillis ?: System.currentTimeMillis()
+                                    }
+                                    if (p == ExportPeriod.CUSTOM && (customStart <= 0L || customEnd <= 0L)) {
+                                        customStart = range.first
+                                        customEnd = range.second
+                                    }
+                                }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(p.label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (active) Color.White else Slate)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (period == ExportPeriod.CUSTOM) {
+                    ExportDateField("起始日期", customStart.takeIf { it > 0 } ?: range.first) { editingField = 0 }
+                    Spacer(Modifier.height(8.dp))
+                    ExportDateField("终止日期", customEnd.takeIf { it > 0 } ?: range.second) { editingField = 1 }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(AppBg).padding(vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("‹", fontSize = 20.sp, color = Slate, modifier = Modifier.clickable {
+                            when (period) {
+                                ExportPeriod.WEEK -> shiftWeek(-1)
+                                ExportPeriod.MONTH -> shiftMonth(-1)
+                                else -> if (year > earliestYear) year -= 1
+                            }
+                        }.padding(horizontal = 12.dp))
+                        Text(
+                            rangeLabel,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Navy,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("›", fontSize = 20.sp, color = Slate, modifier = Modifier.clickable {
+                            when (period) {
+                                ExportPeriod.WEEK -> shiftWeek(1)
+                                ExportPeriod.MONTH -> shiftMonth(1)
+                                else -> if (year < latestYear) year += 1
+                            }
+                        }.padding(horizontal = 12.dp))
+                    }
+                }
+                val rangeCount = remember(range, transactions) {
+                    transactions.count { it.occurredAt in range.first..range.second }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("范围内共 $rangeCount 笔账单", fontSize = 11.sp, color = Slate)
+                Spacer(Modifier.height(14.dp))
+                Text("文件格式", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+                Spacer(Modifier.height(8.dp))
+                FormatOption("CSV 表格", "纯文本 .csv · 体积小，兼容各种表格软件") { onPick(0, range.first, range.second) }
+                Spacer(Modifier.height(8.dp))
+                FormatOption("Excel 工作簿", "标准 .xlsx · 已按内容自动加宽列宽") { onPick(1, range.first, range.second) }
+                Spacer(Modifier.height(8.dp))
+                FormatOption("PDF 文档", "适合打印和分享的 .pdf · 标题和内容自动换行") { onPick(2, range.first, range.second) }
+            }
+        },
+        confirmButton = { DialogSinglePill(text = "取消", onClick = onDismiss) }
+    )
+
+    when (editingField) {
+        0 -> LedgerDatePickerDialog(
+            initialMillis = customStart.takeIf { it > 0 } ?: range.first,
+            onDismiss = { editingField = null },
+            onConfirm = { millis ->
+                customStart = millis
+                if (customEnd <= 0L || customEnd < customStart) customEnd = todayEnd
+                editingField = null
+            }
+        )
+        1 -> LedgerDatePickerDialog(
+            initialMillis = customEnd.takeIf { it > 0 } ?: range.second,
+            onDismiss = { editingField = null },
+            onConfirm = { millis ->
+                customEnd = Calendar.getInstance().apply {
+                    timeInMillis = millis
+                    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
+                }.timeInMillis
+                if (customStart <= 0L || customStart > customEnd) customStart = millis
+                editingField = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun ExportDateField(label: String, millis: Long, onClick: () -> Unit) {
+    val text = SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(Date(millis))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(AppBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, fontSize = 10.sp, color = Slate)
+            Spacer(Modifier.height(3.dp))
+            Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Navy)
+        }
+        Icon(Icons.Filled.ChevronRight, contentDescription = label, tint = Slate, modifier = Modifier.size(16.dp))
     }
 }
 
