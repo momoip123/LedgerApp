@@ -84,7 +84,11 @@ import com.ledger.app.data.model.TransactionType
 import com.ledger.app.data.model.categoryOf
 import com.ledger.app.ui.LedgerState
 import com.ledger.app.ui.components.LedgerDateRangeFieldsDialog
-import com.ledger.app.ui.components.LedgerDatePickerDialog
+import com.ledger.app.ui.components.LedgerMonthPickerDialog
+import com.ledger.app.ui.components.LedgerWeekPickerDialog
+import com.ledger.app.ui.components.LedgerYearPickerDialog
+import com.ledger.app.ui.components.weekEndSunday
+import com.ledger.app.ui.components.weekStartMonday
 import com.ledger.app.ui.theme.Navy
 import com.ledger.app.ui.theme.Slate
 import com.ledger.app.ui.theme.glassPanel
@@ -225,15 +229,8 @@ fun StatsScreen(
     val range: Pair<Long, Long> = remember(period, year, month, weekAnchor, customStart, customEnd) {
         when (period) {
             ReportPeriod.WEEK -> {
-                val end = Calendar.getInstance().apply {
-                    timeInMillis = weekAnchor
-                    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
-                }
-                val start = (end.clone() as Calendar).apply {
-                    add(Calendar.DAY_OF_YEAR, -6)
-                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                }
-                start.timeInMillis to end.timeInMillis
+                val start = weekStartMonday(weekAnchor)
+                start to weekEndSunday(start)
             }
             ReportPeriod.MONTH -> {
                 val start = anchorCal.timeInMillis
@@ -470,28 +467,46 @@ fun StatsScreen(
     }
 
     if (showDatePicker) {
-        val initialMillis = when (period) {
-            ReportPeriod.WEEK -> weekAnchor
-            ReportPeriod.MONTH -> anchorCal.timeInMillis
-            else -> (anchorCal.clone() as Calendar).apply { set(Calendar.MONTH, Calendar.JANUARY); set(Calendar.DAY_OF_MONTH, 1) }.timeInMillis
-        }
-        LedgerDatePickerDialog(
-            initialMillis = initialMillis,
-            onDismiss = { showDatePicker = false },
-            onConfirm = { millis ->
-                val cal = Calendar.getInstance().apply { timeInMillis = millis }
-                when (period) {
-                    ReportPeriod.WEEK -> weekAnchor = millis
-                    ReportPeriod.MONTH -> {
-                        year = cal.get(Calendar.YEAR)
-                        month = cal.get(Calendar.MONTH)
+        when (period) {
+            ReportPeriod.WEEK -> {
+                val now = remember { System.currentTimeMillis() }
+                val earliestWeek = weekStartMonday(earliestRecordCal?.timeInMillis ?: now)
+                val latestWeek = weekStartMonday(latestRecordCal?.timeInMillis ?: now)
+                LedgerWeekPickerDialog(
+                    initialWeekStart = weekStartMonday(weekAnchor),
+                    earliestWeekStart = earliestWeek,
+                    latestWeekStart = latestWeek,
+                    onDismiss = { showDatePicker = false },
+                    onConfirm = { start ->
+                        weekAnchor = start
+                        showDatePicker = false
                     }
-                    ReportPeriod.YEAR -> year = cal.get(Calendar.YEAR)
-                    else -> Unit
-                }
-                showDatePicker = false
+                )
             }
-        )
+            ReportPeriod.MONTH -> LedgerMonthPickerDialog(
+                initialYear = year,
+                initialMonth = month,
+                earliestYear = earliestYear,
+                latestYear = latestYear,
+                onDismiss = { showDatePicker = false },
+                onConfirm = { y, m ->
+                    year = y
+                    month = m
+                    showDatePicker = false
+                }
+            )
+            ReportPeriod.YEAR -> LedgerYearPickerDialog(
+                initialYear = year,
+                earliestYear = earliestYear,
+                latestYear = latestYear,
+                onDismiss = { showDatePicker = false },
+                onConfirm = { y ->
+                    year = y
+                    showDatePicker = false
+                }
+            )
+            else -> Unit
+        }
     }
     if (showRangePicker) {
         LedgerDateRangeFieldsDialog(

@@ -70,6 +70,11 @@ import com.ledger.app.ui.LedgerState
 import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.ui.components.LedgerCard
 import com.ledger.app.ui.components.LedgerDatePickerDialog
+import com.ledger.app.ui.components.LedgerMonthPickerDialog
+import com.ledger.app.ui.components.LedgerWeekPickerDialog
+import com.ledger.app.ui.components.LedgerYearPickerDialog
+import com.ledger.app.ui.components.weekEndSunday
+import com.ledger.app.ui.components.weekStartMonday
 import com.ledger.app.ui.glass.GlassCard
 import com.ledger.app.ui.components.TopContentInset
 import com.ledger.app.ui.components.LanguageDialog
@@ -769,15 +774,8 @@ private fun ExportBillDialog(
     val range: Pair<Long, Long> = remember(period, year, month, weekAnchor, customStart, customEnd) {
         when (period) {
             ExportPeriod.WEEK -> {
-                val end = Calendar.getInstance().apply {
-                    timeInMillis = weekAnchor
-                    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
-                }
-                val start = (end.clone() as Calendar).apply {
-                    add(Calendar.DAY_OF_YEAR, -6)
-                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                }
-                start.timeInMillis to end.timeInMillis
+                val start = weekStartMonday(weekAnchor)
+                start to weekEndSunday(start)
             }
             ExportPeriod.MONTH -> {
                 val start = Calendar.getInstance().apply {
@@ -935,33 +933,44 @@ private fun ExportBillDialog(
         )
     }
     if (showPeriodPicker) {
-        val initialMillis = when (period) {
-            ExportPeriod.WEEK -> weekAnchor
-            ExportPeriod.MONTH -> Calendar.getInstance().apply {
-                clear(); set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, 1)
-            }.timeInMillis
-            ExportPeriod.YEAR -> Calendar.getInstance().apply {
-                clear(); set(Calendar.YEAR, year); set(Calendar.MONTH, Calendar.JANUARY); set(Calendar.DAY_OF_MONTH, 1)
-            }.timeInMillis
-            else -> System.currentTimeMillis()
-        }
-        LedgerDatePickerDialog(
-            initialMillis = initialMillis,
-            onDismiss = { showPeriodPicker = false },
-            onConfirm = { millis ->
-                val cal = Calendar.getInstance().apply { timeInMillis = millis }
-                when (period) {
-                    ExportPeriod.WEEK -> weekAnchor = millis
-                    ExportPeriod.MONTH -> {
-                        year = cal.get(Calendar.YEAR)
-                        month = cal.get(Calendar.MONTH)
+        when (period) {
+            ExportPeriod.WEEK -> {
+                val now = System.currentTimeMillis()
+                LedgerWeekPickerDialog(
+                    initialWeekStart = weekStartMonday(weekAnchor),
+                    earliestWeekStart = weekStartMonday(earliestCal?.timeInMillis ?: now),
+                    latestWeekStart = weekStartMonday(latestCal?.timeInMillis ?: now),
+                    onDismiss = { showPeriodPicker = false },
+                    onConfirm = { start ->
+                        weekAnchor = start
+                        showPeriodPicker = false
                     }
-                    ExportPeriod.YEAR -> year = cal.get(Calendar.YEAR)
-                    else -> Unit
-                }
-                showPeriodPicker = false
+                )
             }
-        )
+            ExportPeriod.MONTH -> LedgerMonthPickerDialog(
+                initialYear = year,
+                initialMonth = month,
+                earliestYear = earliestYear,
+                latestYear = latestYear,
+                onDismiss = { showPeriodPicker = false },
+                onConfirm = { y, m ->
+                    year = y
+                    month = m
+                    showPeriodPicker = false
+                }
+            )
+            ExportPeriod.YEAR -> LedgerYearPickerDialog(
+                initialYear = year,
+                earliestYear = earliestYear,
+                latestYear = latestYear,
+                onDismiss = { showPeriodPicker = false },
+                onConfirm = { y ->
+                    year = y
+                    showPeriodPicker = false
+                }
+            )
+            else -> Unit
+        }
     }
 }
 
