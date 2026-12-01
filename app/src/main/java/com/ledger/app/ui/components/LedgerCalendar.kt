@@ -141,7 +141,17 @@ fun LedgerDatePickerDialog(
                 .verticalScroll(rememberScrollState())
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("选择日期", fontSize = 11.sp, color = Slate, modifier = Modifier.weight(1f))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("选择日期", fontSize = 10.sp, color = Slate)
+                    Spacer(Modifier.height(3.dp))
+                    RawText(
+                        fullDateLabel(selected),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Navy,
+                        maxLines = 1
+                    )
+                }
                 RoundArrow(Icons.Filled.KeyboardArrowLeft) {
                     shiftMonth(year, month, -1) { y, m -> year = y; month = m }
                 }
@@ -150,7 +160,7 @@ fun LedgerDatePickerDialog(
                     shiftMonth(year, month, 1) { y, m -> year = y; month = m }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             WeekHeader()
             CalendarMonth(
                 grid = monthGrid(year, month),
