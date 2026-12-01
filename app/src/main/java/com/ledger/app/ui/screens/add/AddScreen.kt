@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,7 +104,7 @@ fun AddScreen(
 ) {
     val context = LocalContext.current
     var type by remember { mutableStateOf(TransactionType.EXPENSE) }
-    var amount by remember { mutableStateOf("") }
+    var amount by rememberSaveable { mutableStateOf("") }
     var currency by remember { mutableStateOf("CNY") }
     var targetCurrency by remember { mutableStateOf("CNY") }
     var currencyDialogForTarget by remember { mutableStateOf(false) }
@@ -115,7 +116,7 @@ fun AddScreen(
     var occurredAt by remember { mutableStateOf(System.currentTimeMillis()) }
     var currencyDialog by remember { mutableStateOf(false) }
     var dualCurrency by remember { mutableStateOf(false) }
-    var foreignAmount by remember { mutableStateOf("") }
+    var foreignAmount by rememberSaveable { mutableStateOf("") }
     var foreignEdited by remember { mutableStateOf(false) }
     var manualRateText by remember { mutableStateOf("") }
     var showRateEditor by remember { mutableStateOf(false) }
@@ -786,11 +787,10 @@ fun AddScreen(
                 if (currencyDialogForTarget) {
                     targetCurrency = it
                 } else {
+                    // 只改记账币种，不联动外币币种，也不清空已填金额
                     currency = it
-                    // 上面选择什么货币，外币记账就同步换算成什么货币
-                    if (dualCurrency) targetCurrency = it
                 }
-                foreignEdited = false
+                if (currencyDialogForTarget) foreignEdited = false
                 currencyDialog = false
             },
             onDismiss = { currencyDialog = false }
