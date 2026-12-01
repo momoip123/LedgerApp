@@ -166,7 +166,7 @@ fun LedgerDatePickerDialog(
                 grid = monthGrid(year, month),
                 selectedStart = selected,
                 selectedEnd = null,
-                cellHeight = 50.dp,
+                cellHeight = 44.dp,
                 onPick = { selected = it }
             )
             Actions(
@@ -184,8 +184,8 @@ fun LedgerDateRangePickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (Long, Long) -> Unit
 ) {
-    var start by remember(initialStart, initialEnd) { mutableStateOf(if (initialStart > 0) startOfDay(initialStart) else null) }
-    var end by remember(initialStart, initialEnd) { mutableStateOf(if (initialEnd > 0) startOfDay(initialEnd) else null) }
+    var start by remember(initialStart, initialEnd) { mutableStateOf<Long?>(null) }
+    var end by remember(initialStart, initialEnd) { mutableStateOf<Long?>(null) }
     val anchorSource = initialStart.takeIf { it > 0 } ?: System.currentTimeMillis()
     val initialCal = remember(anchorSource) { Calendar.getInstance().apply { timeInMillis = anchorSource } }
     var year by remember(anchorSource) { mutableStateOf(initialCal.get(Calendar.YEAR)) }
@@ -197,12 +197,12 @@ fun LedgerDateRangePickerDialog(
     ) {
         Column(
             modifier = Modifier
-                .width(340.dp)
-                .heightIn(max = 700.dp)
+                .width(350.dp)
+                .heightIn(max = 800.dp)
                 .clip(RoundedCornerShape(28.dp))
                 .background(Brush.linearGradient(listOf(DialogBgTop, DialogBgBottom)))
                 .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(28.dp))
-                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)
+                .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 12.dp)
                 .verticalScroll(rememberScrollState())
         ) {
             val second = nextMonth(year, month)
@@ -210,7 +210,7 @@ fun LedgerDateRangePickerDialog(
             Spacer(Modifier.height(4.dp))
             RawText(
                 rangeHeadline(start, end),
-                fontSize = 18.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = Navy,
                 letterSpacing = (-0.3).sp,
@@ -225,7 +225,7 @@ fun LedgerDateRangePickerDialog(
                 grid = monthGrid(year, month),
                 selectedStart = start,
                 selectedEnd = end,
-                cellHeight = 33.dp
+                cellHeight = 44.dp
             ) { day ->
                 pickRangeDay(day, start, end, onStart = { start = it; end = null }) { s, e ->
                     start = s
@@ -245,7 +245,7 @@ fun LedgerDateRangePickerDialog(
                 grid = monthGrid(second.first, second.second),
                 selectedStart = start,
                 selectedEnd = end,
-                cellHeight = 33.dp
+                cellHeight = 44.dp
             ) { day ->
                 pickRangeDay(day, start, end, onStart = { start = it; end = null }) { s, e ->
                     start = s

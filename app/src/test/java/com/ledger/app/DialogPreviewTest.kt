@@ -2,8 +2,10 @@ package com.ledger.app
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.ledger.app.data.local.TransactionEntity
@@ -133,6 +135,11 @@ class DialogPreviewTest {
                 LedgerDateRangePickerDialog(start, end, onDismiss = {}, onConfirm = { _, _ -> })
             }
         }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("2").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onNode(isDialog()).captureRoboImage("app/app/build/outputs/screenshots/24-date-range-start.png")
+        compose.onAllNodesWithText("1").onLast().performClick()
         compose.waitForIdle()
         compose.onNode(isDialog()).captureRoboImage("app/app/build/outputs/screenshots/24-date-range.png")
     }
