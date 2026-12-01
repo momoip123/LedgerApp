@@ -123,26 +123,28 @@ fun ProfileScreen(
         Spacer(Modifier.height(88.dp))
         LedgerCard {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable { profileDialog = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { profileDialog = true }
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ProfileAvatar(
                     name = state.profileName,
                     avatarIndex = state.profileAvatar,
                     imagePath = state.profileAvatarImage,
-                    size = 44.dp
+                    size = 52.dp
                 )
-                Spacer(Modifier.size(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("个人资料设置", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1A1A1A))
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "${state.profileName} · ${com.ledger.app.ui.i18n.I18n.tr("数据保存在本地")}",
-                        fontSize = 12.sp,
-                        color = Color(0xFF8C8C8C)
-                    )
-                }
-                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color(0xFFC0C0C0), modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(14.dp))
+                Text(
+                    state.profileName.ifBlank { com.ledger.app.ui.i18n.I18n.tr("记账人") },
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF1A1A1A),
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1
+                )
+                Icon(Icons.Filled.ChevronRight, contentDescription = "编辑资料", tint = Color(0xFFC0C0C0), modifier = Modifier.size(16.dp))
             }
         }
 
