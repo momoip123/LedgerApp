@@ -81,6 +81,7 @@ import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.data.model.TransactionType
 import com.ledger.app.data.model.categoryOf
 import com.ledger.app.ui.LedgerState
+import com.ledger.app.ui.components.LedgerDateRangePickerDialog
 import com.ledger.app.ui.theme.Navy
 import com.ledger.app.ui.theme.Slate
 import com.ledger.app.ui.theme.glassPanel
@@ -474,58 +475,18 @@ fun StatsScreen(
     }
 
     if (showRangePicker) {
-        val utcStart = remember(customStart) {
-            val local = Calendar.getInstance().apply { timeInMillis = if (customStart > 0) customStart else System.currentTimeMillis() }
-            Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
-                clear()
-                set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
-            }.timeInMillis
-        }
-        val utcEnd = remember(customEnd) {
-            val local = Calendar.getInstance().apply { timeInMillis = if (customEnd > 0) customEnd else System.currentTimeMillis() }
-            Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
-                clear()
-                set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
-            }.timeInMillis
-        }
-        val rangeState = rememberDateRangePickerState(
-            initialSelectedStartDateMillis = utcStart,
-            initialSelectedEndDateMillis = utcEnd
-        )
-        DatePickerDialog(
-            onDismissRequest = { showRangePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    val startMillis = rangeState.selectedStartDateMillis ?: utcStart
-                    val endMillis = rangeState.selectedEndDateMillis ?: utcEnd
-                    fun toLocal(millis: Long): Long {
-                        val utc = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = millis }
-                        return Calendar.getInstance().apply {
-                            clear()
-                            set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
-                        }.timeInMillis
-                    }
-                    val start = startOfDay(toLocal(startMillis))
-                    val end = endOfDay(toLocal(endMillis))
-                    customStart = minOf(start, end)
-                    customEnd = maxOf(start, end)
-                    period = ReportPeriod.CUSTOM
-                    showRangePicker = false
-                }) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRangePicker = false }) { Text("取消") }
+        LedgerDateRangePickerDialog(
+            initialStart = customStart,
+            initialEnd = customEnd,
+            onDismiss = { showRangePicker = false },
+            onConfirm = { startMillis, endMillis ->
+                customStart = startOfDay(startMillis)
+                customEnd = endOfDay(endMillis)
+                period = ReportPeriod.CUSTOM
+                showRangePicker = false
             }
-        ) {
-            DateRangePicker(
-                state = rangeState,
-                showModeToggle = false,
-                title = null,
-                headline = null
-            )
-        }
-    }
-}
+        )
+    }}
 
 @Composable
 private fun MiniTransactionRow(tx: TransactionEntity, income: Boolean) {

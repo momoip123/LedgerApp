@@ -70,6 +70,7 @@ import com.ledger.app.data.model.nameOf
 import com.ledger.app.data.model.symbolOf
 import com.ledger.app.data.model.formatAmount
 import com.ledger.app.ui.components.CategoryBubble
+import com.ledger.app.ui.components.LedgerDatePickerDialog
 import com.ledger.app.ui.components.CurrencyGridDialog
 import com.ledger.app.ui.components.DialogActionPills
 import com.ledger.app.ui.components.LedgerCard
@@ -755,31 +756,22 @@ fun AddScreen(
     }
 
     if (showDatePicker) {
-        val dpState = rememberDatePickerState(initialSelectedDateMillis = occurredAt)
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    dpState.selectedDateMillis?.let { millis ->
-                        val utc = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = millis }
-                        val now = Calendar.getInstance()
-                        occurredAt = Calendar.getInstance().apply {
-                            set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH))
-                            set(Calendar.HOUR_OF_DAY, now.get(Calendar.HOUR_OF_DAY))
-                            set(Calendar.MINUTE, now.get(Calendar.MINUTE))
-                            set(Calendar.SECOND, 0)
-                            set(Calendar.MILLISECOND, 0)
-                        }.timeInMillis
-                    }
-                    showDatePicker = false
-                }) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("取消") }
+        LedgerDatePickerDialog(
+            initialMillis = occurredAt,
+            onDismiss = { showDatePicker = false },
+            onConfirm = { millis ->
+                val selected = Calendar.getInstance().apply { timeInMillis = millis }
+                val now = Calendar.getInstance()
+                occurredAt = Calendar.getInstance().apply {
+                    set(selected.get(Calendar.YEAR), selected.get(Calendar.MONTH), selected.get(Calendar.DAY_OF_MONTH))
+                    set(Calendar.HOUR_OF_DAY, now.get(Calendar.HOUR_OF_DAY))
+                    set(Calendar.MINUTE, now.get(Calendar.MINUTE))
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                showDatePicker = false
             }
-        ) {
-            DatePicker(state = dpState, showModeToggle = false)
-        }
+        )
     }
 
     if (currencyDialog) {

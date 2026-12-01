@@ -9,6 +9,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.ui.screens.home.EditTransactionDialog
 import com.ledger.app.ui.components.LanguageDialog
+import com.ledger.app.ui.components.LedgerDatePickerDialog
+import com.ledger.app.ui.components.LedgerDateRangePickerDialog
 import androidx.test.core.app.ApplicationProvider
 import com.ledger.app.ui.theme.LedgerTheme
 import org.junit.Rule
@@ -98,6 +100,41 @@ class DialogPreviewTest {
         compose.onNodeWithText("餐饮").performClick()
         compose.waitForIdle()
         compose.onAllNodes(isDialog()).onLast().captureRoboImage("app/app/build/outputs/screenshots/22-edit-subcategory.png")
+    }
+
+
+    @Test
+    fun ledgerDatePicker() {
+        val millis = java.util.Calendar.getInstance().apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 1)
+        }.timeInMillis
+        compose.setContent {
+            LedgerTheme {
+                LedgerDatePickerDialog(millis, onDismiss = {}, onConfirm = {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onNode(isDialog()).captureRoboImage("app/app/build/outputs/screenshots/23-date-picker.png")
+    }
+
+    @Test
+    fun ledgerRangePicker() {
+        val start = java.util.Calendar.getInstance().apply {
+            clear()
+            set(2026, java.util.Calendar.NOVEMBER, 2)
+        }.timeInMillis
+        val end = java.util.Calendar.getInstance().apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 1)
+        }.timeInMillis
+        compose.setContent {
+            LedgerTheme {
+                LedgerDateRangePickerDialog(start, end, onDismiss = {}, onConfirm = { _, _ -> })
+            }
+        }
+        compose.waitForIdle()
+        compose.onNode(isDialog()).captureRoboImage("app/app/build/outputs/screenshots/24-date-range.png")
     }
 
     @Test
