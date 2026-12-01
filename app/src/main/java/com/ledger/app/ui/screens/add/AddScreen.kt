@@ -438,14 +438,7 @@ fun AddScreen(
                             )
                             Text(nameOf(targetCurrency, customCurrencies), fontSize = 11.sp, color = Slate)
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            if (targetRateReady) "已按当日汇率自动填入，可手动改成实际扣款金额"
-                            else "该币种暂无汇率，请先在「我的」配置汇率 API",
-                            fontSize = 10.sp,
-                            color = if (targetRateReady) Slate else com.ledger.app.ui.theme.Coral,
-                            lineHeight = 15.sp
-                        )
+
                     }
                     if (showRateEditor) {
                         var draft by remember { mutableStateOf(manualRateText.ifBlank { if (autoRate > 0.0) "%.4f".format(autoRate) else "" }) }
