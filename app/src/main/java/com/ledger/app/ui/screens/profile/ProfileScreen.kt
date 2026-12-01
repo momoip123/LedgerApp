@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CurrencyExchange
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -99,7 +100,7 @@ fun ProfileScreen(
     onOpenCurrency: () -> Unit,
     onExport: (Int, Long, Long) -> Unit,
     onImport: (Boolean) -> Unit,
-    onReminderToggle: (Boolean) -> Unit,
+    onClearAll: () -> Unit = {},
     onSaveRateApis: (List<RateApiEndpoint>) -> Unit = {},
     onTestRateApi: (RateApiEndpoint, (Long?, String?) -> Unit) -> Unit = { _, _ -> },
     onSaveProfile: (String, Int, String, Float) -> Unit = { _, _, _, _ -> },
@@ -110,6 +111,7 @@ fun ProfileScreen(
     var importDialog by remember { mutableStateOf(false) }
     var languageDialog by remember { mutableStateOf(false) }
     var rateApiDialog by remember { mutableStateOf(false) }
+    var clearDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     val screenHaze = remember { HazeState() }
@@ -171,27 +173,13 @@ fun ProfileScreen(
             SettingRow(icon = Icons.Filled.Language, tint = Purple, title = "界面语言", trailing = I18n.language.native, onClick = { languageDialog = true })
         }
 
-        LedgerCard {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = Navy, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.size(8.dp))
-                    Text("记账提醒", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A), modifier = Modifier.weight(1f))
-                    LedgerSwitch(checked = state.reminderEnabled, onCheckedChange = onReminderToggle)
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    if (state.reminderEnabled) "每天 20:00 提醒你记一笔 · 需通知权限" else "关闭后不再发送每日提醒",
-                    style = androidx.compose.ui.text.TextStyle(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = Color(0xFFA0A0A0),
-                    modifier = Modifier.padding(start = 26.dp)
-                )
-            }
-        }
+        SettingRow(
+            icon = Icons.Filled.Delete,
+            tint = Color(0xFFE86A6A),
+            title = "清空内容",
+            trailing = "全部账单",
+            onClick = { clearDialog = true }
+        )
 
         if (exportDialog) {
             ExportBillDialog(
@@ -201,6 +189,29 @@ fun ProfileScreen(
                     onExport(format, startMillis, endMillis)
                 },
                 onDismiss = { exportDialog = false }
+            )
+        }
+
+        if (clearDialog) {
+            AlertDialog(
+                onDismissRequest = { clearDialog = false },
+                containerColor = LedgerGlass.dialogSurface,
+                shape = RoundedCornerShape(24.dp),
+                title = { Text("清空内容", color = Navy, fontWeight = FontWeight.Bold) },
+                text = { Text("将删除全部账单记录，删除后无法恢复。确定要清空吗？", fontSize = 13.sp, color = Slate, lineHeight = 20.sp) },
+                confirmButton = {
+                    DialogActionPills(
+                        cancelText = "取消",
+                        confirmText = "清空",
+                        onCancel = { clearDialog = false },
+                        onConfirm = {
+                            clearDialog = false
+                            onClearAll()
+                        },
+                        confirmColor = Color(0xFFE86A6A)
+                    )
+                },
+                dismissButton = {}
             )
         }
 

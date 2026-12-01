@@ -393,7 +393,7 @@ class ScreenShotTest {
     @Test
     fun exportPeriodDialog() {
         compose.setContent {
-            LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, { _, _, _ -> }, {}, {}) } }
+            LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, { _, _, _ -> }, {}) } }
         }
         compose.waitForIdle()
         compose.onNodeWithText("导出账单").performClick()
@@ -404,7 +404,7 @@ class ScreenShotTest {
     @Test
     fun exportCustomDialog() {
         compose.setContent {
-            LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, { _, _, _ -> }, {}, {}) } }
+            LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, { _, _, _ -> }, {}) } }
         }
         compose.waitForIdle()
         compose.onNodeWithText("导出账单").performClick()
@@ -497,7 +497,7 @@ class ScreenShotTest {
 
     @Test
     fun profile() {
-        compose.setContent { LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, { _, _, _ -> }, {}, {}) } } }
+        compose.setContent { LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, { _, _, _ -> }, {}) } } }
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/05-profile.png")
     }
 
@@ -540,7 +540,7 @@ class ScreenShotTest {
     fun portugueseProfile() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         I18n.set(ctx, AppLanguage.PT_BR)
-        compose.setContent { LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, { _, _, _ -> }, {}, {}) } } }
+        compose.setContent { LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, { _, _, _ -> }, {}) } } }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/49-portuguese-profile.png")
         I18n.set(ctx, AppLanguage.ZH)

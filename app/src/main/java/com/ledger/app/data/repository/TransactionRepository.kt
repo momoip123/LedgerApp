@@ -69,5 +69,7 @@ class TransactionRepository(private val dao: TransactionDao) {
         )
     }
 
+    suspend fun clearAll() = dao.clearAll()
+
     suspend fun isEmpty(): Boolean = dao.count() == 0
 }

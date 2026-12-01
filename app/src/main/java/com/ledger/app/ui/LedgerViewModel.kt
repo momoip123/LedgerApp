@@ -299,6 +299,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { currencyRepo.removeCustom(code) }
     }
 
+    fun clearAllTransactions() {
+        viewModelScope.launch { transactions.clearAll() }
+    }
+
     fun setReminderEnabled(enabled: Boolean) {
         viewModelScope.launch { settings.setReminderEnabled(enabled) }
     }

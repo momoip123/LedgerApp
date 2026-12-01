@@ -136,9 +136,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(state.reminderEnabled) {
-                    if (state.reminderEnabled) ReminderScheduler.schedule(context) else ReminderScheduler.cancel(context)
-                }
+                LaunchedEffect(Unit) { ReminderScheduler.cancel(context) }
 
                 BackHandler(enabled = tab == BottomTab.ADD) {
                     tab = BottomTab.HOME
@@ -245,20 +243,9 @@ class MainActivity : ComponentActivity() {
                                         Toast.makeText(context, I18n.tr("已保存汇率接口，正在刷新"), Toast.LENGTH_SHORT).show()
                                     },
                                     onTestRateApi = { api, callback -> viewModel.testRateApi(api, callback) },
-                                    onReminderToggle = { enabled ->
-                                        if (enabled) {
-                                            val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                                            if (needsPermission) {
-                                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                            } else {
-                                                viewModel.setReminderEnabled(true)
-                                                ReminderScheduler.schedule(context)
-                                            }
-                                        } else {
-                                            viewModel.setReminderEnabled(false)
-                                            ReminderScheduler.cancel(context)
-                                        }
+                                    onClearAll = {
+                                        viewModel.clearAllTransactions()
+                                        Toast.makeText(context, I18n.tr("已清空全部账单"), Toast.LENGTH_SHORT).show()
                                     }
                                 )
                                 BottomTab.ADD -> Unit
