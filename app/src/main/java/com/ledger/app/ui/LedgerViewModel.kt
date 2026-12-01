@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -141,7 +142,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         settingsFlow
     ) { list, rates, custom, settingsTriple ->
         buildState(list, rates, custom, settingsTriple)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LedgerState())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LedgerState())
 
     private fun buildState(
         list: List<TransactionEntity>,
@@ -151,29 +153,42 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     ): LedgerState {
         val (rangeStart, rangeEnd) = monthRange()
         val (lastStart, lastEnd) = monthRange(-1)
+        val trendRanges = (5 downTo 0).map { offset -> monthRange(-offset) }
+        val trendLabels = trendRanges.map { (start, _) ->
+            SimpleDateFormat("M月", Locale.CHINA).format(Date(start))
+        }
+        val trendSums = LongArray(trendRanges.size)
 
-        val thisMonth = list.filter { it.occurredAt in rangeStart until rangeEnd }
-        val expense = thisMonth.filter { it.type == TransactionType.EXPENSE.name }.sumOf { it.cnyCents }
-        val income = thisMonth.filter { it.type == TransactionType.INCOME.name }.sumOf { it.cnyCents }
-        val lastExpense = list.filter {
-            it.type == TransactionType.EXPENSE.name && it.occurredAt in lastStart until lastEnd
-        }.sumOf { it.cnyCents }
+        var expense = 0L
+        var income = 0L
+        var lastExpense = 0L
+        val categoryTotals = HashMap<String, Long>()
 
-        val categoryTotals = thisMonth
-            .filter { it.type == TransactionType.EXPENSE.name }
-            .groupBy { it.category }
-            .mapValues { entry -> entry.value.sumOf { it.cnyCents } }
+        // 只遍历一次全部数据，避免导入大文件后多次全表扫描造成卡顿
+        for (item in list) {
+            val at = item.occurredAt
+            val isExpense = item.type == TransactionType.EXPENSE.name
+            if (at in rangeStart until rangeEnd) {
+                if (isExpense) {
+                    expense += item.cnyCents
+                    categoryTotals[item.category] = (categoryTotals[item.category] ?: 0L) + item.cnyCents
+                } else if (item.type == TransactionType.INCOME.name) {
+                    income += item.cnyCents
+                }
+            }
+            if (isExpense && at in lastStart until lastEnd) {
+                lastExpense += item.cnyCents
+            }
+            if (isExpense) {
+                for (i in trendRanges.indices) {
+                    val (start, end) = trendRanges[i]
+                    if (at in start until end) trendSums[i] += item.cnyCents
+                }
+            }
+        }
 
-        val trend = (5 downTo 0).map { offset ->
-            val (start, end) = monthRange(-offset)
-            val cal = Calendar.getInstance().apply { timeInMillis = start }
-            val label = SimpleDateFormat("M月", Locale.CHINA).format(Date(start))
-            DailyTrendPoint(
-                label = label,
-                expenseCents = list.filter {
-                    it.type == TransactionType.EXPENSE.name && it.occurredAt in start until end
-                }.sumOf { it.cnyCents }
-            )
+        val trend = trendRanges.indices.map { i ->
+            DailyTrendPoint(label = trendLabels[i], expenseCents = trendSums[i])
         }
 
         return LedgerState(
@@ -336,28 +351,26 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun exportBills(uri: Uri, format: Int, startMillis: Long, endMillis: Long, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
             val ok = runCatching {
-                val rows: List<TransactionEntity> = transactions.transactions.first().filter {
-                    it.occurredAt in startMillis..endMillis
-                }
-                val data = mutableListOf<List<String>>()
-                data.add(BillFileIO.HEADER)
-                val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
-                val amountFmt = java.text.DecimalFormat("0.00")
-                rows.sortedBy { it.occurredAt }.forEach { item ->
-                    data.add(
-                        listOf(
-                            sdf.format(Date(item.occurredAt)),
-                            if (item.type == TransactionType.INCOME.name) "收入" else "支出",
-                            item.category,
-                            item.title,
-                            amountFmt.format(item.amountMinor / 100.0),
-                            item.currency,
-                            amountFmt.format(item.cnyCents / 100.0),
-                            item.note
-                        )
-                    )
-                }
                 withContext(Dispatchers.IO) {
+                    val rows = transactions.getInRange(startMillis, endMillis)
+                    val data = mutableListOf<List<String>>()
+                    data.add(BillFileIO.HEADER)
+                    val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+                    val amountFmt = java.text.DecimalFormat("0.00")
+                    rows.forEach { item ->
+                        data.add(
+                            listOf(
+                                sdf.format(Date(item.occurredAt)),
+                                if (item.type == TransactionType.INCOME.name) "收入" else "支出",
+                                item.category,
+                                item.title,
+                                amountFmt.format(item.amountMinor / 100.0),
+                                item.currency,
+                                amountFmt.format(item.cnyCents / 100.0),
+                                item.note
+                            )
+                        )
+                    }
                     getApplication<Application>().contentResolver.openOutputStream(uri)?.use { stream ->
                         when (format) {
                             1 -> BillFileIO.writeXlsx(data, stream)
@@ -375,88 +388,102 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun importBills(uri: Uri, excel: Boolean, onDone: (Int, String?) -> Unit) {
         viewModelScope.launch {
             val result = runCatching {
-                val rows = withContext(Dispatchers.IO) {
-                    val bytes = getApplication<Application>().contentResolver.openInputStream(uri)
-                        ?.use { it.readBytes() } ?: ByteArray(0)
-                    BillFileIO.readRows(bytes)
-                }
-                if (rows.isEmpty()) return@runCatching 0 to "文件是空的，或者没有读取权限"
-                // 兼容微信 / 支付宝 / 本应用三种导出：表头不一定在第一行
-                val headerIndex = rows.indexOfFirst { row ->
-                    val joined = row.joinToString("|") { it.trim() }
-                    joined.contains("金额") &&
-                        (joined.contains("交易时间") || joined.contains("日期")) &&
-                        (joined.contains("收/支") || joined.contains("类型"))
-                }
-                if (headerIndex < 0) {
-                    return@runCatching 0 to "文件格式不对：没找到表头（需要包含交易时间/日期、收/支/类型、金额）"
-                }
-                val header = rows[headerIndex].map { it.trim().replace(" ", "") }
-                fun col(vararg names: String): Int = header.indexOfFirst { h ->
-                    names.any { name -> h == name || h.startsWith(name) }
-                }
-                fun value(row: List<String>, index: Int): String =
-                    if (index in row.indices) row[index].trim() else ""
-
-                val dateCol = col("交易时间", "日期", "时间")
-                val typeCol = col("收/支", "类型", "收支")
-                val amountCol = col("金额")
-                val titleCol = col("标题", "交易对方", "对方")
-                val categoryCol = col("分类", "交易分类")
-                val noteCol = col("备注")
-                val goodsCol = col("商品说明", "商品")
-                val currencyCol = col("币种")
-                val cnyCol = col("折合人民币")
-
-                val custom = state.value.customCurrencies
-                val sdfPatterns = listOf(
-                    "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy/MM/dd HH:mm",
-                    "yyyy-MM-dd", "yyyy/MM/dd"
-                )
-                val entities = mutableListOf<TransactionEntity>()
-                var skipped = 0
-                rows.drop(headerIndex + 1).forEach { row ->
-                    if (row.all { it.isBlank() }) return@forEach
-                    val typeText = value(row, typeCol)
-                    if (typeText.contains("不计") || typeText.contains("中性")) {
-                        skipped++
-                        return@forEach
+                // 文件解析、逐行转换和写入全部离开主线程，导入再大的文件也不会让界面无响应
+                withContext(Dispatchers.Default) {
+                    val rows = withContext(Dispatchers.IO) {
+                        val bytes = getApplication<Application>().contentResolver.openInputStream(uri)
+                            ?.use { it.readBytes() } ?: ByteArray(0)
+                        BillFileIO.readRows(bytes)
                     }
-                    val rawAmount = value(row, amountCol)
-                        .replace(",", "").replace("¥", "").replace("元", "").replace(" ", "")
-                    val amount = rawAmount.toDoubleOrNull() ?: return@forEach
-                    if (amount <= 0) return@forEach
-                    val isIncome = typeText.contains("收入")
-                    val currency = value(row, currencyCol).ifBlank { "CNY" }.uppercase()
-                    val cny = value(row, cnyCol).replace(",", "").toDoubleOrNull()
-                        ?: if (currency == "CNY") amount else amount * currencyRepo.cnyPerUnit(currency, custom)
-                    val occurredAt = parseDate(value(row, dateCol), sdfPatterns) ?: System.currentTimeMillis()
-                    val category = value(row, categoryCol).let { mapCategory(it) }
-                        .ifBlank { inferCategory(value(row, titleCol) + value(row, goodsCol), isIncome) }
-                    val title = value(row, titleCol).ifBlank {
-                        value(row, goodsCol).take(20).ifBlank { category }
+                    if (rows.isEmpty()) return@withContext 0 to "文件是空的，或者没有读取权限"
+                    // 兼容微信 / 支付宝 / 本应用三种导出：表头不一定在第一行
+                    val headerIndex = rows.indexOfFirst { row ->
+                        val joined = row.joinToString("|") { it.trim() }
+                        joined.contains("金额") &&
+                            (joined.contains("交易时间") || joined.contains("日期")) &&
+                            (joined.contains("收/支") || joined.contains("类型"))
                     }
-                    val noteParts = listOf(value(row, noteCol), value(row, goodsCol))
-                        .map { it.trim() }
-                        .filter { it.isNotBlank() && it != title && it != "/" }
-                        .distinct()
-                    val perUnit = if (amount > 0) cny / amount else 1.0
-                    entities.add(
-                        TransactionEntity(
-                            title = title,
-                            note = noteParts.joinToString(" · "),
-                            amountMinor = Math.round(amount * 100),
-                            currency = currency,
-                            cnyPerUnit = perUnit,
-                            cnyCents = Math.round(cny * 100),
-                            type = if (isIncome) TransactionType.INCOME.name else TransactionType.EXPENSE.name,
-                            category = category,
-                            occurredAt = occurredAt
-                        )
+                    if (headerIndex < 0) {
+                        return@withContext 0 to "文件格式不对：没找到表头（需要包含交易时间/日期、收/支/类型、金额）"
+                    }
+                    val header = rows[headerIndex].map { it.trim().replace(" ", "") }
+                    fun col(vararg names: String): Int = header.indexOfFirst { h ->
+                        names.any { name -> h == name || h.startsWith(name) }
+                    }
+                    fun value(row: List<String>, index: Int): String =
+                        if (index in row.indices) row[index].trim() else ""
+
+                    val dateCol = col("交易时间", "日期", "时间")
+                    val typeCol = col("收/支", "类型", "收支")
+                    val amountCol = col("金额")
+                    val titleCol = col("标题", "交易对方", "对方")
+                    val categoryCol = col("分类", "交易分类")
+                    val noteCol = col("备注")
+                    val goodsCol = col("商品说明", "商品")
+                    val currencyCol = col("币种")
+                    val cnyCol = col("折合人民币")
+
+                    val custom = state.value.customCurrencies
+                    val sdfPatterns = listOf(
+                        "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy/MM/dd HH:mm",
+                        "yyyy-MM-dd", "yyyy/MM/dd"
                     )
+                    val dateFormats = sdfPatterns.map { pattern ->
+                        SimpleDateFormat(pattern, Locale.CHINA).apply { isLenient = false }
+                    }
+                    fun parseImportDate(text: String): Long? {
+                        if (text.isBlank()) return null
+                        text.replace(",", "").toDoubleOrNull()?.let { serial ->
+                            if (serial in 20000.0..80000.0) return excelSerialToMillis(serial)
+                        }
+                        for (fmt in dateFormats) {
+                            runCatching { return fmt.parse(text)?.time }
+                        }
+                        return null
+                    }
+
+                    val dataRows = rows.subList(headerIndex + 1, rows.size)
+                    val entities = ArrayList<TransactionEntity>(dataRows.size)
+                    for (row in dataRows) {
+                        if (row.all { it.isBlank() }) continue
+                        val typeText = value(row, typeCol)
+                        if (typeText.contains("不计") || typeText.contains("中性")) continue
+                        val rawAmount = value(row, amountCol)
+                            .replace(",", "").replace("¥", "").replace("元", "").replace(" ", "")
+                        val amount = rawAmount.toDoubleOrNull() ?: continue
+                        if (amount <= 0) continue
+                        val isIncome = typeText.contains("收入")
+                        val currency = value(row, currencyCol).ifBlank { "CNY" }.uppercase()
+                        val cny = value(row, cnyCol).replace(",", "").toDoubleOrNull()
+                            ?: if (currency == "CNY") amount else amount * currencyRepo.cnyPerUnit(currency, custom)
+                        val occurredAt = parseImportDate(value(row, dateCol)) ?: System.currentTimeMillis()
+                        val category = value(row, categoryCol).let { mapCategory(it) }
+                            .ifBlank { inferCategory(value(row, titleCol) + value(row, goodsCol), isIncome) }
+                        val title = value(row, titleCol).ifBlank {
+                            value(row, goodsCol).take(20).ifBlank { category }
+                        }
+                        val noteParts = listOf(value(row, noteCol), value(row, goodsCol))
+                            .map { it.trim() }
+                            .filter { it.isNotBlank() && it != title && it != "/" }
+                            .distinct()
+                        val perUnit = if (amount > 0) cny / amount else 1.0
+                        entities.add(
+                            TransactionEntity(
+                                title = title,
+                                note = noteParts.joinToString(" · "),
+                                amountMinor = Math.round(amount * 100),
+                                currency = currency,
+                                cnyPerUnit = perUnit,
+                                cnyCents = Math.round(cny * 100),
+                                type = if (isIncome) TransactionType.INCOME.name else TransactionType.EXPENSE.name,
+                                category = category,
+                                occurredAt = occurredAt
+                            )
+                        )
+                    }
+                    if (entities.isNotEmpty()) transactions.insertAll(entities)
+                    entities.size to null
                 }
-                if (entities.isNotEmpty()) transactions.insertAll(entities)
-                entities.size to null
             }.getOrElse { 0 to "读取失败：${it.message ?: "未知错误"}" }
             withContext(Dispatchers.Main) { onDone(result.first, result.second) }
         }

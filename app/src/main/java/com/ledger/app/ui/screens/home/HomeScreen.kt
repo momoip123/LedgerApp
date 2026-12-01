@@ -129,7 +129,7 @@ fun HomeScreen(
             set(java.util.Calendar.MILLISECOND, 0)
             add(java.util.Calendar.DAY_OF_YEAR, -6)
         }).timeInMillis
-        val recent = state.transactions.filter { it.occurredAt >= start }.sortedByDescending { it.occurredAt }
+        val recent = state.transactions.filter { it.occurredAt >= start }
         if (query.isBlank()) recent
         else recent.filter {
             it.title.contains(query, true) || it.category.contains(query, true) || it.note.contains(query, true)

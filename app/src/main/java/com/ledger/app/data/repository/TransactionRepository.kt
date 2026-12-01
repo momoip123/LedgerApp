@@ -39,7 +39,9 @@ class TransactionRepository(private val dao: TransactionDao) {
 
     suspend fun delete(id: Long) = dao.delete(id)
 
-    suspend fun insertAll(items: List<TransactionEntity>) = dao.insertAll(items)
+    suspend fun insertAll(items: List<TransactionEntity>) = dao.insertAllChunked(items)
+
+    suspend fun getInRange(start: Long, end: Long): List<TransactionEntity> = dao.getInRange(start, end)
 
     suspend fun update(
         id: Long,

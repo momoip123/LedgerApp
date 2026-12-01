@@ -1593,26 +1593,31 @@ private fun buildCategoryStats(tx: List<TransactionEntity>, total: Long, subCate
 }
 
 private fun buildMonthBars(all: List<TransactionEntity>, mode: TransactionType, year: Int, month: Int): List<MonthBarStat> {
-    val now = Calendar.getInstance()
-    return (4 downTo 0).map { offset ->
+    val months = (4 downTo 0).map { offset ->
         val c = Calendar.getInstance().apply {
             set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, 1)
             add(Calendar.MONTH, -offset)
         }
-        val m = c.get(Calendar.MONTH) + 1
-        val isCurrent = offset == 0
         val monthStart = (c.clone() as Calendar).apply {
             set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }
         val monthEnd = (monthStart.clone() as Calendar).apply { add(Calendar.MONTH, 1); add(Calendar.MILLISECOND, -1) }
+        Triple(c.get(Calendar.MONTH) + 1, monthStart.timeInMillis, monthEnd.timeInMillis)
+    }
+    val sums = LongArray(months.size)
+    for (tx in all) {
+        if (tx.type != mode.name) continue
+        for (i in months.indices) {
+            if (tx.occurredAt in months[i].second..months[i].third) sums[i] += tx.cnyCents
+        }
+    }
+    return months.mapIndexed { i, m ->
         MonthBarStat(
-            label = if (isCurrent) "本月" else "${m}月",
-            amountCents = all.filter {
-                it.type == mode.name && it.occurredAt in monthStart.timeInMillis..monthEnd.timeInMillis
-            }.sumOf { it.cnyCents },
-            isCurrent = isCurrent,
-            startMillis = monthStart.timeInMillis,
-            endMillis = monthEnd.timeInMillis
+            label = if (i == months.lastIndex) "本月" else "${m.first}月",
+            amountCents = sums[i],
+            isCurrent = i == months.lastIndex,
+            startMillis = m.second,
+            endMillis = m.third
         )
     }
 }

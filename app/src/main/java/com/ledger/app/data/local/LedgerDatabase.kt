@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [TransactionEntity::class, CustomCurrencyEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class LedgerDatabase : RoomDatabase() {
@@ -26,9 +26,16 @@ abstract class LedgerDatabase : RoomDatabase() {
                 LedgerDatabase::class.java,
                 "ledger.db"
             )
-                .addMigrations(MIGRATION_1_2)
+                .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
                 .also { instance = it }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_occurredAt ON transactions(occurredAt)")
+            }
         }
 
         val MIGRATION_1_2 = object : Migration(1, 2) {

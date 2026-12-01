@@ -18,6 +18,15 @@ interface TransactionDao {
     @Insert
     suspend fun insertAll(items: List<TransactionEntity>)
 
+    /** 大文件导入时分批写入，整体仍在一个事务内，避免中途触发多次 UI 刷新 */
+    @androidx.room.Transaction
+    suspend fun insertAllChunked(items: List<TransactionEntity>) {
+        items.chunked(2000).forEach { insertAll(it) }
+    }
+
+    @Query("SELECT * FROM transactions WHERE occurredAt BETWEEN :start AND :end ORDER BY occurredAt ASC, id ASC")
+    suspend fun getInRange(start: Long, end: Long): List<TransactionEntity>
+
     @Update
     suspend fun update(item: TransactionEntity)
 

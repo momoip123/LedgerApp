@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -237,18 +238,20 @@ private fun BillsList(
     LaunchedEffect(scrolled) { onScrolledChange(scrolled) }
     val grouped = remember(state.transactions) {
         state.transactions
-            .sortedByDescending { it.occurredAt }
             .groupBy { startOfDay(it.occurredAt) }
             .toList()
             .sortedByDescending { it.first }
+            .map { (day, items) -> day to items.sortedByDescending { it.occurredAt } }
     }
-    val monthSum = state.transactions.filter { it.type == TransactionType.EXPENSE.name }.sumOf { it.cnyCents }
+    val monthSum = remember(state.transactions) {
+        state.transactions.sumOf { if (it.type == TransactionType.EXPENSE.name) it.cnyCents else 0L }
+    }
 
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 88.dp, bottom = 156.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -263,46 +266,90 @@ private fun BillsList(
         }
         if (grouped.isEmpty()) {
             item {
+                Spacer(Modifier.height(10.dp))
                 LedgerCard {
                     Text("还没有账目，去首页记一笔。", fontSize = 13.sp, color = Slate)
                 }
             }
         } else {
-            grouped.forEach { (day, items) ->
-                item(key = "group-$day") {
-                    // 日期头与当天的账目共用同一张玻璃卡片，视觉上完全连在一起
-                    LedgerCard(padding = PaddingValues(0.dp)) {
-                        Column {
-                            DateHeading(day = day, items = items)
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(LineGray.copy(alpha = 0.55f))
-                            )
-                            items.forEachIndexed { index, item ->
-                                SwipeableBillRow(
-                                    item = item,
-                                    state = state,
-                                    expanded = openedId == item.id,
-                                    onExpandedChange = { open -> onOpenedChange(if (open) item.id else null) },
-                                    onClick = { onOpen(item) },
-                                    onRequestDelete = { onRequestDelete(item) }
-                                )
-                                if (index != items.lastIndex) {
-                                    Box(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 58.dp, end = 12.dp)
-                                            .height(1.dp)
-                                            .background(LineGray.copy(alpha = 0.7f))
-                                    )
-                                }
-                            }
-                        }
-                    }
+            // 每一笔账单都是独立的 LazyColumn item。这样即使某一天导入了几千笔，
+            // 也只会组合当前屏幕可见的行，不会把整天的数据一次性塞进 UI。
+            grouped.forEachIndexed { groupIndex, (day, dayItems) ->
+                if (groupIndex > 0) {
+                    item(key = "gap-$day") { Spacer(Modifier.height(10.dp)) }
+                }
+                item(key = "date-$day", contentType = "date") {
+                    BillGroupTop(day = day, items = dayItems)
+                }
+                items(dayItems, key = { "bill-${it.id}" }, contentType = { "bill" }) { item ->
+                    val isLast = item === dayItems.last() || item.id == dayItems.last().id
+                    BillGroupRow(
+                        item = item,
+                        state = state,
+                        isLast = isLast,
+                        expanded = openedId == item.id,
+                        onExpandedChange = { open -> onOpenedChange(if (open) item.id else null) },
+                        onClick = { onOpen(item) },
+                        onRequestDelete = { onRequestDelete(item) }
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BillGroupTop(day: Long, items: List<TransactionEntity>) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+            .background(Color.White.copy(alpha = 0.64f))
+    ) {
+        DateHeading(day = day, items = items)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(LineGray.copy(alpha = 0.55f))
+        )
+    }
+}
+
+@Composable
+private fun BillGroupRow(
+    item: TransactionEntity,
+    state: LedgerState,
+    isLast: Boolean,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    onRequestDelete: () -> Unit
+) {
+    val shape = if (isLast) RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)
+        else RoundedCornerShape(0.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.64f))
+    ) {
+        SwipeableBillRow(
+            item = item,
+            state = state,
+            expanded = expanded,
+            onExpandedChange = onExpandedChange,
+            onClick = onClick,
+            onRequestDelete = onRequestDelete
+        )
+        if (!isLast) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 58.dp, end = 12.dp)
+                    .height(1.dp)
+                    .background(LineGray.copy(alpha = 0.7f))
+            )
         }
     }
 }

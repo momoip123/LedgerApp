@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
                     ActivityResultContracts.OpenDocument()
                 ) { uri: Uri? ->
                     if (uri != null) {
+                        Toast.makeText(context, I18n.tr("正在导入账单，请稍候…"), Toast.LENGTH_SHORT).show()
                         viewModel.importBills(uri, pendingExcel) { count, error ->
                             if (error != null) {
                                 Toast.makeText(context, I18n.tr(error), Toast.LENGTH_LONG).show()
