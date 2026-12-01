@@ -163,7 +163,15 @@ fun StatsScreen(
             Calendar.getInstance().apply { timeInMillis = it }
         }
     }
+    val earliestRecordCal = remember(state.transactions) {
+        state.transactions.minOfOrNull { it.occurredAt }?.let {
+            Calendar.getInstance().apply { timeInMillis = it }
+        }
+    }
     var period by remember { mutableStateOf(ReportPeriod.MONTH) }
+    var weekAnchor by remember(latestRecordCal) {
+        mutableLongStateOf(latestRecordCal?.timeInMillis ?: System.currentTimeMillis())
+    }
     var mode by remember { mutableStateOf(TransactionType.EXPENSE) }
     var year by remember(latestRecordCal) {
         mutableIntStateOf(latestRecordCal?.get(Calendar.YEAR) ?: calendar.get(Calendar.YEAR))
@@ -171,16 +179,19 @@ fun StatsScreen(
     var month by remember(latestRecordCal) {
         mutableIntStateOf(latestRecordCal?.get(Calendar.MONTH) ?: calendar.get(Calendar.MONTH))
     }
-    val availableMonths = remember(state.transactions) {
-        state.transactions.map {
-            val c = Calendar.getInstance().apply { timeInMillis = it.occurredAt }
-            c.get(Calendar.YEAR) * 12 + c.get(Calendar.MONTH)
-        }.toSet()
+    val earliestMonthIndex = remember(earliestRecordCal) {
+        earliestRecordCal?.let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
+            ?: (calendar.get(Calendar.YEAR) * 12 + calendar.get(Calendar.MONTH))
     }
-    val availableYears = remember(state.transactions) {
-        state.transactions.map {
-            Calendar.getInstance().apply { timeInMillis = it.occurredAt }.get(Calendar.YEAR)
-        }.toSet()
+    val latestMonthIndex = remember(latestRecordCal) {
+        latestRecordCal?.let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
+            ?: (calendar.get(Calendar.YEAR) * 12 + calendar.get(Calendar.MONTH))
+    }
+    val earliestYear = remember(earliestRecordCal) {
+        earliestRecordCal?.get(Calendar.YEAR) ?: calendar.get(Calendar.YEAR)
+    }
+    val latestYear = remember(latestRecordCal) {
+        latestRecordCal?.get(Calendar.YEAR) ?: calendar.get(Calendar.YEAR)
     }
     var customStart by remember { mutableLongStateOf(0L) }
     var customEnd by remember { mutableLongStateOf(0L) }
@@ -191,7 +202,7 @@ fun StatsScreen(
 
     val modeText = com.ledger.app.ui.i18n.I18n.tr(mode.label)
     val periodText = when (period) {
-        ReportPeriod.WEEK -> com.ledger.app.ui.i18n.I18n.tr("近7天")
+        ReportPeriod.WEEK -> com.ledger.app.ui.i18n.I18n.tr("周报")
         ReportPeriod.YEAR -> year.toString()
         ReportPeriod.MONTH -> com.ledger.app.ui.i18n.I18n.tr("${month + 1}月")
         ReportPeriod.CUSTOM -> com.ledger.app.ui.i18n.I18n.tr("本期")
@@ -208,10 +219,11 @@ fun StatsScreen(
         }
     }
 
-    val range: Pair<Long, Long> = remember(period, year, month, customStart, customEnd) {
+    val range: Pair<Long, Long> = remember(period, year, month, weekAnchor, customStart, customEnd) {
         when (period) {
             ReportPeriod.WEEK -> {
-                val end = (latestRecordCal?.clone() as? Calendar ?: Calendar.getInstance()).apply {
+                val end = Calendar.getInstance().apply {
+                    timeInMillis = weekAnchor
                     set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
                 }
                 val start = (end.clone() as Calendar).apply {
@@ -308,7 +320,7 @@ fun StatsScreen(
         titlePrefix = when (period) {
             ReportPeriod.MONTH -> "${month + 1}月"
             ReportPeriod.YEAR -> "${year}年"
-            ReportPeriod.WEEK -> "近7天"
+            ReportPeriod.WEEK -> com.ledger.app.ui.i18n.I18n.tr("周报")
             ReportPeriod.CUSTOM -> "本期"
         }
     )
@@ -341,6 +353,9 @@ fun StatsScreen(
         ReportTopBar(onBack = onBack)
         PeriodTabs(selected = period, onSelect = { p ->
             period = p
+            if (p == ReportPeriod.WEEK) {
+                weekAnchor = latestRecordCal?.timeInMillis ?: System.currentTimeMillis()
+            }
             if (p == ReportPeriod.CUSTOM && (customStart <= 0L || customEnd <= 0L)) {
                 val end = Calendar.getInstance().apply {
                     set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
@@ -358,41 +373,44 @@ fun StatsScreen(
             mode = mode,
             onMode = { mode = it },
             onPrev = {
-                if (period == ReportPeriod.MONTH) {
+                if (period == ReportPeriod.WEEK) {
+                    val target = Calendar.getInstance().apply { timeInMillis = weekAnchor; add(Calendar.DAY_OF_YEAR, -7) }
+                    val minAnchor = (earliestRecordCal ?: latestRecordCal)?.let { cal ->
+                        (cal.clone() as Calendar).apply {
+                            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                            add(Calendar.DAY_OF_YEAR, 6)
+                        }
+                    }
+                    weekAnchor = if (minAnchor != null && target.before(minAnchor)) minAnchor.timeInMillis else target.timeInMillis
+                } else if (period == ReportPeriod.MONTH) {
                     val current = year * 12 + month
-                    val target = availableMonths.filter { it < current }.maxOrNull()
-                    if (target != null && target < current) {
+                    if (current > earliestMonthIndex) {
+                        val target = current - 1
                         year = target / 12
                         month = target % 12
                     }
                 } else if (period == ReportPeriod.YEAR) {
-                    val target = availableYears.filter { it < year }.maxOrNull()
-                    if (target != null) year = target
+                    if (year > earliestYear) year -= 1
                 }
             },
             onNext = {
-                if (customStart > 0L && customEnd >= customStart) {
-                    val shiftStart = Calendar.getInstance().apply {
-                        timeInMillis = customStart
-                        add(if (period == ReportPeriod.MONTH) Calendar.MONTH else Calendar.YEAR, 1)
+                if (period == ReportPeriod.WEEK) {
+                    val target = Calendar.getInstance().apply { timeInMillis = weekAnchor; add(Calendar.DAY_OF_YEAR, 7) }
+                    val maxAnchor = latestRecordCal?.let { cal ->
+                        (cal.clone() as Calendar).apply {
+                            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                        }
                     }
-                    val shiftEnd = Calendar.getInstance().apply {
-                        timeInMillis = customEnd
-                        add(if (period == ReportPeriod.MONTH) Calendar.MONTH else Calendar.YEAR, 1)
-                    }
-                    customStart = startOfDay(shiftStart.timeInMillis)
-                    customEnd = endOfDay(shiftEnd.timeInMillis)
-                }
-                if (period == ReportPeriod.MONTH) {
+                    weekAnchor = if (maxAnchor != null && target.after(maxAnchor)) maxAnchor.timeInMillis else target.timeInMillis
+                } else if (period == ReportPeriod.MONTH) {
                     val current = year * 12 + month
-                    val target = availableMonths.filter { it > current }.minOrNull()
-                    if (target != null && target > current) {
+                    if (current < latestMonthIndex) {
+                        val target = current + 1
                         year = target / 12
                         month = target % 12
                     }
                 } else if (period == ReportPeriod.YEAR) {
-                    val target = availableYears.filter { it > year }.minOrNull()
-                    if (target != null) year = target
+                    if (year < latestYear) year += 1
                 }
             },
             showArrows = period != ReportPeriod.CUSTOM,

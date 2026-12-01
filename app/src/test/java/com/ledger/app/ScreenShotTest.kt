@@ -357,6 +357,40 @@ class ScreenShotTest {
     }
 
     @Test
+    fun statsWeekPrev() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    StatsScreen(sampleState())
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("周报").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("‹").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/54-week-prev.png")
+    }
+
+    @Test
+    fun statsMonthPrev() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    StatsScreen(sampleState())
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("月报").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("‹").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/55-month-prev.png")
+    }
+
+    @Test
     fun reportLower() {
         compose.setContent {
             LedgerTheme {
