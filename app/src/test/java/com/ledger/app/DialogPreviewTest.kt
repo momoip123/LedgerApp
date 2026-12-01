@@ -3,6 +3,7 @@ package com.ledger.app
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onFirst
@@ -142,6 +143,24 @@ class DialogPreviewTest {
         compose.onAllNodesWithText("1").onLast().performClick()
         compose.waitForIdle()
         compose.onNode(isDialog()).captureRoboImage("app/app/build/outputs/screenshots/24-date-range.png")
+    }
+
+
+    @Test
+    fun ledgerDatePickerMonthNav() {
+        val millis = java.util.Calendar.getInstance().apply {
+            clear()
+            set(2027, java.util.Calendar.MARCH, 12)
+        }.timeInMillis
+        compose.setContent {
+            LedgerTheme {
+                LedgerDatePickerDialog(millis, onDismiss = {}, onConfirm = {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("下一月").performClick()
+        compose.waitForIdle()
+        compose.onNode(isDialog()).captureRoboImage("app/app/build/outputs/screenshots/25-date-next-month.png")
     }
 
     @Test

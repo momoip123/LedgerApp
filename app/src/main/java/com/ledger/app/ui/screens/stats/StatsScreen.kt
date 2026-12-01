@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -767,16 +768,42 @@ private fun FilterBar(
         if (showArrows) {
             Text("‹", fontSize = 22.sp, color = Color(0xFF333333), modifier = Modifier.clickable { onPrev() }.padding(horizontal = 6.dp))
         }
-        Row(
-            modifier = Modifier
-                .then(if (onPickRange != null) Modifier.clickable { onPickRange() } else Modifier)
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(label, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
-            if (onPickRange != null) {
-                Text("⌄", fontSize = 15.sp, color = Color(0xFF333333), modifier = Modifier.padding(start = 4.dp))
+        if (onPickRange != null) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.78f))
+                    .border(1.dp, Color(0xFFD8E6F5), RoundedCornerShape(50))
+                    .clickable { onPickRange() }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(OptionBlue.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.CalendarMonth,
+                        contentDescription = "选择日期范围",
+                        tint = OptionBlue,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1B2B40), maxLines = 1)
+                Spacer(Modifier.width(3.dp))
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = OptionBlue,
+                    modifier = Modifier.size(14.dp)
+                )
             }
+        } else {
+            Text(label, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
         }
         if (showArrows) {
             Text("›", fontSize = 22.sp, color = Color(0xFF333333), modifier = Modifier.clickable { onNext() }.padding(horizontal = 6.dp))

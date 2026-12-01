@@ -152,12 +152,22 @@ fun LedgerDatePickerDialog(
                         maxLines = 1
                     )
                 }
-                RoundArrow(Icons.Filled.KeyboardArrowLeft) {
-                    shiftMonth(year, month, -1) { y, m -> year = y; month = m }
+                RoundArrow(Icons.Filled.KeyboardArrowLeft, "上一月") {
+                    val day = Calendar.getInstance().apply { timeInMillis = selected }.get(Calendar.DAY_OF_MONTH)
+                    shiftMonth(year, month, -1) { y, m ->
+                        year = y
+                        month = m
+                        selected = dateInMonth(y, m, day)
+                    }
                 }
                 Spacer(Modifier.width(6.dp))
-                RoundArrow(Icons.Filled.KeyboardArrowRight) {
-                    shiftMonth(year, month, 1) { y, m -> year = y; month = m }
+                RoundArrow(Icons.Filled.KeyboardArrowRight, "下一月") {
+                    val day = Calendar.getInstance().apply { timeInMillis = selected }.get(Calendar.DAY_OF_MONTH)
+                    shiftMonth(year, month, 1) { y, m ->
+                        year = y
+                        month = m
+                        selected = dateInMonth(y, m, day)
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -209,7 +219,7 @@ fun LedgerDateRangePickerDialog(
             Text("选择日期", fontSize = 10.sp, color = Slate)
             Spacer(Modifier.height(4.dp))
             RawText(
-                rangeHeadline(start, end),
+                rangeHeadline(start, end, year, month),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = Navy,
@@ -271,8 +281,8 @@ private fun shortDate(millis: Long): String {
     else SimpleDateFormat("MMM d", CalendarLocale).format(Date(millis))
 }
 
-private fun rangeHeadline(start: Long?, end: Long?): String {
-    if (start == null) return I18n.tr("选择日期范围")
+private fun rangeHeadline(start: Long?, end: Long?, year: Int, month: Int): String {
+    if (start == null) return monthLabel(year, month)
     val startCal = Calendar.getInstance().apply { timeInMillis = start }
     val endCal = end?.let { Calendar.getInstance().apply { timeInMillis = it } }
     return when {
@@ -295,6 +305,18 @@ private fun pickRangeDay(
     } else {
         if (day < start) onStart(day) else onRange(start, day)
     }
+}
+
+private fun dateInMonth(year: Int, month: Int, preferredDay: Int): Long {
+    val cal = Calendar.getInstance().apply {
+        clear()
+        set(Calendar.YEAR, year)
+        set(Calendar.MONTH, month)
+        set(Calendar.DAY_OF_MONTH, 1)
+    }
+    val day = preferredDay.coerceAtMost(cal.getActualMaximum(Calendar.DAY_OF_MONTH))
+    cal.set(Calendar.DAY_OF_MONTH, day)
+    return startOfDay(cal.timeInMillis)
 }
 
 private fun shiftMonth(year: Int, month: Int, delta: Int, apply: (Int, Int) -> Unit) {
@@ -329,14 +351,14 @@ private fun MonthHeader(year: Int, month: Int, onPrev: () -> Unit, onNext: () ->
             color = Navy,
             modifier = Modifier.weight(1f)
         )
-        RoundArrow(Icons.Filled.KeyboardArrowLeft, onPrev)
+        RoundArrow(Icons.Filled.KeyboardArrowLeft, onClick = onPrev)
         Spacer(Modifier.width(6.dp))
-        RoundArrow(Icons.Filled.KeyboardArrowRight, onNext)
+        RoundArrow(Icons.Filled.KeyboardArrowRight, onClick = onNext)
     }
 }
 
 @Composable
-private fun RoundArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun RoundArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String? = null, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(30.dp)
@@ -345,7 +367,7 @@ private fun RoundArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, on
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = Navy, modifier = Modifier.size(17.dp))
+        Icon(icon, contentDescription = description, tint = Navy, modifier = Modifier.size(17.dp))
     }
 }
 
