@@ -21,11 +21,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
@@ -61,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledger.app.ui.LedgerState
@@ -753,6 +756,7 @@ private fun ExportBillDialog(
     var customStart by remember { mutableLongStateOf(0L) }
     var customEnd by remember { mutableLongStateOf(0L) }
     var editingField by remember { mutableStateOf<Int?>(null) }
+    var showPeriodPicker by remember { mutableStateOf(false) }
 
     val earliestMonthIndex = (earliestCal ?: latestCal ?: calendar).let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
     val latestMonthIndex = (latestCal ?: calendar).let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
@@ -815,34 +819,6 @@ private fun ExportBillDialog(
         ExportPeriod.YEAR -> "${year}年"
     }
 
-    fun shiftWeek(delta: Int) {
-        val target = Calendar.getInstance().apply { timeInMillis = weekAnchor; add(Calendar.DAY_OF_YEAR, delta * 7) }
-        val minAnchor = earliestCal?.let { cal ->
-            (cal.clone() as Calendar).apply {
-                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                add(Calendar.DAY_OF_YEAR, 6)
-            }
-        }
-        val maxAnchor = latestCal?.let { cal ->
-            (cal.clone() as Calendar).apply {
-                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            }
-        }
-        val next = when {
-            minAnchor != null && target.before(minAnchor) -> minAnchor
-            maxAnchor != null && target.after(maxAnchor) -> maxAnchor
-            else -> target
-        }
-        weekAnchor = next.timeInMillis
-    }
-
-    fun shiftMonth(delta: Int) {
-        val current = year * 12 + month
-        val target = (current + delta).coerceIn(earliestMonthIndex, latestMonthIndex)
-        year = target / 12
-        month = target % 12
-    }
-
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = LedgerGlass.dialogSurface,
@@ -884,16 +860,22 @@ private fun ExportBillDialog(
                     ExportDateField("终止日期", customEnd.takeIf { it > 0 } ?: range.second) { editingField = 1 }
                 } else {
                     Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(AppBg).padding(vertical = 9.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(AppBg)
+                            .clickable { showPeriodPicker = true }
+                            .testTag("export-date-pill")
+                            .padding(vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("‹", fontSize = 20.sp, color = Slate, modifier = Modifier.clickable {
-                            when (period) {
-                                ExportPeriod.WEEK -> shiftWeek(-1)
-                                ExportPeriod.MONTH -> shiftMonth(-1)
-                                else -> if (year > earliestYear) year -= 1
-                            }
-                        }.padding(horizontal = 12.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Icon(
+                            Icons.Filled.CalendarMonth,
+                            contentDescription = "选择日期",
+                            tint = Blue,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Text(
                             rangeLabel,
                             fontSize = 16.sp,
@@ -902,13 +884,13 @@ private fun ExportBillDialog(
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             modifier = Modifier.weight(1f)
                         )
-                        Text("›", fontSize = 20.sp, color = Slate, modifier = Modifier.clickable {
-                            when (period) {
-                                ExportPeriod.WEEK -> shiftWeek(1)
-                                ExportPeriod.MONTH -> shiftMonth(1)
-                                else -> if (year < latestYear) year += 1
-                            }
-                        }.padding(horizontal = 12.dp))
+                        Icon(
+                            Icons.Filled.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = Blue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
                     }
                 }
                 val rangeCount = remember(range, transactions) {
@@ -949,6 +931,35 @@ private fun ExportBillDialog(
                 }.timeInMillis
                 if (customStart <= 0L || customStart > customEnd) customStart = millis
                 editingField = null
+            }
+        )
+    }
+    if (showPeriodPicker) {
+        val initialMillis = when (period) {
+            ExportPeriod.WEEK -> weekAnchor
+            ExportPeriod.MONTH -> Calendar.getInstance().apply {
+                clear(); set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, 1)
+            }.timeInMillis
+            ExportPeriod.YEAR -> Calendar.getInstance().apply {
+                clear(); set(Calendar.YEAR, year); set(Calendar.MONTH, Calendar.JANUARY); set(Calendar.DAY_OF_MONTH, 1)
+            }.timeInMillis
+            else -> System.currentTimeMillis()
+        }
+        LedgerDatePickerDialog(
+            initialMillis = initialMillis,
+            onDismiss = { showPeriodPicker = false },
+            onConfirm = { millis ->
+                val cal = Calendar.getInstance().apply { timeInMillis = millis }
+                when (period) {
+                    ExportPeriod.WEEK -> weekAnchor = millis
+                    ExportPeriod.MONTH -> {
+                        year = cal.get(Calendar.YEAR)
+                        month = cal.get(Calendar.MONTH)
+                    }
+                    ExportPeriod.YEAR -> year = cal.get(Calendar.YEAR)
+                    else -> Unit
+                }
+                showPeriodPicker = false
             }
         )
     }

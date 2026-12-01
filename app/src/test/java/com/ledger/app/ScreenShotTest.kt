@@ -368,9 +368,10 @@ class ScreenShotTest {
         compose.waitForIdle()
         compose.onNodeWithText("周报").performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText("‹").onFirst().performClick()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/54-week-pill.png")
+        compose.onNodeWithTag("stats-date-pill").performClick()
         compose.waitForIdle()
-        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/54-week-prev.png")
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/54-week-picker.png")
     }
 
     @Test
@@ -385,9 +386,10 @@ class ScreenShotTest {
         compose.waitForIdle()
         compose.onNodeWithText("月报").performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText("‹").onFirst().performClick()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/55-month-pill.png")
+        compose.onNodeWithTag("stats-date-pill").performClick()
         compose.waitForIdle()
-        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/55-month-prev.png")
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/55-month-picker.png")
     }
 
     @Test
@@ -399,6 +401,19 @@ class ScreenShotTest {
         compose.onNodeWithText("导出账单").performClick()
         compose.waitForIdle()
         compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/56-export-period.png")
+    }
+
+    @Test
+    fun exportDatePicker() {
+        compose.setContent {
+            LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, { _, _, _ -> }, {}) } }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("导出账单").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("export-date-pill").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/58-export-picker.png")
     }
 
     @Test

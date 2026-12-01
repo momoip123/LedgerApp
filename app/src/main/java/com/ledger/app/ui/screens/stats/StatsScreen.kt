@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -83,6 +84,7 @@ import com.ledger.app.data.model.TransactionType
 import com.ledger.app.data.model.categoryOf
 import com.ledger.app.ui.LedgerState
 import com.ledger.app.ui.components.LedgerDateRangeFieldsDialog
+import com.ledger.app.ui.components.LedgerDatePickerDialog
 import com.ledger.app.ui.theme.Navy
 import com.ledger.app.ui.theme.Slate
 import com.ledger.app.ui.theme.glassPanel
@@ -196,6 +198,7 @@ fun StatsScreen(
     var customStart by remember { mutableLongStateOf(0L) }
     var customEnd by remember { mutableLongStateOf(0L) }
     var showRangePicker by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
     var categoryExpanded by remember { mutableStateOf(false) }
     var detailTitle by remember { mutableStateOf<String?>(null) }
     var detailItems by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
@@ -372,48 +375,9 @@ fun StatsScreen(
             label = periodLabel,
             mode = mode,
             onMode = { mode = it },
-            onPrev = {
-                if (period == ReportPeriod.WEEK) {
-                    val target = Calendar.getInstance().apply { timeInMillis = weekAnchor; add(Calendar.DAY_OF_YEAR, -7) }
-                    val minAnchor = (earliestRecordCal ?: latestRecordCal)?.let { cal ->
-                        (cal.clone() as Calendar).apply {
-                            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                            add(Calendar.DAY_OF_YEAR, 6)
-                        }
-                    }
-                    weekAnchor = if (minAnchor != null && target.before(minAnchor)) minAnchor.timeInMillis else target.timeInMillis
-                } else if (period == ReportPeriod.MONTH) {
-                    val current = year * 12 + month
-                    if (current > earliestMonthIndex) {
-                        val target = current - 1
-                        year = target / 12
-                        month = target % 12
-                    }
-                } else if (period == ReportPeriod.YEAR) {
-                    if (year > earliestYear) year -= 1
-                }
-            },
-            onNext = {
-                if (period == ReportPeriod.WEEK) {
-                    val target = Calendar.getInstance().apply { timeInMillis = weekAnchor; add(Calendar.DAY_OF_YEAR, 7) }
-                    val maxAnchor = latestRecordCal?.let { cal ->
-                        (cal.clone() as Calendar).apply {
-                            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                        }
-                    }
-                    weekAnchor = if (maxAnchor != null && target.after(maxAnchor)) maxAnchor.timeInMillis else target.timeInMillis
-                } else if (period == ReportPeriod.MONTH) {
-                    val current = year * 12 + month
-                    if (current < latestMonthIndex) {
-                        val target = current + 1
-                        year = target / 12
-                        month = target % 12
-                    }
-                } else if (period == ReportPeriod.YEAR) {
-                    if (year < latestYear) year += 1
-                }
-            },
-            showArrows = period != ReportPeriod.CUSTOM,
+            onPickDate = if (period != ReportPeriod.CUSTOM) {
+                { showDatePicker = true }
+            } else null,
             onPickRange = if (period == ReportPeriod.CUSTOM) {
                 { showRangePicker = true }
             } else null
@@ -505,6 +469,30 @@ fun StatsScreen(
         )
     }
 
+    if (showDatePicker) {
+        val initialMillis = when (period) {
+            ReportPeriod.WEEK -> weekAnchor
+            ReportPeriod.MONTH -> anchorCal.timeInMillis
+            else -> (anchorCal.clone() as Calendar).apply { set(Calendar.MONTH, Calendar.JANUARY); set(Calendar.DAY_OF_MONTH, 1) }.timeInMillis
+        }
+        LedgerDatePickerDialog(
+            initialMillis = initialMillis,
+            onDismiss = { showDatePicker = false },
+            onConfirm = { millis ->
+                val cal = Calendar.getInstance().apply { timeInMillis = millis }
+                when (period) {
+                    ReportPeriod.WEEK -> weekAnchor = millis
+                    ReportPeriod.MONTH -> {
+                        year = cal.get(Calendar.YEAR)
+                        month = cal.get(Calendar.MONTH)
+                    }
+                    ReportPeriod.YEAR -> year = cal.get(Calendar.YEAR)
+                    else -> Unit
+                }
+                showDatePicker = false
+            }
+        )
+    }
     if (showRangePicker) {
         LedgerDateRangeFieldsDialog(
             initialStart = range.first,
@@ -783,9 +771,7 @@ private fun FilterBar(
     label: String,
     mode: TransactionType,
     onMode: (TransactionType) -> Unit,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    showArrows: Boolean,
+    onPickDate: (() -> Unit)? = null,
     onPickRange: (() -> Unit)? = null
 ) {
     Row(
@@ -794,16 +780,14 @@ private fun FilterBar(
             .padding(start = 14.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (showArrows) {
-            Text("‹", fontSize = 22.sp, color = Color(0xFF333333), modifier = Modifier.clickable { onPrev() }.padding(horizontal = 6.dp))
-        }
-        if (onPickRange != null) {
+        if (onPickDate != null || onPickRange != null) {
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(Color.White.copy(alpha = 0.78f))
                     .border(1.dp, Color(0xFFD8E6F5), RoundedCornerShape(50))
-                    .clickable { onPickRange() }
+                    .clickable { (onPickDate ?: onPickRange)?.invoke() }
+                    .testTag("stats-date-pill")
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -816,7 +800,7 @@ private fun FilterBar(
                 ) {
                     Icon(
                         Icons.Filled.CalendarMonth,
-                        contentDescription = "选择日期范围",
+                        contentDescription = "选择日期",
                         tint = OptionBlue,
                         modifier = Modifier.size(13.dp)
                     )
@@ -833,9 +817,6 @@ private fun FilterBar(
             }
         } else {
             Text(label, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
-        }
-        if (showArrows) {
-            Text("›", fontSize = 22.sp, color = Color(0xFF333333), modifier = Modifier.clickable { onNext() }.padding(horizontal = 6.dp))
         }
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
