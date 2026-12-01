@@ -47,8 +47,12 @@ object BillFileIO {
     /** 不看文件后缀，按内容判断：xlsx 是 zip（PK 开头），其余按 CSV 读 */
     fun readRows(bytes: ByteArray): List<List<String>> {
         val isZip = bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
-        return if (isZip) readXlsx(java.io.ByteArrayInputStream(bytes))
-        else readCsv(java.io.ByteArrayInputStream(bytes))
+        val head = bytes.take(1024).toByteArray().toString(Charsets.ISO_8859_1)
+        return when {
+            isZip -> readXlsx(java.io.ByteArrayInputStream(bytes))
+            head.contains("%PDF-") -> PdfBillParser.parse(bytes)
+            else -> readCsv(java.io.ByteArrayInputStream(bytes))
+        }
     }
 
     private fun csvCell(value: String): String {

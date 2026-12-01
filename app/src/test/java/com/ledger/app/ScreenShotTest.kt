@@ -516,6 +516,15 @@ class ScreenShotTest {
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/05-profile.png")
     }
 
+    @Test
+    fun importPdfDialog() {
+        compose.setContent { LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, { _, _, _ -> }, {}) } } }
+        compose.waitForIdle()
+        compose.onNodeWithText("导入账单").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/59-import-pdf.png")
+    }
+
 
     @Test
     fun glassDesignPreview() {

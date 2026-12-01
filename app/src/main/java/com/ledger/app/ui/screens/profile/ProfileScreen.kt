@@ -176,7 +176,7 @@ fun ProfileScreen(
             Spacer(Modifier.height(8.dp))
             SettingRow(icon = Icons.Filled.Download, tint = Blue, title = "导出账单", trailing = "CSV / Excel / PDF", onClick = { exportDialog = true })
             Spacer(Modifier.height(8.dp))
-            SettingRow(icon = Icons.Filled.UploadFile, tint = Mint, title = "导入账单", trailing = "CSV / Excel", onClick = { importDialog = true })
+            SettingRow(icon = Icons.Filled.UploadFile, tint = Mint, title = "导入账单", trailing = "CSV / Excel / PDF", onClick = { importDialog = true })
             Spacer(Modifier.height(8.dp))
             SettingRow(icon = Icons.Filled.Language, tint = Purple, title = "界面语言", trailing = I18n.language.native, onClick = { languageDialog = true })
         }
@@ -256,8 +256,8 @@ fun ProfileScreen(
         if (importDialog) {
             BillFormatDialog(
                 title = "导入账单",
-                hint = "支持本应用导出的模板，也兼容含「日期 / 金额」表头的表格",
-                showPdf = false,
+                hint = "支持 CSV / Excel，也可直接导入银行 PDF 月结单或交易明细",
+                showPdf = true,
                 onPick = { format ->
                     importDialog = false
                     onImport(format == 1)
@@ -1016,7 +1016,7 @@ private fun BillFormatDialog(
                 FormatOption("Excel 工作簿", "标准 .xlsx · 双击即可用 Excel / WPS 打开") { onPick(1) }
                 if (showPdf) {
                     Spacer(Modifier.height(8.dp))
-                    FormatOption("PDF 文档", "适合打印和分享的 .pdf · 自动分页排版") { onPick(2) }
+                    FormatOption("PDF 文档", ".pdf · 可直接导入银行月结单 / 交易明细") { onPick(2) }
                 }
             }
         },

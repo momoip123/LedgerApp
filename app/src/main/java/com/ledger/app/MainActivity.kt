@@ -230,6 +230,7 @@ class MainActivity : ComponentActivity() {
                                                 "text/csv",
                                                 "text/comma-separated-values",
                                                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                "application/pdf",
                                                 "application/octet-stream",
                                                 "*/*"
                                             )

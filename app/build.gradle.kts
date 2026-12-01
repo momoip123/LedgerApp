@@ -13,8 +13,8 @@ android {
         applicationId = "com.ledger.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 79
-        versionName = "1.45.6"
+        versionCode = 80
+        versionName = "1.45.7"
     }
 
     buildTypes {
@@ -71,6 +71,9 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
+    // PDF 账单导入：纯 Java PDF 文字/坐标解析，无需 Google PDF 服务
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
