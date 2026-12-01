@@ -82,7 +82,7 @@ import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.data.model.TransactionType
 import com.ledger.app.data.model.categoryOf
 import com.ledger.app.ui.LedgerState
-import com.ledger.app.ui.components.LedgerDateRangePickerDialog
+import com.ledger.app.ui.components.LedgerDateRangeFieldsDialog
 import com.ledger.app.ui.theme.Navy
 import com.ledger.app.ui.theme.Slate
 import com.ledger.app.ui.theme.glassPanel
@@ -209,7 +209,9 @@ fun StatsScreen(
     }
 
     val range: Pair<Long, Long> = remember(period, year, month, customStart, customEnd) {
-        when (period) {
+        if (customStart > 0L && customEnd >= customStart) {
+            customStart to customEnd
+        } else when (period) {
             ReportPeriod.WEEK -> {
                 val end = (latestRecordCal?.clone() as? Calendar ?: Calendar.getInstance()).apply {
                     set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
@@ -245,17 +247,15 @@ fun StatsScreen(
         }
     }
 
+    val rangeText = {
+        val fmt = SimpleDateFormat("M/d", Locale.CHINA)
+        "${fmt.format(Date(range.first))} - ${fmt.format(Date(range.second))}"
+    }
     val periodLabel = com.ledger.app.ui.i18n.I18n.tr(when (period) {
-        ReportPeriod.WEEK -> {
-            val fmt = SimpleDateFormat("M/d", Locale.CHINA)
-            "${fmt.format(Date(range.first))} - ${fmt.format(Date(range.second))}"
-        }
-        ReportPeriod.YEAR -> "${year}年"
-        ReportPeriod.MONTH -> "${year}年${month + 1}月"
-        ReportPeriod.CUSTOM -> if (customStart > 0 && customEnd > 0) {
-            val fmt = SimpleDateFormat("M/d", Locale.CHINA)
-            "${fmt.format(Date(customStart))} - ${fmt.format(Date(customEnd))}"
-        } else "选择日期范围"
+        ReportPeriod.WEEK -> rangeText()
+        ReportPeriod.YEAR -> if (customStart > 0L) rangeText() else "${year}年"
+        ReportPeriod.MONTH -> if (customStart > 0L) rangeText() else "${year}年${month + 1}月"
+        ReportPeriod.CUSTOM -> rangeText()
     })
 
     val trendTitle = "$periodText $modeText ${com.ledger.app.ui.i18n.I18n.tr("趋势")}"
@@ -341,7 +341,9 @@ fun StatsScreen(
         ReportTopBar(onBack = onBack)
         PeriodTabs(selected = period, onSelect = { p ->
             period = p
-            if (p == ReportPeriod.CUSTOM && (customStart <= 0L || customEnd <= 0L)) {
+            customStart = 0L
+            customEnd = 0L
+            if (p == ReportPeriod.CUSTOM) {
                 val end = Calendar.getInstance().apply {
                     set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
                 }
@@ -358,6 +360,18 @@ fun StatsScreen(
             mode = mode,
             onMode = { mode = it },
             onPrev = {
+                if (customStart > 0L && customEnd >= customStart) {
+                    val shiftStart = Calendar.getInstance().apply {
+                        timeInMillis = customStart
+                        add(if (period == ReportPeriod.MONTH) Calendar.MONTH else Calendar.YEAR, -1)
+                    }
+                    val shiftEnd = Calendar.getInstance().apply {
+                        timeInMillis = customEnd
+                        add(if (period == ReportPeriod.MONTH) Calendar.MONTH else Calendar.YEAR, -1)
+                    }
+                    customStart = startOfDay(shiftStart.timeInMillis)
+                    customEnd = endOfDay(shiftEnd.timeInMillis)
+                }
                 if (period == ReportPeriod.MONTH) {
                     val current = year * 12 + month
                     val target = availableMonths.filter { it < current }.maxOrNull()
@@ -371,6 +385,18 @@ fun StatsScreen(
                 }
             },
             onNext = {
+                if (customStart > 0L && customEnd >= customStart) {
+                    val shiftStart = Calendar.getInstance().apply {
+                        timeInMillis = customStart
+                        add(if (period == ReportPeriod.MONTH) Calendar.MONTH else Calendar.YEAR, 1)
+                    }
+                    val shiftEnd = Calendar.getInstance().apply {
+                        timeInMillis = customEnd
+                        add(if (period == ReportPeriod.MONTH) Calendar.MONTH else Calendar.YEAR, 1)
+                    }
+                    customStart = startOfDay(shiftStart.timeInMillis)
+                    customEnd = endOfDay(shiftEnd.timeInMillis)
+                }
                 if (period == ReportPeriod.MONTH) {
                     val current = year * 12 + month
                     val target = availableMonths.filter { it > current }.minOrNull()
@@ -384,9 +410,7 @@ fun StatsScreen(
                 }
             },
             showArrows = period != ReportPeriod.CUSTOM,
-            onPickRange = if (period == ReportPeriod.CUSTOM) {
-                { showRangePicker = true }
-            } else null
+            onPickRange = { showRangePicker = true }
         )
         }
 
@@ -476,14 +500,13 @@ fun StatsScreen(
     }
 
     if (showRangePicker) {
-        LedgerDateRangePickerDialog(
-            initialStart = customStart,
-            initialEnd = customEnd,
+        LedgerDateRangeFieldsDialog(
+            initialStart = range.first,
+            initialEnd = range.second,
             onDismiss = { showRangePicker = false },
             onConfirm = { startMillis, endMillis ->
                 customStart = startOfDay(startMillis)
                 customEnd = endOfDay(endMillis)
-                period = ReportPeriod.CUSTOM
                 showRangePicker = false
             }
         )

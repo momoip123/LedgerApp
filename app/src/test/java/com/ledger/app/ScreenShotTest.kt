@@ -340,6 +340,23 @@ class ScreenShotTest {
     }
 
     @Test
+    fun dateRangeFields() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    StatsScreen(sampleState())
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("自定义").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("选择日期范围").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/53-date-fields.png")
+    }
+
+    @Test
     fun reportLower() {
         compose.setContent {
             LedgerTheme {

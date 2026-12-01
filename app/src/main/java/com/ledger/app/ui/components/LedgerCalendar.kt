@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -272,6 +273,102 @@ fun LedgerDateRangePickerDialog(
                 }
             )
         }
+    }
+}
+
+@Composable
+fun LedgerDateRangeFieldsDialog(
+    initialStart: Long,
+    initialEnd: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (Long, Long) -> Unit
+) {
+    val fallback = startOfDay(System.currentTimeMillis())
+    var start by remember(initialStart, initialEnd) {
+        mutableStateOf(initialStart.takeIf { it > 0 }?.let(::startOfDay) ?: fallback)
+    }
+    var end by remember(initialStart, initialEnd) {
+        mutableStateOf(initialEnd.takeIf { it > 0 }?.let(::startOfDay) ?: start)
+    }
+    var editing by remember { mutableStateOf<Int?>(null) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnClickOutside = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .width(350.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Brush.linearGradient(listOf(DialogBgTop, DialogBgBottom)))
+                .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(28.dp))
+                .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 12.dp)
+        ) {
+            Text("选择日期", fontSize = 10.sp, color = Slate)
+            Spacer(Modifier.height(4.dp))
+            RawText(
+                "分别选择起始日期和终止日期",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = Navy,
+                maxLines = 1
+            )
+            Spacer(Modifier.height(14.dp))
+            DateField("起始日期", fullDateLabel(start)) { editing = 0 }
+            Spacer(Modifier.height(10.dp))
+            DateField("终止日期", fullDateLabel(end)) { editing = 1 }
+            Actions(
+                onCancel = onDismiss,
+                onConfirm = { onConfirm(start, end) }
+            )
+        }
+    }
+
+    when (editing) {
+        0 -> LedgerDatePickerDialog(
+            initialMillis = start,
+            onDismiss = { editing = null },
+            onConfirm = { picked ->
+                start = picked
+                if (end < start) end = start
+                editing = null
+            }
+        )
+        1 -> LedgerDatePickerDialog(
+            initialMillis = end,
+            onDismiss = { editing = null },
+            onConfirm = { picked ->
+                end = picked
+                if (start > end) start = end
+                editing = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun DateField(label: String, value: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.9f))
+            .border(1.dp, Color(0xFFD8E6F5), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, fontSize = 10.sp, color = Slate)
+            Spacer(Modifier.height(3.dp))
+            RawText(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy, maxLines = 1)
+        }
+        Icon(
+            Icons.Filled.KeyboardArrowDown,
+            contentDescription = label,
+            tint = Blue,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
