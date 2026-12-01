@@ -192,9 +192,12 @@ class ScreenShotTest {
         }
         compose.onNodeWithText("外币记账").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("add-foreign-amount").performTextInput("12.50")
+        compose.onNodeWithTag("add-primary-amount").performTextInput("100")
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/15-add-multi.png")
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/61-add-auto-foreign.png")
+        compose.onNodeWithTag("add-foreign-amount").performTextReplacement("12.50")
+        compose.waitForIdle()
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/60-add-foreign.png")
     }
 

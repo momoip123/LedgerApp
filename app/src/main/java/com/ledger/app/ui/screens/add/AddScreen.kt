@@ -116,6 +116,7 @@ fun AddScreen(
     var currencyDialog by remember { mutableStateOf(false) }
     var dualCurrency by remember { mutableStateOf(false) }
     var foreignAmount by remember { mutableStateOf("") }
+    var foreignEdited by remember { mutableStateOf(false) }
     var manualRateText by remember { mutableStateOf("") }
     var showRateEditor by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -123,6 +124,7 @@ fun AddScreen(
         dualCurrency = next
         manualRateText = ""
         foreignAmount = ""
+        foreignEdited = false
         if (next && targetCurrency == currency) {
             targetCurrency = if (currency == "CNY") "USD" else "CNY"
         }
@@ -139,6 +141,17 @@ fun AddScreen(
     val sourceRateReady = currency == "CNY" || sourceCnyPerUnit > 0.0
     val targetRateReady = targetCurrency == "CNY" || targetCnyPerUnit > 0.0
     val dualRateReady = sourceRateReady && targetRateReady
+
+    // 有汇率接口时，按当日汇率自动填入外币金额；用户手动改过后不再覆盖
+    androidx.compose.runtime.LaunchedEffect(amount, currency, targetCurrency, dualCurrency) {
+        if (!dualCurrency || foreignEdited) return@LaunchedEffect
+        val input = amount.replace(",", "").toDoubleOrNull()?.takeIf { it > 0.0 } ?: return@LaunchedEffect
+        val source = cnyPerUnit(currency)
+        val target = cnyPerUnit(targetCurrency)
+        if (source > 0.0 && target > 0.0) {
+            foreignAmount = String.format(Locale.US, "%.2f", input * (source / target))
+        }
+    }
 
     if (initialCategory != null) {
         androidx.compose.runtime.LaunchedEffect(initialCategory) {
@@ -410,7 +423,7 @@ fun AddScreen(
                             Spacer(Modifier.size(6.dp))
                             BasicTextField(
                                 value = foreignAmount,
-                                onValueChange = { input -> foreignAmount = input.filter { it.isDigit() || it == '.' }.take(12) },
+                                onValueChange = { input -> foreignEdited = true; foreignAmount = input.filter { it.isDigit() || it == '.' }.take(12) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 textStyle = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Navy),
@@ -427,7 +440,7 @@ fun AddScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            if (targetRateReady) "手动填写实际外币金额，统计时自动折算为人民币"
+                            if (targetRateReady) "已按当日汇率自动填入，可手动改成实际扣款金额"
                             else "该币种暂无汇率，请先在「我的」配置汇率 API",
                             fontSize = 10.sp,
                             color = if (targetRateReady) Slate else com.ledger.app.ui.theme.Coral,
@@ -777,7 +790,14 @@ fun AddScreen(
             customCurrencies = customCurrencies,
             selected = if (currencyDialogForTarget) targetCurrency else currency,
             onSelect = {
-                if (currencyDialogForTarget) targetCurrency = it else currency = it
+                if (currencyDialogForTarget) {
+                    targetCurrency = it
+                } else {
+                    currency = it
+                    // 上面选择什么货币，外币记账就同步换算成什么货币
+                    if (dualCurrency) targetCurrency = it
+                }
+                foreignEdited = false
                 currencyDialog = false
             },
             onDismiss = { currencyDialog = false }
