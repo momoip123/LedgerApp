@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
@@ -66,6 +67,8 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.data.model.Category
 import com.ledger.app.data.model.TransactionType
@@ -88,6 +91,7 @@ import com.ledger.app.ui.components.TransactionDetailDialog
 import com.ledger.app.ui.theme.LedgerGlass
 import com.ledger.app.ui.theme.glassPanel
 import com.ledger.app.ui.theme.AppBg
+import com.ledger.app.ui.theme.Blue
 import com.ledger.app.ui.theme.BannerBg
 import com.ledger.app.ui.theme.Coral
 import com.ledger.app.ui.theme.LineGray
@@ -384,9 +388,17 @@ internal fun EditTransactionDialog(
     var amount by remember(item.id) { mutableStateOf(formatAmount(item.amountMinor, false).replace(",", "")) }
     var note by remember(item.id) { mutableStateOf(item.note) }
     var category by remember(item.id) { mutableStateOf<String?>(null) }
+    var subCategory by remember(item.id) { mutableStateOf<String?>(null) }
+    var expandedCategory by remember { mutableStateOf<String?>(null) }
+    val originalType = TransactionType.valueOf(item.type)
     val originalCategory = item.category.substringBefore(" · ")
-    var type by remember(item.id) { mutableStateOf(TransactionType.valueOf(item.type)) }
-    val effectiveCategory = category ?: if (type == TransactionType.valueOf(item.type)) originalCategory else categoriesFor(type).first().key
+    var type by remember(item.id) { mutableStateOf(originalType) }
+    val effectiveCategory = when {
+        category == null && type == originalType -> item.category
+        category == null -> categoriesFor(type).first().key
+        subCategory != null -> "$category · $subCategory"
+        else -> category!!
+    }
     var editTarget by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
 
@@ -424,6 +436,8 @@ internal fun EditTransactionDialog(
                                 .clickable {
                                     type = value
                                     category = null
+                                    subCategory = null
+                                    expandedCategory = null
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -460,7 +474,11 @@ internal fun EditTransactionDialog(
                                     category = c,
                                     active = category == c.key,
                                     modifier = Modifier.weight(1f)
-                                ) { category = c.key }
+                                ) {
+                                    category = c.key
+                                    subCategory = null
+                                    expandedCategory = if (c.subcategories.isNotEmpty()) c.key else null
+                                }
                             }
                             repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                         }
@@ -482,6 +500,80 @@ internal fun EditTransactionDialog(
         },
         dismissButton = {}
     )
+
+    val expanded = categoriesFor(type).firstOrNull { it.key == expandedCategory }
+    if (expanded != null) {
+        Dialog(
+            onDismissRequest = { expandedCategory = null },
+            properties = DialogProperties(dismissOnClickOutside = true)
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(310.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(LedgerGlass.surfaceTop)
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        expanded.icon,
+                        contentDescription = null,
+                        tint = Blue,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(expanded.label, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
+                        Text("选择二级分类", fontSize = 10.sp, color = Slate)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(AppBg)
+                            .clickable { expandedCategory = null },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Slate, modifier = Modifier.size(15.dp))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                expanded.subcategories.chunked(2).forEach { rowSubs ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowSubs.forEach { sub ->
+                            val active = subCategory == sub
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(if (active) Blue else Color.White.copy(alpha = 0.86f))
+                                    .clickable {
+                                        category = expanded.key
+                                        subCategory = sub
+                                        expandedCategory = null
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    sub,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (active) SurfaceWhite else Slate,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        repeat(2 - rowSubs.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+    }
 
     if (editTarget != null) {
         val target = editTarget

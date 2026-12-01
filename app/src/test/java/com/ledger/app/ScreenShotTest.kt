@@ -361,9 +361,9 @@ class ScreenShotTest {
             }
         }
         compose.waitForIdle()
-        compose.onNode(hasScrollAction()).performScrollToIndex(2)
+        compose.onNode(hasScrollAction()).performScrollToIndex(1)
         compose.waitForIdle()
-        compose.onAllNodesWithText("住房").onFirst().performClick()
+        compose.onAllNodesWithText("餐饮").onFirst().performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/34-category-selected.png")
     }

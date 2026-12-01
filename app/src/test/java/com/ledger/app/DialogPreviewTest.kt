@@ -2,6 +2,9 @@ package com.ledger.app
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onLast
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.ui.screens.home.EditTransactionDialog
@@ -69,6 +72,32 @@ class DialogPreviewTest {
         }
         compose.waitForIdle()
         compose.onNode(isDialog()).captureRoboImage("app/app/build/outputs/screenshots/21-edit-income-dialog.png")
+    }
+
+
+    @Test
+    fun editSubCategoryDialog() {
+        val item = TransactionEntity(
+            id = 3L,
+            title = "午餐",
+            amountMinor = 3800,
+            currency = "CNY",
+            cnyPerUnit = 1.0,
+            cnyCents = 3800,
+            type = "EXPENSE",
+            category = "餐饮 · 午餐",
+            note = "",
+            occurredAt = System.currentTimeMillis(),
+            dualCurrency = false
+        )
+        compose.setContent {
+            LedgerTheme {
+                EditTransactionDialog(item, "¥", "人民币", onDismiss = {}, onSave = { _, _, _, _, _ -> })
+            }
+        }
+        compose.onNodeWithText("餐饮").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isDialog()).onLast().captureRoboImage("app/app/build/outputs/screenshots/22-edit-subcategory.png")
     }
 
     @Test
