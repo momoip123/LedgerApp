@@ -190,11 +190,12 @@ class ScreenShotTest {
                 }
             }
         }
-        compose.onNodeWithText("多币种记账").performClick()
+        compose.onNodeWithText("外币记账").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("0.00").performTextInput("100")
+        compose.onNodeWithTag("add-foreign-amount").performTextInput("12.50")
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/15-add-multi.png")
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/60-add-foreign.png")
     }
 
 

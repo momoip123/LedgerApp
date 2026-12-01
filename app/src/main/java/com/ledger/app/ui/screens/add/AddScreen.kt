@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -114,12 +115,14 @@ fun AddScreen(
     var occurredAt by remember { mutableStateOf(System.currentTimeMillis()) }
     var currencyDialog by remember { mutableStateOf(false) }
     var dualCurrency by remember { mutableStateOf(false) }
+    var foreignAmount by remember { mutableStateOf("") }
     var manualRateText by remember { mutableStateOf("") }
     var showRateEditor by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     fun updateDualCurrency(next: Boolean) {
         dualCurrency = next
         manualRateText = ""
+        foreignAmount = ""
         if (next && targetCurrency == currency) {
             targetCurrency = if (currency == "CNY") "USD" else "CNY"
         }
@@ -181,9 +184,13 @@ fun AddScreen(
             Spacer(Modifier.weight(1f))
             Text("记一笔", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
             Spacer(Modifier.weight(1f))
-            val canSave = amount.toDoubleOrNull()?.let { it > 0 } == true &&
-                sourceRateReady &&
-                (!dualCurrency || dualRateReady || manualRateText.toDoubleOrNull()?.let { it > 0 } == true)
+            val primaryAmount = amount.toDoubleOrNull()?.takeIf { it > 0.0 }
+            val foreignValue = foreignAmount.toDoubleOrNull()?.takeIf { it > 0.0 }
+            val canSave = if (dualCurrency) {
+                targetRateReady && (foreignValue != null || (primaryAmount != null && sourceRateReady))
+            } else {
+                primaryAmount != null && sourceRateReady
+            }
             Box(
                 modifier = Modifier
                     .size(40.dp)
@@ -194,13 +201,16 @@ fun AddScreen(
                         val saveCurrency = if (dualCurrency) targetCurrency else currency
                         val sourceRate = cnyPerUnit(currency)
                         val targetRate = cnyPerUnit(saveCurrency)
-                        if (sourceRate <= 0.0) return@clickable
-                        val manualRate = manualRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
-                        val effectiveRate = manualRate ?: (sourceRate / targetRate).takeIf { it > 0.0 }
-                        if (dualCurrency && effectiveRate == null) return@clickable
-                        val amountToSave = if (dualCurrency) {
-                            String.format(Locale.US, "%.2f", input * (effectiveRate ?: 1.0))
-                        } else amount
+                        val manualForeign = foreignAmount.toDoubleOrNull()?.takeIf { it > 0.0 }
+                        val effectiveRate = (sourceRate / targetRate).takeIf { it > 0.0 && targetRate > 0.0 }
+                        if (!dualCurrency && sourceRate <= 0.0) return@clickable
+                        if (dualCurrency && targetRate <= 0.0) return@clickable
+                        if (dualCurrency && manualForeign == null && effectiveRate == null) return@clickable
+                        val amountToSave = when {
+                            !dualCurrency -> amount
+                            manualForeign != null -> String.format(Locale.US, "%.2f", manualForeign)
+                            else -> String.format(Locale.US, "%.2f", input * (effectiveRate ?: 1.0))
+                        }
                         val savedCategory = if (subCategory != null) "$category · $subCategory" else category
                         onSave(type, savedCategory, amountToSave, saveCurrency, title, note, occurredAt, dualCurrency)
                         amount = ""
@@ -312,7 +322,7 @@ fun AddScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         textStyle = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = Navy),
                         cursorBrush = SolidColor(Navy),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).testTag("add-primary-amount"),
                         decorationBox = { inner ->
                             if (amount.isEmpty()) {
                                 Text("0.00", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = Slate.copy(alpha = 0.45f))
@@ -335,15 +345,15 @@ fun AddScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "多币种记账",
+                        "外币记账",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = Navy
                     )
                     Spacer(Modifier.size(6.dp))
                     Text(
-                        if (dualCurrency) com.ledger.app.ui.i18n.I18n.tr("输入 {from}，按 {to} 换算").replace("{from}", currency).replace("{to}", targetCurrency)
-                        else "默认单币种 · 点击启用",
+                        if (dualCurrency) "可直接填写 $targetCurrency 实际金额"
+                        else "默认单币种 · 点击启用手动外币",
                         fontSize = 10.sp,
                         color = Slate,
                         modifier = Modifier.weight(1f)
@@ -377,7 +387,7 @@ fun AddScreen(
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("换算目标币种", fontSize = 11.sp, color = Slate)
+                            Text("外币币种", fontSize = 11.sp, color = Slate)
                             Spacer(Modifier.weight(1f))
                             Text(
                                 "${symbolOf(targetCurrency, customCurrencies)} $targetCurrency · ${nameOf(targetCurrency, customCurrencies)}",
@@ -395,46 +405,34 @@ fun AddScreen(
                                 .height(1.dp)
                                 .background(Navy.copy(alpha = 0.08f))
                         )
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text("≈ ", fontSize = 13.sp, color = Slate)
-                            Text(
-                                if (hasRate) formatAmount(Math.round(converted * 100), true, symbolOf(targetCurrency, customCurrencies)) else "—",
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Navy
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(symbolOf(targetCurrency, customCurrencies), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
+                            Spacer(Modifier.size(6.dp))
+                            BasicTextField(
+                                value = foreignAmount,
+                                onValueChange = { input -> foreignAmount = input.filter { it.isDigit() || it == '.' }.take(12) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                textStyle = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Navy),
+                                cursorBrush = SolidColor(Navy),
+                                modifier = Modifier.weight(1f).testTag("add-foreign-amount"),
+                                decorationBox = { inner ->
+                                    if (foreignAmount.isEmpty()) {
+                                        Text("0.00", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Slate.copy(alpha = 0.45f))
+                                    }
+                                    inner()
+                                }
                             )
-                            Spacer(Modifier.size(8.dp))
-                            Text(nameOf(targetCurrency, customCurrencies), fontSize = 11.sp, color = Slate, modifier = Modifier.padding(bottom = 3.dp))
+                            Text(nameOf(targetCurrency, customCurrencies), fontSize = 11.sp, color = Slate)
                         }
                         Spacer(Modifier.height(6.dp))
-                        Spacer(Modifier.height(3.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { showRateEditor = true }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                when {
-                                    manualRate != null -> "${com.ledger.app.ui.i18n.I18n.tr("汇率")} · 1 $currency ≈ ${"%.4f".format(manualRate)} $targetCurrency"
-                                    !hasRate -> "未获取到汇率，请先在「我的」配置汇率 API"
-                                    targetCurrency == currency -> "记账币种与目标币种相同，按 1:1 显示"
-                                    else -> "${com.ledger.app.ui.i18n.I18n.tr("自动汇率")} · 1 $currency ≈ ${"%.4f".format(autoRate)} $targetCurrency"
-                                },
-                                fontSize = 10.sp,
-                                color = if (hasRate) Slate else com.ledger.app.ui.theme.Coral,
-                                lineHeight = 15.sp,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(
-                                Icons.Filled.KeyboardArrowDown,
-                                contentDescription = "编辑汇率",
-                                tint = Slate,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
+                        Text(
+                            if (targetRateReady) "手动填写实际外币金额，统计时自动折算为人民币"
+                            else "该币种暂无汇率，请先在「我的」配置汇率 API",
+                            fontSize = 10.sp,
+                            color = if (targetRateReady) Slate else com.ledger.app.ui.theme.Coral,
+                            lineHeight = 15.sp
+                        )
                     }
                     if (showRateEditor) {
                         var draft by remember { mutableStateOf(manualRateText.ifBlank { if (autoRate > 0.0) "%.4f".format(autoRate) else "" }) }
