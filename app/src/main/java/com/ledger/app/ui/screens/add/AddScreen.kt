@@ -145,8 +145,15 @@ fun AddScreen(
 
     // 有汇率接口时，按当日汇率自动填入外币金额；用户手动改过后不再覆盖
     androidx.compose.runtime.LaunchedEffect(amount, currency, targetCurrency, dualCurrency) {
-        if (!dualCurrency || foreignEdited) return@LaunchedEffect
-        val input = amount.replace(",", "").toDoubleOrNull()?.takeIf { it > 0.0 } ?: return@LaunchedEffect
+        if (!dualCurrency) return@LaunchedEffect
+        val input = amount.replace(",", "").toDoubleOrNull()?.takeIf { it > 0.0 }
+        if (input == null) {
+            // 上方金额被清空时，自动换算的下方金额也一起清空
+            foreignAmount = ""
+            foreignEdited = false
+            return@LaunchedEffect
+        }
+        if (foreignEdited) return@LaunchedEffect
         val source = cnyPerUnit(currency)
         val target = cnyPerUnit(targetCurrency)
         if (source > 0.0 && target > 0.0) {

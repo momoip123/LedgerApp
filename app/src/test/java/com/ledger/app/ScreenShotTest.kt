@@ -199,6 +199,9 @@ class ScreenShotTest {
         compose.onNodeWithTag("add-foreign-amount").performTextReplacement("12.50")
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/60-add-foreign.png")
+        compose.onNodeWithTag("add-primary-amount").performTextReplacement("")
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/62-add-foreign-cleared.png")
     }
 
 
