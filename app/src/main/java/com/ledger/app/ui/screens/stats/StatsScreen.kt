@@ -327,7 +327,17 @@ fun StatsScreen(
 
     val trend = remember(filtered, range, period) { buildTrend(filtered, range, period) }
     val categoryStats = remember(filtered, totalCents) { buildCategoryStats(filtered, totalCents, false) }
-    val monthBars = remember(state.transactions, mode, year, month) { buildMonthBars(state.transactions, mode, year, month) }
+    val compareBars = remember(state.transactions, mode, period, range, year, month) {
+        buildCompareBars(state.transactions, mode, period, range, year, month)
+    }
+    val compareTitle = when (period) {
+        ReportPeriod.WEEK -> com.ledger.app.ui.i18n.I18n.tr("周对比")
+        ReportPeriod.MONTH -> com.ledger.app.ui.i18n.I18n.tr("月对比")
+        ReportPeriod.YEAR -> com.ledger.app.ui.i18n.I18n.tr("年对比")
+        ReportPeriod.CUSTOM -> if (customStart > 0 && customEnd > 0) {
+            "（${periodLabel.replace(" - ", "-")}）${com.ledger.app.ui.i18n.I18n.tr("对比")}"
+        } else com.ledger.app.ui.i18n.I18n.tr("自定义对比")
+    }
     val ranking = remember(filtered) {
         filtered.sortedByDescending { it.cnyCents }.map { transactionItem(it, mode) }
     }
@@ -383,7 +393,7 @@ fun StatsScreen(
 
         Box(modifier = Modifier.fillMaxSize().zIndex(1f)) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().hazeSource(screenHaze),
+            modifier = Modifier.fillMaxSize().hazeSource(screenHaze).testTag("stats-list"),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = headerHeight + 4.dp, bottom = 160.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -416,7 +426,8 @@ fun StatsScreen(
             }
             item {
                 MonthCompareCard(
-                    bars = monthBars,
+                    title = "$compareTitle · ${com.ledger.app.ui.i18n.I18n.tr(mode.label)}",
+                    bars = compareBars,
                     mode = mode,
                     transactions = state.transactions,
                     onOpenDetail = { bar, list ->
@@ -1350,6 +1361,7 @@ private fun DonutChart(
 
 @Composable
 private fun MonthCompareCard(
+    title: String,
     bars: List<MonthBarStat>,
     mode: TransactionType,
     transactions: List<TransactionEntity>,
@@ -1364,7 +1376,7 @@ private fun MonthCompareCard(
     }
     ReportCard {
         Column {
-            Text("${com.ledger.app.ui.i18n.I18n.tr("月对比")} · ${com.ledger.app.ui.i18n.I18n.tr(mode.label)}", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
             Spacer(Modifier.height(14.dp))
             val maxV = max(1L, bars.maxOfOrNull { it.amountCents } ?: 1L)
             Row(
@@ -1400,7 +1412,7 @@ private fun MonthCompareCard(
                     ) {
                         Text(
                             money(bar.amountCents),
-                            fontSize = 9.sp,
+                            fontSize = if (bars.size > 7) 7.sp else 9.sp,
                             color = if (bar.isCurrent || isSelected) PrimaryBlue else HintGray,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1
@@ -1454,11 +1466,11 @@ private fun MonthCompareCard(
                 }
                 selectedTx.take(3).forEach { tx -> MiniTransactionRow(tx, mode == TransactionType.INCOME) }
                 if (selectedTx.isEmpty()) {
-                    Text("该月没有可展示的明细", fontSize = 10.sp, color = HintGray, modifier = Modifier.padding(vertical = 10.dp))
+                    Text("该区间没有可展示的明细", fontSize = 10.sp, color = HintGray, modifier = Modifier.padding(vertical = 10.dp))
                 }
             } else {
                 Spacer(Modifier.height(8.dp))
-                Text("点击柱状图可查看对应月份的收支明细", fontSize = 10.sp, color = HintGray)
+                Text("点击柱状图可查看对应区间明细", fontSize = 10.sp, color = HintGray)
             }
         }
     }
@@ -1586,6 +1598,65 @@ private fun buildCategoryStats(tx: List<TransactionEntity>, total: Long, subCate
             CategoryStat(name, list.size, list.sumOf { it.cnyCents }, list.sumOf { it.cnyCents }.toFloat() / total, cat.tint)
         }
         .sortedByDescending { it.amountCents }
+}
+
+private fun buildCompareBars(
+    all: List<TransactionEntity>,
+    mode: TransactionType,
+    period: ReportPeriod,
+    range: Pair<Long, Long>,
+    year: Int,
+    month: Int
+): List<MonthBarStat> {
+    if (period == ReportPeriod.MONTH) return buildMonthBars(all, mode, year, month)
+
+    val buckets = ArrayList<Triple<String, Long, Long>>()
+    if (period == ReportPeriod.WEEK) {
+        val day = Calendar.getInstance().apply { timeInMillis = range.first }
+        repeat(7) {
+            val start = (day.clone() as Calendar).apply {
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+            val end = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1); add(Calendar.MILLISECOND, -1) }
+            buckets.add(Triple(SimpleDateFormat("M/d", Locale.CHINA).format(Date(start.timeInMillis)), start.timeInMillis, end.timeInMillis))
+            day.add(Calendar.DAY_OF_YEAR, 1)
+        }
+    } else if (period == ReportPeriod.YEAR) {
+        repeat(12) { m ->
+            val start = Calendar.getInstance().apply {
+                clear(); set(Calendar.YEAR, year); set(Calendar.MONTH, m); set(Calendar.DAY_OF_MONTH, 1)
+            }
+            val end = (start.clone() as Calendar).apply { add(Calendar.MONTH, 1); add(Calendar.MILLISECOND, -1) }
+            buckets.add(Triple("${m + 1}月", start.timeInMillis, end.timeInMillis))
+        }
+    } else {
+        val span = (range.second - range.first + 1).coerceAtLeast(1L)
+        val count = (span / 86_400_000L).toInt().coerceIn(1, 6)
+        val step = span / count
+        repeat(count) { i ->
+            val start = range.first + step * i
+            val end = if (i == count - 1) range.second else range.first + step * (i + 1) - 1
+            buckets.add(Triple(SimpleDateFormat("M/d", Locale.CHINA).format(Date(start)), start, end))
+        }
+    }
+
+    val sums = LongArray(buckets.size)
+    for (tx in all) {
+        if (tx.type != mode.name) continue
+        for (i in buckets.indices) {
+            if (tx.occurredAt in buckets[i].second..buckets[i].third) sums[i] += tx.cnyCents
+        }
+    }
+    val now = System.currentTimeMillis()
+    return buckets.mapIndexed { i, b ->
+        MonthBarStat(
+            label = b.first,
+            amountCents = sums[i],
+            isCurrent = now in b.second..b.third,
+            startMillis = b.second,
+            endMillis = b.third
+        )
+    }
 }
 
 private fun buildMonthBars(all: List<TransactionEntity>, mode: TransactionType, year: Int, month: Int): List<MonthBarStat> {

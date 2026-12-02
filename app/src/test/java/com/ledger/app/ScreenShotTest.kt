@@ -364,6 +364,33 @@ class ScreenShotTest {
     }
 
     @Test
+    fun statsCompareByPeriod() {
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop()) {
+                    StatsScreen(sampleState())
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("周报").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("stats-list").performScrollToNode(hasText("周对比", substring = true))
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/63-compare-week.png")
+        compose.onNodeWithText("年报").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("stats-list").performScrollToNode(hasText("年对比", substring = true))
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/64-compare-year.png")
+        compose.onNodeWithText("自定义").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("stats-list").performScrollToNode(hasText("对比", substring = true))
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/65-compare-custom.png")
+    }
+
+    @Test
     fun statsWeekPrev() {
         compose.setContent {
             LedgerTheme {
