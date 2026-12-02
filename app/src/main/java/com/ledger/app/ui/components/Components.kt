@@ -425,20 +425,20 @@ private fun LiquidTabItem(
                 interactionSource = interaction,
                 indication = null
             ) { onSelect(tab) }
-            .padding(vertical = 4.dp)
+            .padding(vertical = 2.dp)
     ) {
-        Box(modifier = Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             Icon(
                 tab.icon,
                 contentDescription = tab.label,
                 tint = if (active) selectedColor else idleColor,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(21.dp)
             )
         }
-        Spacer(Modifier.height(2.dp))
         Text(
             com.ledger.app.ui.i18n.I18n.navLabel(tab.label),
             fontSize = 10.sp,
+            lineHeight = 11.sp,
             fontWeight = FontWeight.Medium,
             color = if (active) selectedColor else idleColor,
             maxLines = 1
