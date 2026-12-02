@@ -548,10 +548,10 @@ private fun MiniTransactionRow(tx: TransactionEntity, income: Boolean) {
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            if (tx.title.isBlank()) {
+            if (tx.title.ifBlank { tx.note }.isBlank()) {
                 Text(cat.label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else {
-                com.ledger.app.ui.i18n.RawText(tx.title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                com.ledger.app.ui.i18n.RawText(tx.title.ifBlank { tx.note }, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
                 listOf(time, tx.category).joinToString(" · "),
@@ -635,10 +635,10 @@ private fun TransactionListDialog(
                                 ) { Icon(cat.icon, null, tint = cat.tint, modifier = Modifier.size(17.dp)) }
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
-                                    if (tx.title.isBlank()) {
+                                    if (tx.title.ifBlank { tx.note }.isBlank()) {
                                         Text(cat.label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     } else {
-                                        com.ledger.app.ui.i18n.RawText(tx.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        com.ledger.app.ui.i18n.RawText(tx.title.ifBlank { tx.note }, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     Spacer(Modifier.height(3.dp))
                                     Text(

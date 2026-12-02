@@ -42,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import com.ledger.app.ui.i18n.I18n
 import com.ledger.app.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -275,7 +276,7 @@ fun HomeScreen(
             title = { Text("删除这笔账目？", color = Navy, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "「${item.title}」${formatSigned(item.cnyCents, TransactionType.valueOf(item.type))}\n删除后不可恢复。",
+                    "「${item.title.ifBlank { item.note }}」${formatSigned(item.cnyCents, TransactionType.valueOf(item.type))}\n删除后不可恢复。",
                     fontSize = 13.sp,
                     color = Slate,
                     lineHeight = 20.sp
@@ -361,7 +362,7 @@ private fun SwipeableTransactionRow(
             CategoryBubble(categoryOf(item.category), size = 40.dp)
             Spacer(Modifier.size(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                com.ledger.app.ui.i18n.RawText(item.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                com.ledger.app.ui.i18n.RawText(item.title.ifBlank { item.note }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(2.dp))
                 Text(
                     if (item.dualCurrency && item.currency != "CNY")
@@ -458,7 +459,7 @@ internal fun EditTransactionDialog(
                 Spacer(Modifier.height(8.dp))
                 EditValueRow("日期", editDateLabel(occurredAt)) { showEditDatePicker = true }
                 Spacer(Modifier.height(8.dp))
-                EditValueRow("消费备注", title.ifBlank { "未填写" }) {
+                EditValueRow(I18n.tr("消费渠道"), if (note.isNotBlank()) title.ifBlank { I18n.tr("未填写") } else I18n.tr("未填写")) {
                     draft = TextFieldValue(title, selection = TextRange(title.length))
                     editTarget = "title"
                 }
@@ -468,8 +469,9 @@ internal fun EditTransactionDialog(
                     editTarget = "amount"
                 }
                 Spacer(Modifier.height(8.dp))
-                EditValueRow("消费渠道", note.ifBlank { "未填写" }) {
-                    draft = TextFieldValue(note, selection = TextRange(note.length))
+                EditValueRow(I18n.tr("消费备注"), (if (note.isNotBlank()) note else title).ifBlank { I18n.tr("未填写") }) {
+                    val remark = if (note.isNotBlank()) note else title
+                    draft = TextFieldValue(remark, selection = TextRange(remark.length))
                     editTarget = "note"
                 }
                 Spacer(Modifier.height(14.dp))
@@ -610,9 +612,9 @@ internal fun EditTransactionDialog(
         val target = editTarget
         val isAmount = target == "amount"
         val label = when (target) {
-            "title" -> "消费备注"
-            "amount" -> "金额"
-            else -> "消费渠道"
+            "title" -> I18n.tr("消费渠道")
+            "amount" -> I18n.tr("金额")
+            else -> I18n.tr("消费备注")
         }
         val focusRequester = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
@@ -670,7 +672,10 @@ internal fun EditTransactionDialog(
                         when (target) {
                             "title" -> title = draft.text.trim()
                             "amount" -> if (draft.text.toDoubleOrNull()?.let { it > 0 } == true) amount = draft.text.trim()
-                            else -> note = draft.text.trim()
+                            else -> {
+                                note = draft.text.trim()
+                                if (item.note.isBlank()) title = ""
+                            }
                         }
                         editTarget = null
                     }

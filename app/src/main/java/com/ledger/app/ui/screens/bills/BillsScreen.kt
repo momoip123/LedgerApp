@@ -536,7 +536,7 @@ private fun BillRow(
         Spacer(Modifier.size(10.dp))
         Column(Modifier.weight(1f)) {
             com.ledger.app.ui.i18n.RawText(
-                item.title,
+                item.title.ifBlank { item.note },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = Navy,

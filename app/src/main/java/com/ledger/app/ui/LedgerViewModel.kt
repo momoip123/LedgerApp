@@ -363,7 +363,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                                 sdf.format(Date(item.occurredAt)),
                                 if (item.type == TransactionType.INCOME.name) "收入" else "支出",
                                 item.category,
-                                item.title,
+                                item.title.ifBlank { item.note },
                                 amountFmt.format(item.amountMinor / 100.0),
                                 item.currency,
                                 amountFmt.format(item.cnyCents / 100.0),

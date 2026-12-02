@@ -643,8 +643,8 @@ fun AddScreen(
         LedgerCard {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 FormRow(label = "备注") {
-                    FormPicker(value = title, placeholder = "") {
-                        inputDraft = title
+                    FormPicker(value = note, placeholder = "") {
+                        inputDraft = note
                         inputTarget = "title"
                     }
                 }
@@ -704,8 +704,8 @@ fun AddScreen(
                     confirmText = "确定",
                     onCancel = { inputTarget = null },
                     onConfirm = {
-                        title = inputDraft.trim()
-                        note = ""
+                        note = inputDraft.trim()
+                        title = ""
                         inputTarget = null
                     }
                 )
