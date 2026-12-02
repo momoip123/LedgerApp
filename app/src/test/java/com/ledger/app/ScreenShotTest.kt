@@ -605,6 +605,32 @@ class ScreenShotTest {
     }
 
     @Test
+    fun clearAllDialogEnglish() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        I18n.set(ctx, AppLanguage.EN)
+        compose.setContent { LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, { _, _, _ -> }, {}) } } }
+        compose.waitForIdle()
+        compose.onNodeWithTag("profile-scroll").performScrollToNode(hasText("Clear all data"))
+        compose.onNodeWithText("Clear all data").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/66-clear-all-english.png")
+        I18n.set(ctx, AppLanguage.ZH)
+    }
+
+    @Test
+    fun clearAllDialogArabic() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        I18n.set(ctx, AppLanguage.AR)
+        compose.setContent { LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, { _, _, _ -> }, {}) } } }
+        compose.waitForIdle()
+        compose.onNodeWithTag("profile-scroll").performScrollToNode(hasText("حذف جميع البيانات"))
+        compose.onNodeWithText("حذف جميع البيانات").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/67-clear-all-arabic.png")
+        I18n.set(ctx, AppLanguage.ZH)
+    }
+
+    @Test
     fun arabicHome() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         I18n.set(ctx, AppLanguage.AR)

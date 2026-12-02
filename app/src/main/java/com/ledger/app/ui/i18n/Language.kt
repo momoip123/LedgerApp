@@ -177,6 +177,11 @@ private val TRANS: Map<String, List<String>> = mapOf(
     "支出" to listOf("Expense", "支出", "지출", "Gastos", "Dépenses", "Ausgaben", "Расход"),
     "删除这笔账目？" to listOf("Delete this entry?", "この記録を削除しますか？", "이 기록을 삭제할까요?", "¿Eliminar este movimiento?", "Supprimer cette transaction ?", "Diesen Eintrag löschen?", "Удалить эту запись?"),
     "删除后不可恢复。" to listOf("This cannot be undone.", "削除すると元に戻せません。", "삭제하면 되돌릴 수 없습니다.", "No se puede deshacer.", "Action irréversible.", "Dies kann nicht rückgängig gemacht werden.", "Отменить нельзя."),
+    "清空全部记账数据" to listOf("Clear all data", "すべての記録データを消去", "모든 기록 데이터 지우기", "Borrar todos los datos", "Effacer toutes les données", "Alle Daten löschen", "Удалить все данные"),
+    "将删除全部账单记录，删除后无法恢复。确定要清空吗？" to listOf("All transaction records will be deleted permanently. Clear everything?", "すべての記録を削除します。削除後は元に戻せません。消去しますか？", "모든 거래 기록이 삭제되며 복구할 수 없습니다. 지우시겠습니까?", "Se eliminarán todos los registros de movimientos y no se podrán recuperar. ¿Borrar?", "Toutes les opérations seront supprimées définitivement. Voulez-vous effacer ?", "Alle Buchungseinträge werden dauerhaft gelöscht. Wirklich löschen?", "Все записи будут удалены без возможности восстановления. Удалить?"),
+    "清空" to listOf("Clear", "消去", "지우기", "Borrar", "Effacer", "Löschen", "Очистить"),
+    "已清空全部记账数据" to listOf("All ledger data cleared", "すべての記録データを消去しました", "모든 기록 데이터를 지웠습니다", "Se borraron todos los datos", "Toutes les données ont été effacées", "Alle Daten wurden gelöscht", "Все данные удалены"),
+
     "种已保存" to listOf("saved", "件保存済み", "건 저장됨", "guardadas", "enregistrées", "gespeichert", "сохранено"),
     "已保存" to listOf("Saved", "保存済み", "저장됨", "Guardado", "Enregistré", "Gespeichert", "Сохранено"),
     "已添加" to listOf("Added", "追加済み", "추가됨", "Añadido", "Ajouté", "Hinzugefügt", "Добавлено"),
@@ -398,7 +403,11 @@ private fun extraCode(language: AppLanguage): String = when (language) {
     AppLanguage.PT_BR, AppLanguage.PT_PT -> "pt"
     AppLanguage.SR_CYRL -> "sr-Cyrl"
     AppLanguage.SR_LATN -> "sr-Latn"
-    else -> language.code
+    else -> {
+        val exact = language.code
+        if (EXTRA.containsKey(exact)) exact
+        else exact.substringBefore("-").takeIf { EXTRA.containsKey(it) } ?: exact
+    }
 }
 
 /** 新语言优先取本语言翻译，再回退英文，确保不残留中文 */

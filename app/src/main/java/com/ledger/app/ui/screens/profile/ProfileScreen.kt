@@ -133,6 +133,7 @@ fun ProfileScreen(
         modifier = Modifier
             .fillMaxSize()
             .hazeSource(screenHaze)
+            .testTag("profile-scroll")
             .verticalScroll(scrollState)
             .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 156.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -184,8 +185,8 @@ fun ProfileScreen(
         SettingRow(
             icon = Icons.Filled.Delete,
             tint = Color(0xFFE86A6A),
-            title = "清空全部记账数据",
-            trailing = "全部账单",
+            title = I18n.tr("清空全部记账数据"),
+            trailing = I18n.tr("全部账单"),
             onClick = { clearDialog = true }
         )
 
@@ -205,12 +206,12 @@ fun ProfileScreen(
                 onDismissRequest = { clearDialog = false },
                 containerColor = LedgerGlass.dialogSurface,
                 shape = RoundedCornerShape(24.dp),
-                title = { Text("清空全部记账数据", color = Navy, fontWeight = FontWeight.Bold) },
-                text = { Text("将删除全部账单记录，删除后无法恢复。确定要清空吗？", fontSize = 13.sp, color = Slate, lineHeight = 20.sp) },
+                title = { Text(I18n.tr("清空全部记账数据"), color = Navy, fontWeight = FontWeight.Bold) },
+                text = { Text(I18n.tr("将删除全部账单记录，删除后无法恢复。确定要清空吗？"), fontSize = 13.sp, color = Slate, lineHeight = 20.sp) },
                 confirmButton = {
                     DialogActionPills(
-                        cancelText = "取消",
-                        confirmText = "清空",
+                        cancelText = I18n.tr("取消"),
+                        confirmText = I18n.tr("清空"),
                         onCancel = { clearDialog = false },
                         onConfirm = {
                             clearDialog = false
