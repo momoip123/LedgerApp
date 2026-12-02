@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -688,17 +689,21 @@ private fun EditValueRow(label: String, value: String, onClick: () -> Unit) {
             .clip(RoundedCornerShape(12.dp))
             .background(AppBg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 13.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 12.sp, color = Slate, modifier = Modifier.weight(1f))
+        Text(label, fontSize = 12.sp, color = Slate, maxLines = 1, modifier = Modifier.width(60.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             value,
-            fontSize = 13.sp,
+            fontSize = 12.5.sp,
+            lineHeight = 17.sp,
             fontWeight = FontWeight.SemiBold,
             color = Navy,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            textAlign = TextAlign.End,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
     }
 }
@@ -749,8 +754,9 @@ private fun EditCategoryTile(
             fontSize = 11.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             color = if (active) blue else Color(0xFF9AA3B2),
-            maxLines = 1,
-            softWrap = false,
+            textAlign = TextAlign.Center,
+            lineHeight = 13.sp,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }

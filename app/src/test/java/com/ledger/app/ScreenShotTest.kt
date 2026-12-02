@@ -1,5 +1,7 @@
 package com.ledger.app
 
+import com.ledger.app.ui.screens.home.EditTransactionDialog
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -602,6 +604,35 @@ class ScreenShotTest {
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/49-portuguese-profile.png")
         I18n.set(ctx, AppLanguage.ZH)
+    }
+
+    @Test
+    fun editLongValueLayout() {
+        val longText = "全款交易：日本新款sanx角落生物系列限定毛绒玩偶套装"
+        compose.setContent {
+            LedgerTheme {
+                EditTransactionDialog(
+                    item = com.ledger.app.data.local.TransactionEntity(
+                        id = 998,
+                        title = "1688平台商家",
+                        note = longText,
+                        amountMinor = 330,
+                        currency = "CNY",
+                        cnyPerUnit = 1.0,
+                        cnyCents = 330,
+                        type = "EXPENSE",
+                        category = "购物",
+                        occurredAt = 1760889600000L
+                    ),
+                    symbol = "¥",
+                    currencyName = "人民币",
+                    onDismiss = {},
+                    onSave = { _, _, _, _, _, _ -> }
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/69-edit-long-value.png")
     }
 
     @Test
