@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -434,7 +436,11 @@ internal fun EditTransactionDialog(
             }
         },
         text = {
-            Column {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 500.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(TransactionType.EXPENSE to "支出", TransactionType.INCOME to "收入").forEach { (value, label) ->
                         val active = type == value
@@ -459,7 +465,7 @@ internal fun EditTransactionDialog(
                 Spacer(Modifier.height(8.dp))
                 EditValueRow("日期", editDateLabel(occurredAt)) { showEditDatePicker = true }
                 Spacer(Modifier.height(8.dp))
-                EditValueRow(I18n.tr("消费渠道"), if (note.isNotBlank()) title.ifBlank { I18n.tr("未填写") } else I18n.tr("未填写")) {
+                EditValueRow(I18n.tr("消费渠道"), title.ifBlank { I18n.tr("未填写") }) {
                     draft = TextFieldValue(title, selection = TextRange(title.length))
                     editTarget = "title"
                 }
@@ -506,7 +512,7 @@ internal fun EditTransactionDialog(
                 confirmText = "保存",
                 onCancel = onDismiss,
                 onConfirm = {
-                    if (valid) onSave(title.ifBlank { effectiveCategory }, amount, note, effectiveCategory, type, occurredAt)
+                    if (valid) onSave(title, amount, note, effectiveCategory, type, occurredAt)
                 },
                 confirmColor = if (type == TransactionType.EXPENSE) Coral else Mint,
                 enabled = valid
@@ -699,15 +705,13 @@ private fun EditValueRow(label: String, value: String, onClick: () -> Unit) {
     ) {
         Text(label, fontSize = 12.sp, color = Slate, maxLines = 1, modifier = Modifier.width(60.dp))
         Spacer(Modifier.width(8.dp))
-        Text(
+        com.ledger.app.ui.i18n.RawText(
             value,
             fontSize = 12.5.sp,
             lineHeight = 17.sp,
             fontWeight = FontWeight.SemiBold,
             color = Navy,
             textAlign = TextAlign.End,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
     }

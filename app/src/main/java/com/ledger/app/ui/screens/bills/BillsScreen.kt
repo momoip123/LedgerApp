@@ -362,15 +362,19 @@ private fun DateHeading(day: Long, items: List<TransactionEntity>) {
     val now = Calendar.getInstance()
     val yesterday = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
     val sameYear = cal.get(Calendar.YEAR) == now.get(Calendar.YEAR)
-    val dateText = SimpleDateFormat(if (sameYear) "M月d日" else "yyyy年M月d日", Locale.CHINA).format(Date(day))
+    val locale = com.ledger.app.ui.i18n.I18n.language.locale
+    val datePattern = if (com.ledger.app.ui.i18n.I18n.isChinese) {
+        if (sameYear) "M月d日" else "yyyy年M月d日"
+    } else {
+        if (sameYear) "MMM d" else "MMM d, yyyy"
+    }
+    val dateText = SimpleDateFormat(datePattern, locale).format(Date(day))
     val relative = when {
         isSameDay(cal, now) -> "今天"
         isSameDay(cal, yesterday) -> "昨天"
         else -> ""
     }
-    val weekday = listOf("周日", "周一", "周二", "周三", "周四", "周五", "周六")[
-        cal.get(Calendar.DAY_OF_WEEK) - 1
-    ]
+    val weekday = SimpleDateFormat("EEE", locale).format(Date(day))
     Row(
         modifier = Modifier
             .fillMaxWidth()

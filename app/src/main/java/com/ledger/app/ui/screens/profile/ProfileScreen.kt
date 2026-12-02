@@ -811,11 +811,11 @@ private fun ExportBillDialog(
 
     val rangeLabel = when (period) {
         ExportPeriod.WEEK, ExportPeriod.CUSTOM -> {
-            val fmt = SimpleDateFormat("M/d", Locale.CHINA)
+            val fmt = SimpleDateFormat("M/d", com.ledger.app.ui.i18n.I18n.language.locale)
             "${fmt.format(Date(range.first))} - ${fmt.format(Date(range.second))}"
         }
-        ExportPeriod.MONTH -> "${year}年${month + 1}月"
-        ExportPeriod.YEAR -> "${year}年"
+        ExportPeriod.MONTH -> exportMonthLabel(year, month)
+        ExportPeriod.YEAR -> exportYearLabel(year)
     }
 
     androidx.compose.material3.AlertDialog(
@@ -977,7 +977,7 @@ private fun ExportBillDialog(
 
 @Composable
 private fun ExportDateField(label: String, millis: Long, onClick: () -> Unit) {
-    val text = SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(Date(millis))
+    val text = exportDateLabel(millis)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1080,4 +1080,23 @@ private fun SettingRow(
 @Composable
 private fun LedgerSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     com.ledger.app.ui.components.CheckToggle(checked = checked, onCheckedChange = onCheckedChange)
+}
+
+private fun exportYearLabel(year: Int): String =
+    if (com.ledger.app.ui.i18n.I18n.isChinese) "${year}年" else year.toString()
+
+private fun exportMonthLabel(year: Int, month: Int): String {
+    val locale = com.ledger.app.ui.i18n.I18n.language.locale
+    val date = Calendar.getInstance().apply {
+        set(year, month, 1, 0, 0, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.time
+    val pattern = if (com.ledger.app.ui.i18n.I18n.isChinese) "yyyy年M月" else "MMM yyyy"
+    return SimpleDateFormat(pattern, locale).format(date)
+}
+
+private fun exportDateLabel(millis: Long): String {
+    val locale = com.ledger.app.ui.i18n.I18n.language.locale
+    val pattern = if (com.ledger.app.ui.i18n.I18n.isChinese) "yyyy年M月d日" else "MMM d, yyyy"
+    return SimpleDateFormat(pattern, locale).format(Date(millis))
 }

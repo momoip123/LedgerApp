@@ -71,11 +71,15 @@ class CurrencyRepository(
         val allApis = settings.rateApis.first().filter { it.url.isNotBlank() }
         val endpoints = allApis.filter { it.enabled }
         if (endpoints.isEmpty()) {
-            _state.value = RateState(
+            // 接口临时关闭不等于汇率失效：优先保留内存中已有汇率，其次回读离线缓存。
+            val cached = settings.cachedRates()
+            val keptRates = _state.value.rates.ifEmpty { cached.orEmpty() }
+            _state.value = _state.value.copy(
+                rates = keptRates,
                 loading = false,
                 online = false,
                 error = if (allApis.isEmpty()) "未配置汇率 API" else "未启用汇率接口",
-                updatedAt = 0L
+                updatedAt = if (keptRates.isNotEmpty()) settings.ratesUpdatedAt() else 0L
             )
             return
         }

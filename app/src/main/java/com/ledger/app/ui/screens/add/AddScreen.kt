@@ -103,22 +103,22 @@ fun AddScreen(
     onSave: (type: TransactionType, category: String, amount: String, currency: String, title: String, note: String, occurredAt: Long, dualCurrency: Boolean) -> Unit
 ) {
     val context = LocalContext.current
-    var type by remember { mutableStateOf(TransactionType.EXPENSE) }
+    var type by rememberSaveable { mutableStateOf(TransactionType.EXPENSE) }
     var amount by rememberSaveable { mutableStateOf("") }
-    var currency by remember { mutableStateOf("CNY") }
-    var targetCurrency by remember { mutableStateOf("CNY") }
+    var currency by rememberSaveable { mutableStateOf("CNY") }
+    var targetCurrency by rememberSaveable { mutableStateOf("CNY") }
     var currencyDialogForTarget by remember { mutableStateOf(false) }
-    var category by remember { mutableStateOf(initialCategory ?: "餐饮") }
-    var subCategory by remember { mutableStateOf<String?>(null) }
+    var category by rememberSaveable { mutableStateOf(initialCategory ?: "餐饮") }
+    var subCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var expandedCategory by remember { mutableStateOf<String?>(null) }
-    var title by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var occurredAt by remember { mutableStateOf(System.currentTimeMillis()) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var occurredAt by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
     var currencyDialog by remember { mutableStateOf(false) }
-    var dualCurrency by remember { mutableStateOf(false) }
+    var dualCurrency by rememberSaveable { mutableStateOf(false) }
     var foreignAmount by rememberSaveable { mutableStateOf("") }
-    var foreignEdited by remember { mutableStateOf(false) }
-    var manualRateText by remember { mutableStateOf("") }
+    var foreignEdited by rememberSaveable { mutableStateOf(false) }
+    var manualRateText by rememberSaveable { mutableStateOf("") }
     var showRateEditor by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     fun updateDualCurrency(next: Boolean) {
@@ -130,7 +130,7 @@ fun AddScreen(
             targetCurrency = if (currency == "CNY") "USD" else "CNY"
         }
     }
-    var customCategory by remember { mutableStateOf<String?>(null) }
+    var customCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var customOpen by remember { mutableStateOf(false) }
     var customDraft by remember { mutableStateOf("") }
     var inputTarget by remember { mutableStateOf<String?>(null) }
@@ -306,7 +306,7 @@ fun AddScreen(
                         Icon(Icons.Filled.CalendarMonth, contentDescription = "选择日期", tint = Slate, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.size(4.dp))
                         Text(
-                            SimpleDateFormat("yyyy年MM月dd日", Locale.CHINA).format(Date(occurredAt)),
+                            formatAddDate(occurredAt),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = Navy
@@ -689,7 +689,7 @@ fun AddScreen(
                 ) {
                     BasicTextField(
                         value = inputDraft,
-                        onValueChange = { inputDraft = it.take(40) },
+                        onValueChange = { inputDraft = it },
                         singleLine = true,
                         textStyle = TextStyle(fontSize = 14.sp, color = Navy),
                         cursorBrush = SolidColor(Navy),
@@ -906,11 +906,12 @@ private fun FormPicker(value: String, placeholder: String, onClick: () -> Unit) 
             .padding(horizontal = 12.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
+        com.ledger.app.ui.i18n.RawText(
             value.ifBlank { placeholder },
             fontSize = 13.sp,
             color = if (value.isBlank()) Slate.copy(alpha = 0.7f) else Navy,
-            maxLines = 1,
+            maxLines = 2,
+            lineHeight = 18.sp,
             modifier = Modifier.weight(1f)
         )
         Spacer(Modifier.size(8.dp))
@@ -927,3 +928,9 @@ private fun FormRow(label: String, content: @Composable () -> Unit) {
     }
 }
 
+
+private fun formatAddDate(millis: Long): String {
+    val locale = com.ledger.app.ui.i18n.I18n.language.locale
+    val pattern = if (com.ledger.app.ui.i18n.I18n.isChinese) "yyyy年MM月dd日" else "MMM d, yyyy"
+    return SimpleDateFormat(pattern, locale).format(Date(millis))
+}

@@ -20,7 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.ledger.app.ui.i18n.I18n
+import com.ledger.app.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -119,7 +120,7 @@ private fun YearChips(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    "${year}年",
+                    yearLabel(year),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (active) androidx.compose.ui.graphics.Color.White else Slate
@@ -165,7 +166,7 @@ fun LedgerMonthPickerDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "${month + 1}月",
+                                monthLabel(year = selectedYear, month = month),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (active) androidx.compose.ui.graphics.Color.White else Navy
@@ -212,7 +213,7 @@ fun LedgerYearPickerDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "${year}年",
+                                yearLabel(year),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (active) androidx.compose.ui.graphics.Color.White else Navy
@@ -246,9 +247,10 @@ fun LedgerWeekPickerDialog(
         weeks.indexOfFirst { it == initialWeekStart }.coerceAtLeast(0)
     }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (initialIndex - 2).coerceAtLeast(0))
-    val fmt = remember { SimpleDateFormat("M/d", Locale.CHINA) }
+    val locale = I18n.language.locale
+    val fmt = remember(locale) { SimpleDateFormat("M/d", locale) }
 
-    PickerFrame("选择一周（周一至周日）", onDismiss, { onConfirm(selectedStart) }) {
+    PickerFrame(I18n.tr("选择一周"), onDismiss, { onConfirm(selectedStart) }) {
         LazyColumn(
             state = listState,
             modifier = Modifier.heightIn(max = 320.dp),
@@ -273,9 +275,21 @@ fun LedgerWeekPickerDialog(
                         color = if (active) androidx.compose.ui.graphics.Color.White else Navy,
                         modifier = Modifier.weight(1f)
                     )
-                    if (active) Text("已选", fontSize = 11.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f))
+                    if (active) Text(I18n.tr("已选择"), fontSize = 11.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f))
                 }
             }
         }
     }
+}
+
+private fun yearLabel(year: Int): String =
+    if (I18n.isChinese) "${year}年" else year.toString()
+
+private fun monthLabel(year: Int, month: Int): String {
+    val locale = I18n.language.locale
+    val date = Calendar.getInstance().apply {
+        set(year, month, 1, 0, 0, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.time
+    return SimpleDateFormat("MMM", locale).format(date)
 }

@@ -7,8 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -27,6 +31,7 @@ import com.ledger.app.data.model.formatAmount
 import com.ledger.app.data.model.formatSigned
 import com.ledger.app.data.model.nameOf
 import com.ledger.app.data.model.symbolOf
+import com.ledger.app.ui.i18n.I18n
 import com.ledger.app.ui.i18n.Text
 import com.ledger.app.ui.components.DialogActionPills
 import com.ledger.app.ui.theme.LedgerGlass
@@ -49,7 +54,9 @@ fun TransactionDetailDialog(
 ) {
     val type = TransactionType.valueOf(item.type)
     val symbol = symbolOf(item.currency, customCurrencies)
-    val time = SimpleDateFormat("yyyy年M月d日 HH:mm:ss", Locale.CHINA).format(Date(item.occurredAt))
+    val locale = com.ledger.app.ui.i18n.I18n.language.locale
+    val timePattern = if (com.ledger.app.ui.i18n.I18n.isChinese) "yyyy年M月d日 HH:mm:ss" else "MMM d, yyyy HH:mm:ss"
+    val time = SimpleDateFormat(timePattern, locale).format(Date(item.occurredAt))
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = LedgerGlass.dialogSurface,
@@ -71,8 +78,14 @@ fun TransactionDetailDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 DetailLine("记账时间", time)
+                DetailLine(I18n.tr("消费渠道"), item.title.ifBlank { I18n.tr("未填写") })
                 // 备注不再使用整行大灰框，压缩内边距并限制行数
                 Column(
                     modifier = Modifier
@@ -83,25 +96,22 @@ fun TransactionDetailDialog(
                 ) {
                     Text("备注", fontSize = 11.sp, color = Slate)
                     Spacer(Modifier.height(4.dp))
-                    if (item.note.isBlank()) {
+                    val displayNote = item.note.ifBlank { item.title }
+                    if (displayNote.isBlank()) {
                         Text(
                             "未填写",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Navy,
-                            lineHeight = 17.sp,
-                            maxLines = 3,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            lineHeight = 17.sp
                         )
                     } else {
                         com.ledger.app.ui.i18n.RawText(
-                            item.note,
+                            displayNote,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Navy,
-                            lineHeight = 17.sp,
-                            maxLines = 3,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            lineHeight = 17.sp
                         )
                     }
                 }
@@ -131,7 +141,14 @@ private fun DetailLine(label: String, value: String) {
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 11.sp, color = Slate, modifier = Modifier.weight(1f))
-        Text(value, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Navy)
+        Text(label, fontSize = 11.sp, color = Slate, modifier = Modifier.width(64.dp))
+        com.ledger.app.ui.i18n.RawText(
+            value,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Navy,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
     }
 }

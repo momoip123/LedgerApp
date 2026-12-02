@@ -302,8 +302,12 @@ fun CurrencyScreen(
 
 }
 
-private fun formatUpdated(millis: Long): String =
-    if (millis <= 0) "本机" else SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(millis))
+private fun formatUpdated(millis: Long): String {
+    if (millis <= 0) return com.ledger.app.ui.i18n.I18n.tr("离线缓存")
+    val locale = com.ledger.app.ui.i18n.I18n.language.locale
+    val pattern = if (com.ledger.app.ui.i18n.I18n.isChinese) "M月d日 HH:mm" else "MMM d HH:mm"
+    return SimpleDateFormat(pattern, locale).format(Date(millis))
+}
 
 private fun formatRate(value: Double): String {
     val text = when {

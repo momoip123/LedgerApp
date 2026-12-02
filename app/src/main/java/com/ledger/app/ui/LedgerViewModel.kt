@@ -227,7 +227,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val cnyPerUnit = currencyRepo.cnyPerUnit(currency, state.value.customCurrencies)
         viewModelScope.launch {
             transactions.add(
-                title = title.ifBlank { category },
+                title = title,
                 note = note,
                 amountMinor = Math.round(amount * 100),
                 currency = currency,
@@ -258,7 +258,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             transactions.update(
                 id = id,
-                title = title.ifBlank { category },
+                title = title,
                 note = note,
                 amountMinor = Math.round(amount * 100),
                 currency = currency,
@@ -444,6 +444,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
                     val dataRows = rows.subList(headerIndex + 1, rows.size)
                     val entities = ArrayList<TransactionEntity>(dataRows.size)
+                    // 同一文件重复导入时按「日期+金额+类型+标题+币种+备注」去重，避免反复追加相同账单
+                    val existingKeys = state.value.transactions.mapTo(mutableSetOf()) { tx ->
+                        "${tx.occurredAt}|${tx.amountMinor}|${tx.type}|${tx.title}|${tx.currency}|${tx.note}"
+                    }
                     for (row in dataRows) {
                         if (row.all { it.isBlank() }) continue
                         val typeText = value(row, typeCol)
@@ -456,7 +460,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         val currency = value(row, currencyCol).ifBlank { "CNY" }.uppercase()
                         val cny = value(row, cnyCol).replace(",", "").toDoubleOrNull()
                             ?: if (currency == "CNY") amount else amount * currencyRepo.cnyPerUnit(currency, custom)
-                        val occurredAt = parseImportDate(value(row, dateCol)) ?: System.currentTimeMillis()
+                        // 无法解析日期或没有可用汇率时不再静默写成今天/0 元，直接跳过该行
+                        if (!cny.isFinite() || cny <= 0.0) continue
+                        val occurredAt = parseImportDate(value(row, dateCol)) ?: continue
                         val category = value(row, categoryCol).let { mapCategory(it) }
                             .ifBlank { inferCategory(value(row, titleCol) + value(row, goodsCol), isIncome) }
                         val title = value(row, titleCol).ifBlank {
@@ -466,16 +472,22 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                             .map { it.trim() }
                             .filter { it.isNotBlank() && it != title && it != "/" }
                             .distinct()
-                        val perUnit = if (amount > 0) cny / amount else 1.0
+                        val perUnit = cny / amount
+                        if (perUnit <= 0.0) continue
+                        val amountMinor = Math.round(amount * 100)
+                        val typeName = if (isIncome) TransactionType.INCOME.name else TransactionType.EXPENSE.name
+                        val noteText = noteParts.joinToString(" · ")
+                        val key = "$occurredAt|$amountMinor|$typeName|$title|$currency|$noteText"
+                        if (!existingKeys.add(key)) continue
                         entities.add(
                             TransactionEntity(
                                 title = title,
-                                note = noteParts.joinToString(" · "),
-                                amountMinor = Math.round(amount * 100),
+                                note = noteText,
+                                amountMinor = amountMinor,
                                 currency = currency,
                                 cnyPerUnit = perUnit,
                                 cnyCents = Math.round(cny * 100),
-                                type = if (isIncome) TransactionType.INCOME.name else TransactionType.EXPENSE.name,
+                                type = typeName,
                                 category = category,
                                 occurredAt = occurredAt
                             )

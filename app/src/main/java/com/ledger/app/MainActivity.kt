@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,11 +92,11 @@ class MainActivity : ComponentActivity() {
                 val viewModel: LedgerViewModel = viewModel()
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 val context = LocalContext.current
-                var tab by remember { mutableStateOf(BottomTab.HOME) }
-                var pendingExcel by remember { mutableStateOf(false) }
-                var pendingExportFormat by remember { mutableStateOf(0) }
-                var pendingExportStart by remember { mutableStateOf(0L) }
-                var pendingExportEnd by remember { mutableStateOf(0L) }
+                var tab by rememberSaveable { mutableStateOf(BottomTab.HOME) }
+                var pendingExcel by rememberSaveable { mutableStateOf(false) }
+                var pendingExportFormat by rememberSaveable { mutableStateOf(0) }
+                var pendingExportStart by rememberSaveable { mutableStateOf(0L) }
+                var pendingExportEnd by rememberSaveable { mutableStateOf(0L) }
                 val pendingCategory: String? = null
 
                 val exportLauncher = rememberLauncherForActivityResult(

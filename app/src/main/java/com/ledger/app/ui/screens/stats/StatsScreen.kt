@@ -211,7 +211,7 @@ fun StatsScreen(
     val periodText = when (period) {
         ReportPeriod.WEEK -> com.ledger.app.ui.i18n.I18n.tr("周报")
         ReportPeriod.YEAR -> year.toString()
-        ReportPeriod.MONTH -> com.ledger.app.ui.i18n.I18n.tr("${month + 1}月")
+        ReportPeriod.MONTH -> monthShortLabel(month)
         ReportPeriod.CUSTOM -> com.ledger.app.ui.i18n.I18n.tr("本期")
     }
 
@@ -262,8 +262,8 @@ fun StatsScreen(
             val fmt = SimpleDateFormat("M/d", Locale.CHINA)
             "${fmt.format(Date(range.first))} - ${fmt.format(Date(range.second))}"
         }
-        ReportPeriod.YEAR -> "${year}年"
-        ReportPeriod.MONTH -> "${year}年${month + 1}月"
+        ReportPeriod.YEAR -> yearLabel(year)
+        ReportPeriod.MONTH -> monthYearLabel(year, month)
         ReportPeriod.CUSTOM -> if (customStart > 0 && customEnd > 0) {
             val fmt = SimpleDateFormat("M/d", Locale.CHINA)
             "${fmt.format(Date(customStart))} - ${fmt.format(Date(customEnd))}"
@@ -318,8 +318,8 @@ fun StatsScreen(
         momDiffCents = totalCents - prevTotal,
         balanceCents = balanceCents,
         titlePrefix = when (period) {
-            ReportPeriod.MONTH -> "${month + 1}月"
-            ReportPeriod.YEAR -> "${year}年"
+            ReportPeriod.MONTH -> monthShortLabel(month)
+            ReportPeriod.YEAR -> yearLabel(year)
             ReportPeriod.WEEK -> com.ledger.app.ui.i18n.I18n.tr("周报")
             ReportPeriod.CUSTOM -> "本期"
         }
@@ -584,7 +584,10 @@ private fun TransactionListDialog(
     onDismiss: () -> Unit
 ) {
     val total = items.sumOf { it.cnyCents }
-    val fmt = remember { SimpleDateFormat("M月d日 HH:mm", Locale.CHINA) }
+    val locale = com.ledger.app.ui.i18n.I18n.language.locale
+    val fmt = remember(locale) {
+        SimpleDateFormat(if (com.ledger.app.ui.i18n.I18n.isChinese) "M月d日 HH:mm" else "MMM d HH:mm", locale)
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -826,7 +829,7 @@ private fun FilterBar(
                 ) {
                     Icon(
                         Icons.Filled.CalendarMonth,
-                        contentDescription = "选择日期",
+                        contentDescription = if (onPickRange != null) "选择日期范围" else "选择日期",
                         tint = OptionBlue,
                         modifier = Modifier.size(13.dp)
                     )
@@ -1562,7 +1565,7 @@ private fun buildTrend(tx: List<TransactionEntity>, range: Pair<Long, Long>, per
             val monthEnd = (monthCal.clone() as Calendar).apply { add(Calendar.MONTH, 1); add(Calendar.MILLISECOND, -1) }
             val list = tx.filter { it.occurredAt in monthCal.timeInMillis..monthEnd.timeInMillis }
             TrendPoint(
-                "${m + 1}月",
+                monthShortLabel(m),
                 list.sumOf { it.cnyCents },
                 count = list.size,
                 startMillis = monthCal.timeInMillis,
@@ -1572,19 +1575,32 @@ private fun buildTrend(tx: List<TransactionEntity>, range: Pair<Long, Long>, per
     }
     val points = mutableListOf<TrendPoint>()
     val fmt = SimpleDateFormat("M/d", Locale.CHINA)
+    // 自定义区间可能长达数年：按天聚合会产生过多点，改为自动合并成最多约 180 段，
+    // 保证整段区间都被统计到，不再截断前 400 天。
+    val totalDays = ((endCal.timeInMillis - cal.timeInMillis) / 86_400_000L).coerceAtLeast(0L) + 1L
+    val stepDays = if (totalDays > 180L) Math.ceil(totalDays / 180.0).toInt().coerceAtLeast(1) else 1
     var guard = 0
-    while (cal.timeInMillis <= endCal.timeInMillis && guard < 400) {
-        val dayStart = cal.timeInMillis
-        val dayEnd = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1); add(Calendar.MILLISECOND, -1) }.timeInMillis
-        val dayItems = tx.filter { it.occurredAt in dayStart..dayEnd }
+    while (cal.timeInMillis <= endCal.timeInMillis && guard < 200) {
+        val bucketStart = cal.timeInMillis
+        val bucketEnd = minOf(
+            (cal.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, stepDays - 1)
+                set(Calendar.HOUR_OF_DAY, 23)
+                set(Calendar.MINUTE, 59)
+                set(Calendar.SECOND, 59)
+                set(Calendar.MILLISECOND, 999)
+            }.timeInMillis,
+            endCal.timeInMillis
+        )
+        val dayItems = tx.filter { it.occurredAt in bucketStart..bucketEnd }
         points += TrendPoint(
-            fmt.format(Date(dayStart)),
+            fmt.format(Date(bucketStart)),
             dayItems.sumOf { it.cnyCents },
             count = dayItems.size,
-            startMillis = dayStart,
-            endMillis = dayEnd
+            startMillis = bucketStart,
+            endMillis = bucketEnd
         )
-        cal.add(Calendar.DAY_OF_YEAR, 1)
+        cal.add(Calendar.DAY_OF_YEAR, stepDays)
         guard++
     }
     return points
@@ -1627,7 +1643,7 @@ private fun buildCompareBars(
                 clear(); set(Calendar.YEAR, year); set(Calendar.MONTH, m); set(Calendar.DAY_OF_MONTH, 1)
             }
             val end = (start.clone() as Calendar).apply { add(Calendar.MONTH, 1); add(Calendar.MILLISECOND, -1) }
-            buckets.add(Triple("${m + 1}月", start.timeInMillis, end.timeInMillis))
+            buckets.add(Triple(monthShortLabel(m), start.timeInMillis, end.timeInMillis))
         }
     } else {
         val span = (range.second - range.first + 1).coerceAtLeast(1L)
@@ -1680,7 +1696,7 @@ private fun buildMonthBars(all: List<TransactionEntity>, mode: TransactionType, 
     }
     return months.mapIndexed { i, m ->
         MonthBarStat(
-            label = if (i == months.lastIndex) "本月" else "${m.first}月",
+            label = if (i == months.lastIndex) "本月" else monthShortLabel(m.first),
             amountCents = sums[i],
             isCurrent = i == months.lastIndex,
             startMillis = m.second,
@@ -1718,3 +1734,25 @@ private fun niceCeil(value: Long): Long {
     val step = magnitude / 2
     return max(1, ((value / step).toLong() + 1) * step.toLong())
 }
+
+private fun monthShortLabel(month: Int): String {
+    val locale = com.ledger.app.ui.i18n.I18n.language.locale
+    val date = Calendar.getInstance().apply {
+        set(2000, month, 1, 0, 0, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.time
+    return SimpleDateFormat("MMM", locale).format(date)
+}
+
+private fun monthYearLabel(year: Int, month: Int): String {
+    val locale = com.ledger.app.ui.i18n.I18n.language.locale
+    val date = Calendar.getInstance().apply {
+        set(year, month, 1, 0, 0, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.time
+    val pattern = if (com.ledger.app.ui.i18n.I18n.isChinese) "yyyy年M月" else "MMM yyyy"
+    return SimpleDateFormat(pattern, locale).format(date)
+}
+
+private fun yearLabel(year: Int): String =
+    if (com.ledger.app.ui.i18n.I18n.isChinese) "${year}年" else year.toString()
