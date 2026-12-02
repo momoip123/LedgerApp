@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -127,7 +128,7 @@ fun FloatingGlassNav(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
+                .height(56.dp)
         ) {
             val tabWidth = maxWidth / items.size
             val pillX by animateDpAsState(
@@ -156,8 +157,8 @@ fun FloatingGlassNav(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { onSelect(index) }
-                            .padding(top = 6.dp),
+                            ) { onSelect(index) },
+                        verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box {
@@ -165,7 +166,7 @@ fun FloatingGlassNav(
                                 item.icon,
                                 contentDescription = item.label,
                                 tint = if (active) brandColor else Color(0xFF5B6472),
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                             if (item.badge > 0) {
                                 Box(
@@ -186,7 +187,7 @@ fun FloatingGlassNav(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(3.dp))
+                        Spacer(Modifier.height(1.dp))
                         Text(
                             com.ledger.app.ui.i18n.I18n.navLabel(item.label),
                             fontSize = 10.5.sp,
