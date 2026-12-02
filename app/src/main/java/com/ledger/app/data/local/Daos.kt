@@ -53,4 +53,7 @@ interface CurrencyDao {
 
     @Query("DELETE FROM custom_currencies WHERE code = :code")
     suspend fun delete(code: String)
+
+    @Query("DELETE FROM custom_currencies")
+    suspend fun clearAll()
 }

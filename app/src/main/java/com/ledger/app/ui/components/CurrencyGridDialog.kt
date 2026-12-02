@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledger.app.data.model.CurrencyInfo
@@ -253,9 +252,7 @@ private fun CurrencyChip(
         Text(
             name,
             fontSize = 9.sp,
-            color = Slate,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            color = Slate
         )
     }
 }

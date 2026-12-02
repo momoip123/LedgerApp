@@ -39,6 +39,10 @@ class CurrencyRepository(
 
     private val _state = MutableStateFlow(RateState())
 
+    /** 清空数据时递增，阻止仍在进行中的网络请求把汇率重新写回来。 */
+    @Volatile
+    private var generation = 0
+
     val state: StateFlow<RateState> = _state.asStateFlow()
 
     /** 自定义货币，统一折算成「1 单位 = ? CNY」 */
@@ -55,8 +59,10 @@ class CurrencyRepository(
     }
 
     suspend fun restoreCache() {
+        val currentGeneration = generation
         if (settings.rateApis.first().isEmpty()) return
         val cached = settings.cachedRates()
+        if (currentGeneration != generation) return
         if (!cached.isNullOrEmpty()) {
             _state.value = _state.value.copy(
                 rates = cached,
@@ -68,11 +74,14 @@ class CurrencyRepository(
     }
 
     suspend fun refresh() {
+        val currentGeneration = generation
         val allApis = settings.rateApis.first().filter { it.url.isNotBlank() }
+        if (currentGeneration != generation) return
         val endpoints = allApis.filter { it.enabled }
         if (endpoints.isEmpty()) {
             // 接口临时关闭不等于汇率失效：优先保留内存中已有汇率，其次回读离线缓存。
             val cached = settings.cachedRates()
+            if (currentGeneration != generation) return
             val keptRates = _state.value.rates.ifEmpty { cached.orEmpty() }
             _state.value = _state.value.copy(
                 rates = keptRates,
@@ -91,6 +100,7 @@ class CurrencyRepository(
                 runCatching { fetchRates(endpoint.url, endpoint.key) }
             }
             result.onSuccess { rates ->
+                if (currentGeneration != generation) return
                 _state.value = RateState(
                     rates = rates,
                     updatedAt = System.currentTimeMillis(),
@@ -103,11 +113,19 @@ class CurrencyRepository(
                 lastError = error.message ?: "网络不可用"
             }
         }
+        if (currentGeneration != generation) return
         _state.value = _state.value.copy(
             loading = false,
             online = false,
             error = lastError ?: "所有接口均不可用"
         )
+    }
+
+    /** 清空自定义货币和内存/离线汇率状态。 */
+    suspend fun clearAll() {
+        generation++
+        dao.clearAll()
+        _state.value = RateState()
     }
 
     /** 测速：实际请求并解析一次，返回耗时（毫秒）。 */

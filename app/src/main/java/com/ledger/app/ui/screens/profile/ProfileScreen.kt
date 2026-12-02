@@ -185,8 +185,8 @@ fun ProfileScreen(
         SettingRow(
             icon = Icons.Filled.Delete,
             tint = Color(0xFFE86A6A),
-            title = I18n.tr("清空全部记账数据"),
-            trailing = I18n.tr("全部账单"),
+            title = I18n.tr("清空全部数据"),
+            trailing = I18n.tr("全部数据"),
             onClick = { clearDialog = true }
         )
 
@@ -206,8 +206,8 @@ fun ProfileScreen(
                 onDismissRequest = { clearDialog = false },
                 containerColor = LedgerGlass.dialogSurface,
                 shape = RoundedCornerShape(24.dp),
-                title = { Text(I18n.tr("清空全部记账数据"), color = Navy, fontWeight = FontWeight.Bold) },
-                text = { Text(I18n.tr("将删除全部账单记录，删除后无法恢复。确定要清空吗？"), fontSize = 13.sp, color = Slate, lineHeight = 20.sp) },
+                title = { Text(I18n.tr("清空全部数据"), color = Navy, fontWeight = FontWeight.Bold) },
+                text = { Text(I18n.tr("将删除全部账单、自定义货币、汇率接口、个人资料和语言设置，删除后无法恢复。确定要清空吗？"), fontSize = 13.sp, color = Slate, lineHeight = 20.sp) },
                 confirmButton = {
                     DialogActionPills(
                         cancelText = I18n.tr("取消"),

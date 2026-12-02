@@ -16,6 +16,7 @@ import com.ledger.app.data.model.monthRange
 import com.ledger.app.data.repository.RateState
 import com.ledger.app.data.repository.TransactionRepository
 import com.ledger.app.data.settings.SettingsRepository
+import com.ledger.app.ui.i18n.I18n
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -318,6 +319,24 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             transactions.clearAll()
             withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
+    /** 清除 App 的全部本地数据：账单、自定义货币、设置、头像和语言选择。 */
+    fun clearAllData(onDone: () -> Unit = {}) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val cleared = runCatching {
+                transactions.clearAll()
+                currencyRepo.clearAll()
+                settings.clearAll()
+            }.isSuccess
+            withContext(Dispatchers.Main) {
+                if (cleared) {
+                    I18n.reset(app)
+                    onDone()
+                }
+            }
         }
     }
 

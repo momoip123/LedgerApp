@@ -56,7 +56,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -161,9 +160,7 @@ fun CurrencyScreen(
                             modifier = Modifier.weight(1f),
                             fontSize = if (baseName.length > 24) 12.sp else if (baseName.length > 16) 14.sp else 17.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Navy,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = Navy
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(base, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
@@ -359,15 +356,13 @@ private fun RateRow(
                         fontSize = if (name.length > 28) 10.sp else if (name.length > 20) 11.sp else if (name.length > 14) 12.sp else 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = Navy,
-                        maxLines = 2,
-                        lineHeight = 15.sp,
-                        overflow = TextOverflow.Ellipsis
+                        lineHeight = 15.sp
                     )
                 }
             }
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
-                Text(value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), maxLines = 1)
+                Text(value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
                 Spacer(Modifier.height(2.dp))
                 Text(code, fontSize = 9.sp, color = Slate, maxLines = 1)
             }
@@ -377,8 +372,6 @@ private fun RateRow(
             "1 $base = $baseToTarget $code  ·  1 $code = $targetToBase $base",
             fontSize = 9.sp,
             color = Slate,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth()
         )
     }

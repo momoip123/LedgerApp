@@ -70,7 +70,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import kotlinx.coroutines.delay
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -364,15 +363,14 @@ private fun SwipeableTransactionRow(
             CategoryBubble(categoryOf(item.category), size = 40.dp)
             Spacer(Modifier.size(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                com.ledger.app.ui.i18n.RawText(item.title.ifBlank { item.note }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                com.ledger.app.ui.i18n.RawText(item.title.ifBlank { item.note }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy)
                 Spacer(Modifier.height(2.dp))
                 Text(
                     if (item.dualCurrency && item.currency != "CNY")
                         "${item.category} · ${formatDateTime(item.occurredAt)} · 原金额 ${formatAmount(item.cnyCents)}"
                     else "${item.category} · ${formatDateTime(item.occurredAt)}",
                     fontSize = 11.sp,
-                    color = Slate,
-                    maxLines = 1
+                    color = Slate
                 )
             }
             Text(
@@ -764,9 +762,7 @@ private fun EditCategoryTile(
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             color = if (active) blue else Color(0xFF9AA3B2),
             textAlign = TextAlign.Center,
-            lineHeight = 13.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            lineHeight = 13.sp
         )
     }
 }

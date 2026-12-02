@@ -377,6 +377,10 @@ private val TRANS: Map<String, List<String>> = mapOf(
     "选择统计周期和文件格式，仅导出该日期范围内的账单" to listOf("Choose a period and file format; only entries in that date range are exported", "期間とファイル形式を選択。その期間の明細のみ書き出します", "기간과 파일 형식을 선택하면 해당 기간의 내역만 내보냅니다", "Elige el periodo y el formato; solo se exportan los movimientos de ese rango", "Choisissez la période et le format ; seules les opérations de cette période sont exportées", "Zeitraum und Dateiformat wählen; nur Einträge in diesem Zeitraum werden exportiert", "Выберите период и формат файла; экспортируются только записи за этот период"),
     "范围内共" to listOf("In range:", "期間内", "범위 내", "En el rango:", "Sur la période :", "Im Zeitraum:", "За период:"),
     "目标币种" to listOf("Target currency", "対象通貨", "대상 통화", "Moneda destino", "Devise cible", "Zielwährung", "Целевая валюта"),
+    "清空全部数据" to listOf("Clear all data", "すべてのデータを消去", "모든 데이터 지우기", "Borrar todos los datos", "Effacer toutes les données", "Alle Daten löschen", "Очистить все данные"),
+    "全部数据" to listOf("All data", "すべてのデータ", "모든 데이터", "Todos los datos", "Toutes les données", "Alle Daten", "Все данные"),
+    "将删除全部账单、自定义货币、汇率接口、个人资料和语言设置，删除后无法恢复。确定要清空吗？" to listOf("This deletes all entries, custom currencies, rate APIs, profile and language settings. This cannot be undone. Continue?", "すべての明細、カスタム通貨、為替 API、プロフィール、言語設定を削除します。元に戻せません。続行しますか？", "모든 내역, 사용자 통화, 환율 API, 프로필, 언어 설정이 삭제됩니다. 되돌릴 수 없습니다. 계속할까요?", "Se borrarán todos los movimientos, monedas personalizadas, API de tipos, perfil e idioma. No se puede deshacer. ¿Continuar?", "Toutes les opérations, devises personnalisées, API de taux, profil et langue seront supprimées. Action irréversible. Continuer ?", "Alle Einträge, benutzerdefinierten Währungen, Kurs-APIs, Profil- und Spracheinstellungen werden gelöscht. Nicht rückgängig machbar. Fortfahren?", "Будут удалены все записи, пользовательские валюты, API курсов, профиль и язык. Действие необратимо. Продолжить?"),
+    "已清空全部数据" to listOf("All data cleared", "すべてのデータを消去しました", "모든 데이터를 지웠습니다", "Todos los datos borrados", "Toutes les données ont été effacées", "Alle Daten gelöscht", "Все данные очищены"),
 
 )
 
@@ -701,6 +705,12 @@ private val TW_MAP: Map<Char, Char> = mapOf(
         loadExtra(context)
         language = lang
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, lang.code).apply()
+    }
+
+    /** 清除用户选择的语言，回到跟随系统语言。 */
+    fun reset(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        init(context)
     }
 
     /** 非中文界面下用系统内置的英文货币名，避免卡片里残留中文 */

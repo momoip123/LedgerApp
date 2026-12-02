@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.ledger.app.data.model.RateApiEndpoint
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -158,5 +159,22 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun ratesUpdatedAt(): Long = context.dataStore.data.first()[Keys.ratesUpdatedAt] ?: 0L
+
+    /** 清空全部设置，并删除自定义头像文件；调用后所有设置回到首次安装默认值。 */
+    suspend fun clearAll() {
+        val prefs = context.dataStore.data.first()
+        val avatarPath = prefs[Keys.profileAvatarImage].orEmpty()
+        context.dataStore.edit { it.clear() }
+        val root = runCatching { context.filesDir.canonicalFile }.getOrNull()
+        if (root != null && avatarPath.isNotBlank()) {
+            runCatching {
+                val file = File(avatarPath).canonicalFile
+                if (file.path.startsWith(root.path + File.separator)) file.delete()
+            }
+        }
+        runCatching {
+            context.filesDir.listFiles { file -> file.name.startsWith("profile_avatar_") }?.forEach { it.delete() }
+        }
+    }
 
 }

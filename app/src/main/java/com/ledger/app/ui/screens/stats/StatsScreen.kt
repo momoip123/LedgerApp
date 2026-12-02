@@ -70,7 +70,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
@@ -549,21 +548,19 @@ private fun MiniTransactionRow(tx: TransactionEntity, income: Boolean) {
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             if (tx.title.ifBlank { tx.note }.isBlank()) {
-                Text(cat.label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(cat.label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
             } else {
-                com.ledger.app.ui.i18n.RawText(tx.title.ifBlank { tx.note }, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                com.ledger.app.ui.i18n.RawText(tx.title.ifBlank { tx.note }, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
             }
             Text(
                 listOf(time, tx.category).joinToString(" · "),
                 fontSize = 8.sp,
-                color = HintGray,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = HintGray
             )
             if (tx.note.isBlank()) {
                 Text(com.ledger.app.ui.i18n.I18n.tr("无备注"), fontSize = 8.sp, color = HintGray, maxLines = 1)
             } else {
-                com.ledger.app.ui.i18n.RawText(tx.note, fontSize = 8.sp, color = HintGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                com.ledger.app.ui.i18n.RawText(tx.note, fontSize = 8.sp, color = HintGray)
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -602,7 +599,7 @@ private fun TransactionListDialog(
             Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
                         Spacer(Modifier.height(3.dp))
                         Text(
                             "${com.ledger.app.ui.i18n.I18n.countUnit(items.size, "笔")} · ${com.ledger.app.ui.i18n.I18n.tr("合计")} ${money(total)} CNY",
@@ -639,9 +636,9 @@ private fun TransactionListDialog(
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     if (tx.title.ifBlank { tx.note }.isBlank()) {
-                                        Text(cat.label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(cat.label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
                                     } else {
-                                        com.ledger.app.ui.i18n.RawText(tx.title.ifBlank { tx.note }, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        com.ledger.app.ui.i18n.RawText(tx.title.ifBlank { tx.note }, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
                                     }
                                     Spacer(Modifier.height(3.dp))
                                     Text(
@@ -654,9 +651,7 @@ private fun TransactionListDialog(
                                         com.ledger.app.ui.i18n.RawText(
                                             tx.note,
                                             fontSize = 9.sp,
-                                            color = Slate,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
+                                            color = Slate
                                         )
                                     }
                                 }
@@ -931,7 +926,7 @@ private fun OverviewItem(label: String, value: String, modifier: Modifier = Modi
     Column(modifier) {
         Text(label, fontSize = 11.sp, color = HintGray)
         Spacer(Modifier.height(5.dp))
-        Text(value, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = valueColor)
     }
 }
 
@@ -1548,7 +1543,7 @@ private fun RankingRow(item: TransactionItem, income: Boolean, onClick: () -> Un
         Column(horizontalAlignment = Alignment.End) {
             Text((if (income) "+" else "-") + money(item.amountCents), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (income) IncomeGreen else Color(0xFF111111))
             Spacer(Modifier.height(3.dp))
-            com.ledger.app.ui.i18n.RawText(item.merchant, fontSize = 9.sp, color = HintGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            com.ledger.app.ui.i18n.RawText(item.merchant, fontSize = 9.sp, color = HintGray)
         }
     }
 }
