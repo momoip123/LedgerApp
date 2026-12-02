@@ -141,10 +141,9 @@ fun AddScreen(
     val targetCnyPerUnit = cnyPerUnit(targetCurrency)
     val sourceRateReady = currency == "CNY" || sourceCnyPerUnit > 0.0
     val targetRateReady = targetCurrency == "CNY" || targetCnyPerUnit > 0.0
-    val dualRateReady = sourceRateReady && targetRateReady
 
     // 有汇率接口时，按当日汇率自动填入外币金额；用户手动改过后不再覆盖
-    androidx.compose.runtime.LaunchedEffect(amount, currency, targetCurrency, dualCurrency) {
+    androidx.compose.runtime.LaunchedEffect(amount, currency, targetCurrency, dualCurrency, manualRateText) {
         if (!dualCurrency) return@LaunchedEffect
         val input = amount.replace(",", "").toDoubleOrNull()?.takeIf { it > 0.0 }
         if (input == null) {
@@ -156,8 +155,10 @@ fun AddScreen(
         if (foreignEdited) return@LaunchedEffect
         val source = cnyPerUnit(currency)
         val target = cnyPerUnit(targetCurrency)
-        if (source > 0.0 && target > 0.0) {
-            foreignAmount = String.format(Locale.US, "%.2f", input * (source / target))
+        val manualRate = manualRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
+        val effectiveRate = manualRate ?: (source / target).takeIf { source > 0.0 && target > 0.0 }
+        if (effectiveRate != null && effectiveRate > 0.0) {
+            foreignAmount = String.format(Locale.US, "%.2f", input * effectiveRate)
         }
     }
 
@@ -207,8 +208,9 @@ fun AddScreen(
             Spacer(Modifier.weight(1f))
             val primaryAmount = amount.toDoubleOrNull()?.takeIf { it > 0.0 }
             val foreignValue = foreignAmount.toDoubleOrNull()?.takeIf { it > 0.0 }
+            val manualRateValue = manualRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
             val canSave = if (dualCurrency) {
-                targetRateReady && (foreignValue != null || (primaryAmount != null && sourceRateReady))
+                targetRateReady && (foreignValue != null || (primaryAmount != null && (manualRateValue != null || sourceRateReady)))
             } else {
                 primaryAmount != null && sourceRateReady
             }
@@ -223,7 +225,9 @@ fun AddScreen(
                         val sourceRate = cnyPerUnit(currency)
                         val targetRate = cnyPerUnit(saveCurrency)
                         val manualForeign = foreignAmount.toDoubleOrNull()?.takeIf { it > 0.0 }
-                        val effectiveRate = (sourceRate / targetRate).takeIf { it > 0.0 && targetRate > 0.0 }
+                        val manualRate = manualRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
+                        val effectiveRate = manualRate
+                            ?: (sourceRate / targetRate).takeIf { it > 0.0 && targetRate > 0.0 }
                         if (!dualCurrency && sourceRate <= 0.0) return@clickable
                         if (dualCurrency && targetRate <= 0.0) return@clickable
                         if (dualCurrency && manualForeign == null && effectiveRate == null) return@clickable

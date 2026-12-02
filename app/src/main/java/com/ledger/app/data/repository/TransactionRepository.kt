@@ -55,10 +55,19 @@ class TransactionRepository(private val dao: TransactionDao) {
         occurredAt: Long
     ) {
         val existing = dao.get(id) ?: return
-        // 编辑时若当前汇率不可用（接口关闭/离线/自定义币种被删），沿用该笔账单原来的汇率，
-        // 避免用户只改备注却把折合人民币金额清零。
-        val effectiveRate = if (cnyPerUnit > 0.0) cnyPerUnit else existing.cnyPerUnit
-        val cnyCents = Math.round(amountMinor / 100.0 * effectiveRate * 100.0)
+        // 编辑时保留该笔账单记账当时的汇率：只改备注/金额不会因当日汇率变化而改写历史折算，
+        // 只有币种变化或原汇率缺失时才使用当前汇率兜底。
+        val effectiveRate = if (existing.currency == currency && existing.cnyPerUnit > 0.0) {
+            existing.cnyPerUnit
+        } else {
+            cnyPerUnit
+        }
+        val cnyCents = if (effectiveRate > 0.0) {
+            Math.round(amountMinor / 100.0 * effectiveRate * 100.0)
+        } else {
+            // 无任何可用汇率时保留原折算值，至少不要把已有金额改成 0
+            existing.cnyCents
+        }
         dao.update(
             existing.copy(
                 title = title,

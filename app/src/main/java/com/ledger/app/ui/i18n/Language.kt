@@ -369,6 +369,14 @@ private val TRANS: Map<String, List<String>> = mapOf(
     " 笔 ›" to listOf(" entries ›", " 件 ›", " 건 ›", " movimientos ›", " opérations ›", " Einträge ›", " записей ›"),
     "对比" to listOf(" comparison", "比較", " 비교", " comparación", " comparaison", " Vergleich", " сравнение"),
     "，查看全部明细" to listOf(", view all details", "、すべての明細", ", 전체 내역 보기", ", ver todos", ", voir tout", ", alle Details", ", все подробности"),
+    "外币币种" to listOf("Foreign currency", "外貨", "외화", "Moneda extranjera", "Devise étrangère", "Fremdwährung", "Иностранная валюта"),
+    "选择二级分类" to listOf("Select subcategory", "サブカテゴリを選択", "하위 카테고리 선택", "Elegir subcategoría", "Choisir une sous-catégorie", "Unterkategorie wählen", "Выбрать подкатегорию"),
+    "该区间没有可展示的明细" to listOf("No details in this range", "この期間に明細はありません", "이 기간에 내역이 없습니다", "Sin detalles en este rango", "Aucun détail sur cette période", "Keine Details in diesem Zeitraum", "За этот период подробностей нет"),
+    "点击柱状图可查看对应区间明细" to listOf("Tap a bar to view details for that range", "棒をタップして期間の明細を表示", "막대를 눌러 해당 기간 내역 보기", "Toca una barra para ver el rango", "Touchez une barre pour voir la période", "Balken antippen für Zeitraumdetails", "Нажмите столбец, чтобы увидеть период"),
+    "文件格式" to listOf("File format", "ファイル形式", "파일 형식", "Formato de archivo", "Format de fichier", "Dateiformat", "Формат файла"),
+    "选择统计周期和文件格式，仅导出该日期范围内的账单" to listOf("Choose a period and file format; only entries in that date range are exported", "期間とファイル形式を選択。その期間の明細のみ書き出します", "기간과 파일 형식을 선택하면 해당 기간의 내역만 내보냅니다", "Elige el periodo y el formato; solo se exportan los movimientos de ese rango", "Choisissez la période et le format ; seules les opérations de cette période sont exportées", "Zeitraum und Dateiformat wählen; nur Einträge in diesem Zeitraum werden exportiert", "Выберите период и формат файла; экспортируются только записи за этот период"),
+    "范围内共" to listOf("In range:", "期間内", "범위 내", "En el rango:", "Sur la période :", "Im Zeitraum:", "За период:"),
+    "目标币种" to listOf("Target currency", "対象通貨", "대상 통화", "Moneda destino", "Devise cible", "Zielwährung", "Целевая валюта"),
 
 )
 

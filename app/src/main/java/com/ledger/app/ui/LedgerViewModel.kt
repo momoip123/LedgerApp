@@ -314,8 +314,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { currencyRepo.removeCustom(code) }
     }
 
-    fun clearAllTransactions() {
-        viewModelScope.launch { transactions.clearAll() }
+    fun clearAllTransactions(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            transactions.clearAll()
+            withContext(Dispatchers.Main) { onDone() }
+        }
     }
 
     fun setReminderEnabled(enabled: Boolean) {
@@ -363,7 +366,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                                 sdf.format(Date(item.occurredAt)),
                                 if (item.type == TransactionType.INCOME.name) "收入" else "支出",
                                 item.category,
-                                item.title.ifBlank { item.note },
+                                item.title,
                                 amountFmt.format(item.amountMinor / 100.0),
                                 item.currency,
                                 amountFmt.format(item.cnyCents / 100.0),

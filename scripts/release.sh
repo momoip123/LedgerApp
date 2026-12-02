@@ -29,7 +29,8 @@ version,code,note=sys.argv[1],sys.argv[2],sys.argv[3]
 p='README.md'
 s=open(p).read()
 marker='| v1.5.0 |'
-row=f'| v{version} | 2026-11-29 | {note} |\n'
+today=__import__('datetime').date.today().isoformat()
+row=f'| v{version} | {today} | {note} |\n'
 if row not in s:
     s=s.replace(marker, row+marker, 1)
 import re
