@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -407,7 +409,7 @@ internal fun EditTransactionDialog(
         else -> category!!
     }
     var editTarget by remember { mutableStateOf<String?>(null) }
-    var draft by remember { mutableStateOf("") }
+    var draft by remember { mutableStateOf(TextFieldValue("")) }
 
     val valid = amount.replace(",", "").toDoubleOrNull()?.let { it > 0 } == true
 
@@ -456,17 +458,17 @@ internal fun EditTransactionDialog(
                 EditValueRow("日期", editDateLabel(occurredAt)) { showEditDatePicker = true }
                 Spacer(Modifier.height(8.dp))
                 EditValueRow("消费备注", title.ifBlank { "未填写" }) {
-                    draft = title
+                    draft = TextFieldValue(title, selection = TextRange(title.length))
                     editTarget = "title"
                 }
                 Spacer(Modifier.height(8.dp))
                 EditValueRow("金额", amount.ifBlank { "0.00" }) {
-                    draft = amount
+                    draft = TextFieldValue(amount, selection = TextRange(amount.length))
                     editTarget = "amount"
                 }
                 Spacer(Modifier.height(8.dp))
                 EditValueRow("消费渠道", note.ifBlank { "未填写" }) {
-                    draft = note
+                    draft = TextFieldValue(note, selection = TextRange(note.length))
                     editTarget = "note"
                 }
                 Spacer(Modifier.height(14.dp))
@@ -616,6 +618,7 @@ internal fun EditTransactionDialog(
         androidx.compose.runtime.LaunchedEffect(target) {
             delay(180)
             focusRequester.requestFocus()
+            draft = draft.copy(selection = TextRange(draft.text.length))
             keyboard?.show()
         }
         AlertDialog(
@@ -634,7 +637,14 @@ internal fun EditTransactionDialog(
                     BasicTextField(
                         value = draft,
                         onValueChange = { input ->
-                            draft = if (isAmount) input.filter { it.isDigit() || it == '.' }.take(10) else input.take(40)
+                            val filtered = if (isAmount) input.text.filter { it.isDigit() || it == '.' }.take(10) else input.text.take(40)
+                            draft = if (filtered == input.text) input else input.copy(
+                                text = filtered,
+                                selection = TextRange(
+                                    input.selection.start.coerceAtMost(filtered.length),
+                                    input.selection.end.coerceAtMost(filtered.length)
+                                )
+                            )
                         },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = if (isAmount) KeyboardType.Decimal else KeyboardType.Text),
@@ -642,7 +652,7 @@ internal fun EditTransactionDialog(
                         cursorBrush = SolidColor(Navy),
                         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                         decorationBox = { inner ->
-                            if (draft.isEmpty()) {
+                            if (draft.text.isEmpty()) {
                                 Text(if (isAmount) "0.00" else "未填写", fontSize = 14.sp, color = Slate.copy(alpha = 0.7f))
                             }
                             inner()
@@ -657,9 +667,9 @@ internal fun EditTransactionDialog(
                     onCancel = { editTarget = null },
                     onConfirm = {
                         when (target) {
-                            "title" -> title = draft.trim()
-                            "amount" -> if (draft.toDoubleOrNull()?.let { it > 0 } == true) amount = draft.trim()
-                            else -> note = draft.trim()
+                            "title" -> title = draft.text.trim()
+                            "amount" -> if (draft.text.toDoubleOrNull()?.let { it > 0 } == true) amount = draft.text.trim()
+                            else -> note = draft.text.trim()
                         }
                         editTarget = null
                     }
