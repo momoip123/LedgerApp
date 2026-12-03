@@ -175,6 +175,7 @@ private val TRANS: Map<String, List<String>> = mapOf(
     "（双币种）" to listOf(" (dual)", "（二通貨）", "(이중 통화)", " (doble)", " (double)", " (doppelt)", " (две валюты)"),
     "收入" to listOf("Income", "収入", "수입", "Ingresos", "Revenus", "Einnahmen", "Доход"),
     "支出" to listOf("Expense", "支出", "지출", "Gastos", "Dépenses", "Ausgaben", "Расход"),
+    "手动填写汇率" to listOf("Enter rate manually", "レートを手動入力", "환율 직접 입력", "Introducir tipo manualmente", "Saisir le taux", "Kurs manuell eingeben", "Ввести курс вручную"),
     "搜索结果" to listOf("Search results", "検索結果", "검색 결과", "Resultados", "Résultats", "Suchergebnisse", "Результаты поиска"),
     "搜索全部账目 / 分类" to listOf("Search all entries / categories", "すべての記録・カテゴリを検索", "전체 기록·분류 검색", "Buscar movimientos / categorías", "Rechercher opérations / catégories", "Alle Einträge / Kategorien suchen", "Поиск записей / категорий"),
     "外币记账" to listOf("Foreign currency", "外貨記録", "외화 기록", "Moneda extranjera", "Devise étrangère", "Fremdwährung", "Иностранная валюта"),

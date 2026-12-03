@@ -188,7 +188,7 @@ class ScreenShotTest {
                                 "EUR" -> 7.8
                                 else -> 1.0
                             }
-                        }, { _, _, _, _, _, _, _, _, _, _ -> })
+                        }, { _, _, _, _, _, _, _, _, _, _, _ -> })
                 }
             }
         }
@@ -206,6 +206,24 @@ class ScreenShotTest {
         compose.onRoot().captureRoboImage("app/build/outputs/screenshots/62-add-foreign-cleared.png")
     }
 
+
+    @Test
+    fun addManualRate() {
+        // 没配汇率接口：所有外币汇率都拿不到，应出现手动填写汇率入口
+        compose.setContent {
+            LedgerTheme {
+                Box(Modifier.fillMaxSize().ledgerBackdrop().statusBarsPadding()) {
+                    AddScreen(emptyList(), null, {}, {}, { if (it == "CNY") 1.0 else 0.0 },
+                        { _, _, _, _, _, _, _, _, _, _, _ -> }, initialCurrency = "USD")
+                }
+            }
+        }
+        compose.onNodeWithTag("add-primary-amount").performTextInput("100")
+        compose.waitForIdle()
+        compose.onNodeWithTag("add-manual-rate").performTextInput("7.20")
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("app/build/outputs/screenshots/71-add-manual-rate.png")
+    }
 
     @Test
     fun currencyGrid() {
@@ -253,7 +271,7 @@ class ScreenShotTest {
         compose.setContent {
             LedgerTheme {
                 Box(Modifier.fillMaxSize().ledgerBackdrop().statusBarsPadding()) {
-                    AddScreen(emptyList(), null, {}, {}, { 1.0 }, { _, _, _, _, _, _, _, _, _, _ -> })
+                    AddScreen(emptyList(), null, {}, {}, { 1.0 }, { _, _, _, _, _, _, _, _, _, _, _ -> })
                 }
             }
         }

@@ -101,13 +101,14 @@ fun AddScreen(
     onEditConsumed: () -> Unit,
     onBack: () -> Unit,
     cnyPerUnit: (String) -> Double,
-    onSave: (type: TransactionType, category: String, amount: String, currency: String, title: String, note: String, occurredAt: Long, dualCurrency: Boolean, quoteCurrency: String, quoteAmount: String) -> Unit
+    onSave: (type: TransactionType, category: String, amount: String, currency: String, title: String, note: String, occurredAt: Long, dualCurrency: Boolean, quoteCurrency: String, quoteAmount: String, manualCnyPerUnit: Double) -> Unit,
+    initialCurrency: String = "CNY"
 ) {
     val context = LocalContext.current
     var type by rememberSaveable { mutableStateOf(TransactionType.EXPENSE) }
     var amount by rememberSaveable { mutableStateOf("") }
-    var currency by rememberSaveable { mutableStateOf("CNY") }
-    var targetCurrency by rememberSaveable { mutableStateOf("CNY") }
+    var currency by rememberSaveable { mutableStateOf(initialCurrency) }
+    var targetCurrency by rememberSaveable { mutableStateOf(if (initialCurrency == "CNY") "CNY" else "CNY") }
     var currencyDialogForTarget by remember { mutableStateOf(false) }
     var category by rememberSaveable { mutableStateOf(initialCategory ?: "餐饮") }
     var subCategory by rememberSaveable { mutableStateOf<String?>(null) }
@@ -120,6 +121,8 @@ fun AddScreen(
     var foreignAmount by rememberSaveable { mutableStateOf("") }
     var foreignEdited by rememberSaveable { mutableStateOf(false) }
     var manualRateText by rememberSaveable { mutableStateOf("") }
+    // 没配汇率接口时，允许手动填写「1 记账币种 = ? CNY」，手动填写优先于接口汇率
+    var manualSourceRateText by rememberSaveable { mutableStateOf("") }
     var showRateEditor by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     fun updateDualCurrency(next: Boolean) {
@@ -138,13 +141,23 @@ fun AddScreen(
     var inputDraft by remember { mutableStateOf("") }
 
     // 双币种/外币折算只认「我的 → 汇率 API」返回的实时汇率，不使用内置汇率
-    val sourceCnyPerUnit = cnyPerUnit(currency)
+    val apiSourceCnyPerUnit = cnyPerUnit(currency)
     val targetCnyPerUnit = cnyPerUnit(targetCurrency)
+    val manualSourceCnyPerUnit = manualSourceRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
+    // 手动填写的汇率优先，接口汇率次之
+    val sourceCnyPerUnit = manualSourceCnyPerUnit ?: apiSourceCnyPerUnit
     val sourceRateReady = currency == "CNY" || sourceCnyPerUnit > 0.0
     val targetRateReady = targetCurrency == "CNY" || targetCnyPerUnit > 0.0
+    val needsManualSourceRate = currency != "CNY" && apiSourceCnyPerUnit <= 0.0
+
+    // 换币种后旧的手填汇率不再适用，必须清空，否则会把 USD 的汇率用到 EUR 上
+    androidx.compose.runtime.LaunchedEffect(currency, targetCurrency) {
+        manualSourceRateText = ""
+        manualRateText = ""
+    }
 
     // 有汇率接口时，按当日汇率自动填入外币金额；用户手动改过后不再覆盖
-    androidx.compose.runtime.LaunchedEffect(amount, currency, targetCurrency, dualCurrency, manualRateText) {
+    androidx.compose.runtime.LaunchedEffect(amount, currency, targetCurrency, dualCurrency, manualRateText, manualSourceRateText) {
         if (!dualCurrency) return@LaunchedEffect
         val input = amount.replace(",", "").toDoubleOrNull()?.takeIf { it > 0.0 }
         if (input == null) {
@@ -154,8 +167,8 @@ fun AddScreen(
             return@LaunchedEffect
         }
         if (foreignEdited) return@LaunchedEffect
-        val source = cnyPerUnit(currency)
-        val target = cnyPerUnit(targetCurrency)
+        val source = sourceCnyPerUnit
+        val target = targetCnyPerUnit
         val manualRate = manualRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
         val effectiveRate = manualRate ?: (source / target).takeIf { source > 0.0 && target > 0.0 }
         if (effectiveRate != null && effectiveRate > 0.0) {
@@ -223,8 +236,8 @@ fun AddScreen(
                     .background(if (canSave) Navy else Navy.copy(alpha = 0.12f))
                     .clickable(enabled = canSave) {
                         val input = amount.toDoubleOrNull() ?: 0.0
-                        val sourceRate = cnyPerUnit(currency)
-                        val targetRate = cnyPerUnit(targetCurrency)
+                        val sourceRate = sourceCnyPerUnit
+                        val targetRate = targetCnyPerUnit
                         val manualForeign = foreignAmount.toDoubleOrNull()?.takeIf { it > 0.0 }
                         val manualRate = manualRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
                         val effectiveRate = manualRate
@@ -238,7 +251,8 @@ fun AddScreen(
                         val savedCategory = if (subCategory != null) "$category · $subCategory" else category
                         onSave(
                             type, savedCategory, amount, currency, title, note, occurredAt, dualCurrency,
-                            if (dualCurrency) targetCurrency else "", quoteAmount
+                            if (dualCurrency) targetCurrency else "", quoteAmount,
+                            if (manualSourceCnyPerUnit != null) manualSourceCnyPerUnit else 0.0
                         )
                         amount = ""
                         title = ""
@@ -248,6 +262,7 @@ fun AddScreen(
                         foreignAmount = ""
                         foreignEdited = false
                         manualRateText = ""
+                        manualSourceRateText = ""
                         occurredAt = System.currentTimeMillis()
                         customCategory = null
                         subCategory = null
@@ -329,7 +344,8 @@ fun AddScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { currencyDialogForTarget = false; currencyDialog = true }
-                                .padding(vertical = 2.dp),
+                            .testTag("add-currency-picker")
+                            .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -364,6 +380,45 @@ fun AddScreen(
                         }
                     )
                 }
+                if (needsManualSourceRate) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFFFF4E5))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("1 $currency =", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8A5A12))
+                        Spacer(Modifier.size(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.White.copy(alpha = 0.9f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            BasicTextField(
+                                value = manualSourceRateText,
+                                onValueChange = { input -> manualSourceRateText = input.filter { it.isDigit() || it == '.' }.take(10) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                textStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy),
+                                cursorBrush = SolidColor(Navy),
+                                modifier = Modifier.fillMaxWidth().testTag("add-manual-rate"),
+                                decorationBox = { inner ->
+                                    if (manualSourceRateText.isBlank()) {
+                                        Text("手动填写汇率", fontSize = 12.sp, color = Slate.copy(alpha = 0.6f))
+                                    }
+                                    inner()
+                                }
+                            )
+                        }
+                        Spacer(Modifier.size(6.dp))
+                        Text("CNY", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8A5A12))
+                    }
+                }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(LineGray))
                 Spacer(Modifier.height(10.dp))
 
@@ -395,8 +450,8 @@ fun AddScreen(
                 }
 
                 androidx.compose.animation.AnimatedVisibility(visible = dualCurrency) {
-                    val sourceRate = cnyPerUnit(currency)
-                    val targetRate = cnyPerUnit(targetCurrency)
+                    val sourceRate = sourceCnyPerUnit
+                    val targetRate = targetCnyPerUnit
                     val autoRate = if (sourceRate > 0.0 && targetRate > 0.0) sourceRate / targetRate else 0.0
                     val manualRate = manualRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
                     val effectiveRate = manualRate ?: autoRate
@@ -458,7 +513,43 @@ fun AddScreen(
                             )
                             Text(nameOf(targetCurrency, customCurrencies), fontSize = 11.sp, color = Slate)
                         }
-
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp)
+                                .height(1.dp)
+                                .background(Navy.copy(alpha = 0.08f))
+                        )
+                        // 汇率行：有接口汇率就显示自动值，没有就让用户点开手动填
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showRateEditor = true }
+                                .testTag("add-rate-row")
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("换算汇率", fontSize = 11.sp, color = Slate)
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                when {
+                                    manualRate != null -> "1 $currency = ${"%.4f".format(manualRate)} $targetCurrency"
+                                    autoRate > 0.0 -> "1 $currency = ${"%.4f".format(autoRate)} $targetCurrency"
+                                    else -> "手动填写汇率"
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = if (manualRate != null || autoRate > 0.0) FontWeight.Bold else FontWeight.Normal,
+                                color = if (manualRate != null || autoRate > 0.0) Navy else Color(0xFF8A5A12)
+                            )
+                            Spacer(Modifier.size(4.dp))
+                            Icon(
+                                Icons.Filled.Edit,
+                                contentDescription = "填写汇率",
+                                tint = if (manualRate != null || autoRate > 0.0) Slate else Color(0xFF8A5A12),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                     if (showRateEditor) {
                         var draft by remember { mutableStateOf(manualRateText.ifBlank { if (autoRate > 0.0) "%.4f".format(autoRate) else "" }) }
@@ -526,7 +617,10 @@ fun AddScreen(
 
         if (dualCurrency && (!sourceRateReady || !targetRateReady)) {
             com.ledger.app.ui.components.MintBanner(
-                "缺少 ${if (!sourceRateReady) currency else targetCurrency} 汇率，无法保存。请到「我的 → 汇率 API」添加接口，或在自定义货币里手填汇率。"
+                if (!sourceRateReady)
+                    "还没有 $currency 的汇率，请在上方手动填写「1 $currency = ? CNY」，填好后即可保存。"
+                else
+                    "缺少 $targetCurrency 汇率，可在外币区域手动填写换算比率后再保存。"
             )
             Spacer(Modifier.height(12.dp))
         }

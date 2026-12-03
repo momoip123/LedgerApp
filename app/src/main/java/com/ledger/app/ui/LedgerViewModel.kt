@@ -225,14 +225,17 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         dualCurrency: Boolean = false,
         quoteCurrency: String = "",
         quoteAmount: String = "",
+        manualCnyPerUnit: Double = 0.0,
         onDone: () -> Unit,
         onFail: (String) -> Unit = {}
     ) {
         val amount = amountText.replace(",", "").toDoubleOrNull() ?: return
         if (amount <= 0) return
-        val cnyPerUnit = currencyRepo.cnyPerUnit(currency, state.value.customCurrencies)
+        // 页面手动填写的汇率优先于接口汇率
+        val cnyPerUnit = manualCnyPerUnit.takeIf { it > 0.0 }
+            ?: currencyRepo.cnyPerUnit(currency, state.value.customCurrencies)
         if (cnyPerUnit <= 0.0) {
-            onFail("没有 $currency 的汇率，请先在「我的 → 汇率 API」配置接口")
+            onFail("没有 $currency 的汇率，请手动填写「1 $currency = ? CNY」或在「我的 → 汇率 API」配置接口")
             return
         }
         viewModelScope.launch {

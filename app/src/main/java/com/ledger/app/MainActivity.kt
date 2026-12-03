@@ -378,7 +378,7 @@ class MainActivity : ComponentActivity() {
                                 onEditConsumed = { },
                                 onBack = { tab = BottomTab.HOME },
                                 cnyPerUnit = { code -> viewModel.cnyPerUnit(code, state.customCurrencies) },
-                                onSave = { type: TransactionType, category: String, amount: String, currency: String, title: String, note: String, occurredAt: Long, dual: Boolean, quoteCurrency: String, quoteAmount: String ->
+                                onSave = { type: TransactionType, category: String, amount: String, currency: String, title: String, note: String, occurredAt: Long, dual: Boolean, quoteCurrency: String, quoteAmount: String, manualCnyPerUnit: Double ->
                                     viewModel.addTransaction(
                                         title = title,
                                         note = note,
@@ -390,6 +390,7 @@ class MainActivity : ComponentActivity() {
                                         dualCurrency = dual,
                                         quoteCurrency = quoteCurrency,
                                         quoteAmount = quoteAmount,
+                                        manualCnyPerUnit = manualCnyPerUnit,
                                         onDone = {
                                             tab = BottomTab.HOME
                                             Toast.makeText(context, I18n.tr("已保存"), Toast.LENGTH_SHORT).show()
