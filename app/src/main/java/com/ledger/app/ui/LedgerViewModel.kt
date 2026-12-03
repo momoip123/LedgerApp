@@ -295,8 +295,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { transactions.delete(id) }
     }
 
-    fun refreshRates() {
-        viewModelScope.launch { currencyRepo.refresh() }
+    fun refreshRates(onResult: (Boolean, Int, String?) -> Unit = { _, _, _ -> }) {
+        viewModelScope.launch {
+            currencyRepo.refresh()
+            val result = currencyRepo.state.value
+            withContext(Dispatchers.Main) {
+                onResult(result.error == null && result.rates.isNotEmpty(), result.rates.size, result.error)
+            }
+        }
     }
 
     fun saveRateApi(url: String, key: String) {
@@ -306,10 +312,15 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun saveRateApis(apis: List<RateApiEndpoint>) {
+    /** 保存接口后立即刷新，并把刷新结果回调出去，便于界面提示「加载成功 / 失败」。 */
+    fun saveRateApis(apis: List<RateApiEndpoint>, onResult: (Boolean, Int, String?) -> Unit = { _, _, _ -> }) {
         viewModelScope.launch {
             settings.setRateApis(apis)
             currencyRepo.refresh()
+            val result = currencyRepo.state.value
+            withContext(Dispatchers.Main) {
+                onResult(result.error == null && result.rates.isNotEmpty(), result.rates.size, result.error)
+            }
         }
     }
 

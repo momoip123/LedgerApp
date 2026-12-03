@@ -41,6 +41,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -50,6 +52,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ledger.app.data.model.TransactionType
@@ -93,6 +96,8 @@ class MainActivity : ComponentActivity() {
                 var pendingExportFormat by rememberSaveable { mutableStateOf(0) }
                 var pendingExportStart by rememberSaveable { mutableStateOf(0L) }
                 var pendingExportEnd by rememberSaveable { mutableStateOf(0L) }
+                // 汇率接口保存后的刷新状态：先弹「正在刷新」，成功后提示已更新
+                var rateRefreshing by remember { mutableStateOf(false) }
                 val pendingCategory: String? = null
 
                 val exportLauncher = rememberLauncherForActivityResult(
@@ -119,6 +124,17 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
+
+                if (rateRefreshing) {
+                    AlertDialog(
+                        onDismissRequest = { },
+                        containerColor = com.ledger.app.ui.theme.LedgerGlass.dialogSurface,
+                        shape = RoundedCornerShape(24.dp),
+                        title = { Text(I18n.tr("正在刷新汇率"), color = com.ledger.app.ui.theme.Navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+                        text = { Text(I18n.tr("已保存接口，正在拉取最新汇率…"), fontSize = 13.sp, color = com.ledger.app.ui.theme.Slate, lineHeight = 20.sp) },
+                        confirmButton = { }
+                    )
                 }
 
                 BackHandler(enabled = tab == BottomTab.ADD) {
@@ -195,7 +211,23 @@ class MainActivity : ComponentActivity() {
                                 )
                                 BottomTab.CURRENCY -> CurrencyScreen(
                                     state = state,
-                                    onRefresh = viewModel::refreshRates,
+                                    onRefresh = {
+                                        viewModel.refreshRates { success, count, error ->
+                                            if (success) {
+                                                Toast.makeText(
+                                                    context,
+                                                    I18n.tr("汇率已更新，共 %d 种货币").format(count),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            } else {
+                                                Toast.makeText(
+                                                    context,
+                                                    I18n.tr("汇率刷新失败：%s").format(error ?: I18n.tr("未知错误")),
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        }
+                                    },
                                     onScrolledChange = { contentScrolled = it },
                                     onSelectCurrency = viewModel::setConverterCurrency,
                                 )
@@ -228,8 +260,23 @@ class MainActivity : ComponentActivity() {
                                         Toast.makeText(context, I18n.tr("个人资料已保存"), Toast.LENGTH_SHORT).show()
                                     },
                                     onSaveRateApis = { apis ->
-                                        viewModel.saveRateApis(apis)
-                                        Toast.makeText(context, I18n.tr("已保存汇率接口，正在刷新"), Toast.LENGTH_SHORT).show()
+                                        rateRefreshing = true
+                                        viewModel.saveRateApis(apis) { success, count, error ->
+                                            rateRefreshing = false
+                                            if (success) {
+                                                Toast.makeText(
+                                                    context,
+                                                    I18n.tr("汇率已更新，共 %d 种货币").format(count),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            } else {
+                                                Toast.makeText(
+                                                    context,
+                                                    I18n.tr("汇率刷新失败：%s").format(error ?: I18n.tr("未知错误")),
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        }
                                     },
                                     onTestRateApi = { api, callback -> viewModel.testRateApi(api, callback) },
                                     onClearAll = {
