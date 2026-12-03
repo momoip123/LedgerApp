@@ -3,6 +3,9 @@ package com.ledger.app.data.repository
 import com.ledger.app.data.local.CurrencyDao
 import com.ledger.app.data.local.CustomCurrencyEntity
 import com.ledger.app.data.model.CurrencyInfo
+import com.ledger.app.data.model.fallbackRates
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.ledger.app.data.model.RateApiEndpoint
 import com.ledger.app.data.model.currencyNames
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +41,7 @@ class CurrencyRepository(
         .build()
 
     private val _state = MutableStateFlow(RateState())
+    private val refreshMutex = Mutex()
 
     /** 清空数据时递增，阻止仍在进行中的网络请求把汇率重新写回来。 */
     @Volatile
@@ -74,6 +78,10 @@ class CurrencyRepository(
     }
 
     suspend fun refresh() {
+        refreshMutex.withLock { doRefresh() }
+    }
+
+    private suspend fun doRefresh() {
         val currentGeneration = generation
         val allApis = settings.rateApis.first().filter { it.url.isNotBlank() }
         if (currentGeneration != generation) return
@@ -269,6 +277,8 @@ class CurrencyRepository(
         val apiRate = _state.value.rates[code]
         if (apiRate != null && apiRate > 0.0) return 1.0 / apiRate
         custom.firstOrNull { it.code == code }?.let { return it.cnyPerUnit }
+        // 没有实时/自定义汇率时，用内置参考汇率兜底，保证汇率页与新增页口径一致。
+        fallbackRates[code]?.takeIf { it > 0.0 }?.let { return 1.0 / it }
         return 0.0
     }
 

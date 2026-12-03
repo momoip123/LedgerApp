@@ -96,8 +96,9 @@ fun CurrencyScreen(
     onSelectCurrency: (String) -> Unit,
     onScrolledChange: (Boolean) -> Unit = {}
 ) {
-    val base = state.converterCurrency.takeIf { it in currencyNames } ?: "CNY"
-    val customCurrencies = emptyList<CurrencyInfo>()
+    val customCurrencies = state.customCurrencies
+    val base = state.converterCurrency.takeIf { it == "CNY" || it in currencyNames || customCurrencies.any { c -> c.code == it } }
+        ?: "CNY"
     var picker by remember { mutableStateOf(false) }
     var amountText by remember { mutableStateOf("1") }
     val amount = amountText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 1.0
@@ -107,15 +108,18 @@ fun CurrencyScreen(
     val cnyPerUnit: (String) -> Double = { code ->
         if (code == "CNY") 1.0 else {
             state.rates.rates[code]?.takeIf { it > 0.0 }?.let { 1.0 / it }
+                ?: customCurrencies.firstOrNull { it.code == code }?.let { it.cnyPerUnit.takeIf { v -> v > 0.0 } }
                 ?: fallbackRates[code]?.takeIf { it > 0.0 }?.let { 1.0 / it }
                 ?: 0.0
         }
     }
     val baseCny = cnyPerUnit(base)
 
-    val allCodes = remember(base) {
-        // 严格按 ISO 4217 货币代码字母升序排列
-        currencyNames.keys.filter { it != base }.sorted()
+    val allCodes = remember(base, customCurrencies) {
+        // 内置货币按代码排序，自定义货币排在最后
+        val builtIn = currencyNames.keys.filter { it != base }.sorted()
+        val custom = customCurrencies.map { it.code }.filter { it != base && it !in currencyNames }.sorted()
+        builtIn + custom
     }
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     LaunchedEffect(scrolled) { onScrolledChange(scrolled) }

@@ -44,7 +44,7 @@ class SubCategoryPreviewTest {
         compose.setContent {
             LedgerTheme {
                 Box(Modifier.fillMaxSize().background(AppBg).statusBarsPadding()) {
-                    AddScreen(emptyList(), null, {}, {}, { 1.0 }, { _, _, _, _, _, _, _, _ -> })
+                    AddScreen(emptyList(), null, {}, {}, { 1.0 }, { _, _, _, _, _, _, _, _, _, _ -> })
                 }
             }
         }
@@ -59,7 +59,7 @@ class SubCategoryPreviewTest {
         compose.setContent {
             LedgerTheme {
                 Box(Modifier.fillMaxSize().background(AppBg).statusBarsPadding()) {
-                    AddScreen(emptyList(), null, {}, {}, { 1.0 }, { _, _, _, _, _, _, _, _ -> })
+                    AddScreen(emptyList(), null, {}, {}, { 1.0 }, { _, _, _, _, _, _, _, _, _, _ -> })
                 }
             }
         }
@@ -74,7 +74,7 @@ class SubCategoryPreviewTest {
         compose.setContent {
             LedgerTheme {
                 Box(Modifier.fillMaxSize().background(AppBg).statusBarsPadding()) {
-                    AddScreen(emptyList(), null, {}, {}, { 1.0 }, { _, _, _, _, _, _, _, _ -> })
+                    AddScreen(emptyList(), null, {}, {}, { 1.0 }, { _, _, _, _, _, _, _, _, _, _ -> })
                 }
             }
         }

@@ -188,7 +188,7 @@ class ScreenShotTest {
                                 "EUR" -> 7.8
                                 else -> 1.0
                             }
-                        }, { _, _, _, _, _, _, _, _ -> })
+                        }, { _, _, _, _, _, _, _, _, _, _ -> })
                 }
             }
         }
@@ -253,7 +253,7 @@ class ScreenShotTest {
         compose.setContent {
             LedgerTheme {
                 Box(Modifier.fillMaxSize().ledgerBackdrop().statusBarsPadding()) {
-                    AddScreen(emptyList(), null, {}, {}, { 1.0 }, { _, _, _, _, _, _, _, _ -> })
+                    AddScreen(emptyList(), null, {}, {}, { 1.0 }, { _, _, _, _, _, _, _, _, _, _ -> })
                 }
             }
         }
@@ -561,6 +561,20 @@ class ScreenShotTest {
         compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/59-import-pdf.png")
     }
 
+
+    @Test
+    fun profileCustomCurrencyDialog() {
+        val state = sampleState().copy(
+            customCurrencies = listOf(
+                com.ledger.app.data.model.CurrencyInfo("XAU", "Au", "黄金", 5200.0, true)
+            )
+        )
+        compose.setContent { LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(state, {}, { _, _, _ -> }, {}) } } }
+        compose.waitForIdle()
+        compose.onNodeWithText("自定义货币管理").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/70-custom-currency.png")
+    }
 
     @Test
     fun glassDesignPreview() {

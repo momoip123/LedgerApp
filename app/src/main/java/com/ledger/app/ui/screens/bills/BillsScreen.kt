@@ -64,6 +64,7 @@ import com.ledger.app.data.model.TransactionType
 import com.ledger.app.data.model.categoryOf
 import com.ledger.app.data.model.formatAmount
 import com.ledger.app.data.model.formatSigned
+import com.ledger.app.data.model.monthRange
 import com.ledger.app.data.model.nameOf
 import com.ledger.app.data.model.symbolOf
 import com.ledger.app.ui.LedgerState
@@ -210,6 +211,7 @@ fun BillsStatsScreen(
             item = item,
             symbol = symbolOf(item.currency, state.customCurrencies),
             currencyName = nameOf(item.currency, state.customCurrencies),
+            quoteSymbol = symbolOf(item.quoteCurrency, state.customCurrencies),
             onDismiss = { editing = null },
             onSave = { title, amountText, note, category, type, dateMillis ->
                 onSaveEdit(item, title, amountText, note, category, type, dateMillis)
@@ -243,7 +245,10 @@ private fun BillsList(
             .map { (day, items) -> day to items.sortedByDescending { it.occurredAt } }
     }
     val monthSum = remember(state.transactions) {
-        state.transactions.sumOf { if (it.type == TransactionType.EXPENSE.name) it.cnyCents else 0L }
+        val range = monthRange()
+        state.transactions.filter {
+            it.type == TransactionType.EXPENSE.name && it.occurredAt >= range.first && it.occurredAt < range.second
+        }.sumOf { it.cnyCents }
     }
 
     LazyColumn(
@@ -259,7 +264,7 @@ private fun BillsList(
                     Spacer(Modifier.height(2.dp))
                     Text("共 ${state.transactions.size} 笔 · 按日期分组", fontSize = 10.sp, color = Slate)
                 }
-                Text(formatAmount(monthSum), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Coral)
+                Text("本月 ${formatAmount(monthSum)}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Coral)
             }
             Spacer(Modifier.height(2.dp))
         }
@@ -527,7 +532,14 @@ private fun BillRow(
     onOpen: (TransactionEntity) -> Unit
 ) {
     val symbol = symbolOf(item.currency, state.customCurrencies)
+    val quoteSymbol = symbolOf(item.quoteCurrency, state.customCurrencies)
     val time = SimpleDateFormat("HH:mm:ss", Locale.CHINA).format(Date(item.occurredAt))
+    val secondary = when {
+        item.dualCurrency && item.quoteCurrency.isNotBlank() ->
+            "折合 ${formatAmount(item.quoteAmountMinor, true, quoteSymbol)} ${item.quoteCurrency}"
+        item.currency != "CNY" -> "折合 ${formatAmount(item.cnyCents)}"
+        else -> ""
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -546,17 +558,15 @@ private fun BillRow(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                if (item.dualCurrency && item.currency != "CNY")
-                    "${item.category} · $time · 原 ${formatAmount(item.cnyCents)} · ${nameOf(item.currency, state.customCurrencies)}"
-                else "${item.category} · $time",
+                "${item.category} · $time" +
+                    (if (item.currency != "CNY") " · ${nameOf(item.currency, state.customCurrencies)}" else "") +
+                    (if (secondary.isNotEmpty()) " · $secondary" else ""),
                 fontSize = 10.sp,
                 color = Slate
             )
         }
         Text(
-            text = if (item.dualCurrency && item.currency != "CNY")
-                formatSigned(item.amountMinor, TransactionType.valueOf(item.type), symbol)
-            else formatSigned(item.cnyCents, TransactionType.valueOf(item.type)),
+            text = formatSigned(item.amountMinor, TransactionType.valueOf(item.type), symbol),
             fontSize = 14.sp,
             fontWeight = FontWeight.ExtraBold,
             color = if (item.type == TransactionType.INCOME.name) Mint else Coral

@@ -100,7 +100,7 @@ fun AddScreen(
     onEditConsumed: () -> Unit,
     onBack: () -> Unit,
     cnyPerUnit: (String) -> Double,
-    onSave: (type: TransactionType, category: String, amount: String, currency: String, title: String, note: String, occurredAt: Long, dualCurrency: Boolean) -> Unit
+    onSave: (type: TransactionType, category: String, amount: String, currency: String, title: String, note: String, occurredAt: Long, dualCurrency: Boolean, quoteCurrency: String, quoteAmount: String) -> Unit
 ) {
     val context = LocalContext.current
     var type by rememberSaveable { mutableStateOf(TransactionType.EXPENSE) }
@@ -210,7 +210,8 @@ fun AddScreen(
             val foreignValue = foreignAmount.toDoubleOrNull()?.takeIf { it > 0.0 }
             val manualRateValue = manualRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
             val canSave = if (dualCurrency) {
-                targetRateReady && (foreignValue != null || (primaryAmount != null && (manualRateValue != null || sourceRateReady)))
+                val autoQuoteReady = targetRateReady && (manualRateValue != null || sourceRateReady)
+                sourceRateReady && primaryAmount != null && (foreignValue != null || autoQuoteReady)
             } else {
                 primaryAmount != null && sourceRateReady
             }
@@ -221,23 +222,23 @@ fun AddScreen(
                     .background(if (canSave) Navy else Navy.copy(alpha = 0.12f))
                     .clickable(enabled = canSave) {
                         val input = amount.toDoubleOrNull() ?: 0.0
-                        val saveCurrency = if (dualCurrency) targetCurrency else currency
                         val sourceRate = cnyPerUnit(currency)
-                        val targetRate = cnyPerUnit(saveCurrency)
+                        val targetRate = cnyPerUnit(targetCurrency)
                         val manualForeign = foreignAmount.toDoubleOrNull()?.takeIf { it > 0.0 }
                         val manualRate = manualRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
                         val effectiveRate = manualRate
                             ?: (sourceRate / targetRate).takeIf { it > 0.0 && targetRate > 0.0 }
-                        if (!dualCurrency && sourceRate <= 0.0) return@clickable
-                        if (dualCurrency && targetRate <= 0.0) return@clickable
-                        if (dualCurrency && manualForeign == null && effectiveRate == null) return@clickable
-                        val amountToSave = when {
-                            !dualCurrency -> amount
-                            manualForeign != null -> String.format(Locale.US, "%.2f", manualForeign)
-                            else -> String.format(Locale.US, "%.2f", input * (effectiveRate ?: 1.0))
-                        }
+                        if (sourceRate <= 0.0) return@clickable
+                        val quoteAmount = if (dualCurrency) {
+                            val computed = manualForeign?.let { String.format(Locale.US, "%.2f", it) }
+                                ?: effectiveRate?.let { String.format(Locale.US, "%.2f", input * it) }
+                            computed ?: return@clickable
+                        } else ""
                         val savedCategory = if (subCategory != null) "$category · $subCategory" else category
-                        onSave(type, savedCategory, amountToSave, saveCurrency, title, note, occurredAt, dualCurrency)
+                        onSave(
+                            type, savedCategory, amount, currency, title, note, occurredAt, dualCurrency,
+                            if (dualCurrency) targetCurrency else "", quoteAmount
+                        )
                         amount = ""
                         title = ""
                         note = ""

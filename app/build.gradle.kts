@@ -13,12 +13,19 @@ android {
         applicationId = "com.ledger.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 95
-        versionName = "1.45.21"
+        versionCode = 96
+        versionName = "1.45.22"
+    }
+
+    lint {
+        // 离线构建环境没有 lint-gradle 依赖，发布产物由单元测试和人工检查把关。
+        checkReleaseBuilds = false
     }
 
     buildTypes {
         release {
+            // 继续使用现有签名，保证旧版本可以直接覆盖安装；构建产物不再带 debuggable。
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

@@ -96,7 +96,7 @@ fun TransactionDetailDialog(
                 ) {
                     Text("备注", fontSize = 11.sp, color = Slate)
                     Spacer(Modifier.height(4.dp))
-                    val displayNote = item.note.ifBlank { item.title }
+                    val displayNote = item.note
                     if (displayNote.isBlank()) {
                         Text(
                             "未填写",
@@ -116,6 +116,15 @@ fun TransactionDetailDialog(
                     }
                 }
                 DetailLine("记账币种", "$symbol ${item.currency} · ${nameOf(item.currency, customCurrencies)}")
+                if (item.dualCurrency && item.quoteCurrency.isNotBlank()) {
+                    DetailLine(
+                        "第二币种",
+                        "${formatAmount(item.quoteAmountMinor, true, symbolOf(item.quoteCurrency, customCurrencies))} ${item.quoteCurrency} · ${nameOf(item.quoteCurrency, customCurrencies)}"
+                    )
+                }
+                if (item.currency != "CNY") {
+                    DetailLine("折合人民币", formatAmount(item.cnyCents))
+                }
             }
         },
         confirmButton = {

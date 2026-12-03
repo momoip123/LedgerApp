@@ -138,7 +138,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(Unit) { ReminderScheduler.cancel(context) }
+                fun canPostNotifications(): Boolean =
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+                LaunchedEffect(state.reminderEnabled) {
+                    if (state.reminderEnabled && canPostNotifications()) ReminderScheduler.schedule(context)
+                    else ReminderScheduler.cancel(context)
+                }
 
                 BackHandler(enabled = tab == BottomTab.ADD) {
                     tab = BottomTab.HOME
@@ -246,6 +253,23 @@ class MainActivity : ComponentActivity() {
                                         Toast.makeText(context, I18n.tr("已保存汇率接口，正在刷新"), Toast.LENGTH_SHORT).show()
                                     },
                                     onTestRateApi = { api, callback -> viewModel.testRateApi(api, callback) },
+                                    onAddCustomCurrency = { code, symbol, name, rate ->
+                                        viewModel.addCustomCurrency(code, symbol, name, rate) {
+                                            Toast.makeText(context, I18n.tr("已添加自定义货币"), Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onRemoveCustomCurrency = { code -> viewModel.removeCustomCurrency(code) },
+                                    onToggleReminder = { enabled ->
+                                        if (!enabled) {
+                                            viewModel.setReminderEnabled(false)
+                                            ReminderScheduler.cancel(context)
+                                        } else if (!canPostNotifications()) {
+                                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            viewModel.setReminderEnabled(true)
+                                            ReminderScheduler.schedule(context)
+                                        }
+                                    },
                                     onClearAll = {
                                         viewModel.clearAllData {
                                             Toast.makeText(context, I18n.tr("已清空全部数据"), Toast.LENGTH_SHORT).show()
@@ -342,7 +366,7 @@ class MainActivity : ComponentActivity() {
                                 onEditConsumed = { },
                                 onBack = { tab = BottomTab.HOME },
                                 cnyPerUnit = { code -> viewModel.cnyPerUnit(code, state.customCurrencies) },
-                                onSave = { type: TransactionType, category: String, amount: String, currency: String, title: String, note: String, occurredAt: Long, dual: Boolean ->
+                                onSave = { type: TransactionType, category: String, amount: String, currency: String, title: String, note: String, occurredAt: Long, dual: Boolean, quoteCurrency: String, quoteAmount: String ->
                                     viewModel.addTransaction(
                                         title = title,
                                         note = note,
@@ -351,7 +375,9 @@ class MainActivity : ComponentActivity() {
                                         type = type,
                                         category = category,
                                         occurredAt = occurredAt,
-                                        dualCurrency = dual
+                                        dualCurrency = dual,
+                                        quoteCurrency = quoteCurrency,
+                                        quoteAmount = quoteAmount
                                     ) {
                                         tab = BottomTab.HOME
                                         Toast.makeText(context, I18n.tr("已保存"), Toast.LENGTH_SHORT).show()

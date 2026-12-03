@@ -19,8 +19,12 @@ data class TransactionEntity(
     val type: String,
     val category: String,
     val occurredAt: Long,
-    /** 是否以双币种方式记账（以外币金额为主，同时保存折合人民币） */
+    /** 是否以双币种方式记账（同时保存第二币种金额） */
     val dualCurrency: Boolean = false,
+    /** 第二币种代码，仅双币种账目使用；旧数据可能为空 */
+    val quoteCurrency: String = "",
+    /** 第二币种金额，单位为分 */
+    val quoteAmountMinor: Long = 0,
     val createdAt: Long = System.currentTimeMillis()
 )
 

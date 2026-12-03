@@ -34,7 +34,7 @@ class SettingsRepository(private val context: Context) {
         val rateApis = stringPreferencesKey("rate_apis")
     }
 
-    val reminderEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.reminderEnabled] ?: true }
+    val reminderEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.reminderEnabled] ?: false }
     val darkCard: Flow<Boolean> = context.dataStore.data.map { it[Keys.darkCard] ?: true }
     val baseCurrency: Flow<String> = context.dataStore.data.map { it[Keys.baseCurrency] ?: "CNY" }
     val converterCurrency: Flow<String> = context.dataStore.data.map { it[Keys.converterCurrency] ?: "USD" }
@@ -67,11 +67,23 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setProfile(name: String, avatar: Int, imagePath: String = "", scale: Float = 1.0f) {
+        val previousImage = context.dataStore.data.first()[Keys.profileAvatarImage].orEmpty()
         context.dataStore.edit {
             it[Keys.profileName] = name.trim().ifBlank { "记账人" }.take(12)
             it[Keys.profileAvatar] = avatar.coerceIn(0, 3).toString()
             it[Keys.profileAvatarImage] = imagePath
             it[Keys.profileAvatarScale] = scale.coerceIn(1.0f, 2.5f).toString()
+        }
+        if (previousImage.isNotBlank() && previousImage != imagePath) {
+            deleteAvatarFile(previousImage)
+        }
+    }
+
+    private fun deleteAvatarFile(path: String) {
+        val root = runCatching { context.filesDir.canonicalFile }.getOrNull() ?: return
+        runCatching {
+            val file = File(path).canonicalFile
+            if (file.path.startsWith(root.path + File.separator)) file.delete()
         }
     }
 

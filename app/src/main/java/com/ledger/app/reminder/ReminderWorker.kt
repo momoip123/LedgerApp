@@ -14,20 +14,22 @@ import kotlinx.coroutines.flow.first
 import com.ledger.app.MainActivity
 import com.ledger.app.R
 import com.ledger.app.data.settings.SettingsRepository
+import com.ledger.app.ui.i18n.I18n
 
 class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         val enabled = SettingsRepository(applicationContext).reminderEnabled.first()
         if (!enabled) return Result.success()
+        I18n.init(applicationContext)
 
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "记账提醒",
+                I18n.tr("记账提醒"),
                 NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = "每天提醒你记账" }
+            ).apply { description = I18n.tr("每天提醒你记账") }
             manager.createNotificationChannel(channel)
         }
 
@@ -48,9 +50,9 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
         )
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("记账提醒")
-            .setContentText("今天的账还没记，花 30 秒记一笔吧。")
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(I18n.tr("记账提醒"))
+            .setContentText(I18n.tr("今天的账还没记，花 30 秒记一笔吧。"))
             .setContentIntent(pending)
             .setAutoCancel(true)
             .build()

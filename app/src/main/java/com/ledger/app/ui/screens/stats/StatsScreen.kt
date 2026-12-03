@@ -287,8 +287,16 @@ fun StatsScreen(
             ReportPeriod.YEAR -> {
                 start.add(Calendar.YEAR, -1); end.add(Calendar.YEAR, -1)
             }
-            else -> {
+            ReportPeriod.MONTH -> {
                 start.add(Calendar.MONTH, -1); end.add(Calendar.MONTH, -1)
+            }
+            else -> {
+                // 自定义区间必须比较等长的前一段，不能用“日历月平移”代替。
+                val span = range.second - range.first
+                val prevEnd = range.first - 1
+                val prevStart = prevEnd - span
+                start.timeInMillis = prevStart
+                end.timeInMillis = prevEnd
             }
         }
         start.timeInMillis to end.timeInMillis
@@ -1689,11 +1697,13 @@ private fun buildMonthBars(all: List<TransactionEntity>, mode: TransactionType, 
             if (tx.occurredAt in months[i].second..months[i].third) sums[i] += tx.cnyCents
         }
     }
+    val now = System.currentTimeMillis()
     return months.mapIndexed { i, m ->
+        val isCurrent = now in m.second..m.third
         MonthBarStat(
-            label = if (i == months.lastIndex) "本月" else monthShortLabel(m.first),
+            label = if (isCurrent) "本月" else monthShortLabel(m.first),
             amountCents = sums[i],
-            isCurrent = i == months.lastIndex,
+            isCurrent = isCurrent,
             startMillis = m.second,
             endMillis = m.third
         )

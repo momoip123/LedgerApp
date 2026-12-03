@@ -55,7 +55,7 @@ data class LedgerState(
     val trend: List<DailyTrendPoint> = emptyList(),
     val rates: RateState = RateState(),
     val customCurrencies: List<CurrencyInfo> = emptyList(),
-    val reminderEnabled: Boolean = true,
+    val reminderEnabled: Boolean = false,
     val darkCard: Boolean = true,
     val converterCurrency: String = "USD",
     val rateApiUrl: String = "",
@@ -221,6 +221,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         category: String,
         occurredAt: Long,
         dualCurrency: Boolean = false,
+        quoteCurrency: String = "",
+        quoteAmount: String = "",
         onDone: () -> Unit
     ) {
         val amount = amountText.replace(",", "").toDoubleOrNull() ?: return
@@ -236,7 +238,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 type = type,
                 category = category,
                 occurredAt = occurredAt,
-                dualCurrency = dualCurrency
+                dualCurrency = dualCurrency,
+                quoteCurrency = if (dualCurrency) quoteCurrency else "",
+                quoteAmountMinor = if (dualCurrency) Math.round((quoteAmount.toDoubleOrNull() ?: 0.0) * 100) else 0
             )
             withContext(Dispatchers.Main) { onDone() }
         }
@@ -388,6 +392,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                                 item.title,
                                 amountFmt.format(item.amountMinor / 100.0),
                                 item.currency,
+                                item.quoteCurrency,
+                                if (item.quoteAmountMinor > 0) amountFmt.format(item.quoteAmountMinor / 100.0) else "",
                                 amountFmt.format(item.cnyCents / 100.0),
                                 item.note
                             )
@@ -444,6 +450,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     val goodsCol = col("商品说明", "商品")
                     val currencyCol = col("币种")
                     val cnyCol = col("折合人民币")
+                    val quoteCurrencyCol = col("第二币种")
+                    val quoteAmountCol = col("第二金额")
 
                     val custom = state.value.customCurrencies
                     val sdfPatterns = listOf(
@@ -499,6 +507,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         val amountMinor = Math.round(amount * 100)
                         val typeName = if (isIncome) TransactionType.INCOME.name else TransactionType.EXPENSE.name
                         val noteText = noteParts.joinToString(" · ")
+                        val quoteCurrency = value(row, quoteCurrencyCol).uppercase()
+                        val quoteAmount = value(row, quoteAmountCol).replace(",", "").toDoubleOrNull()
                         val key = "$occurredAt|$amountMinor|$typeName|$title|$currency|$noteText"
                         if (!existingKeys.add(key)) continue
                         entities.add(
@@ -511,7 +521,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                                 cnyCents = Math.round(cny * 100),
                                 type = typeName,
                                 category = category,
-                                occurredAt = occurredAt
+                                occurredAt = occurredAt,
+                                quoteCurrency = quoteCurrency,
+                                quoteAmountMinor = if (quoteCurrency.isNotBlank() && quoteAmount != null) Math.round(quoteAmount * 100) else 0,
+                                dualCurrency = quoteCurrency.isNotBlank()
                             )
                         )
                     }

@@ -18,7 +18,9 @@ class TransactionRepository(private val dao: TransactionDao) {
         type: TransactionType,
         category: String,
         occurredAt: Long,
-        dualCurrency: Boolean = false
+        dualCurrency: Boolean = false,
+        quoteCurrency: String = "",
+        quoteAmountMinor: Long = 0
     ): Long {
         val cnyCents = Math.round(amountMinor / 100.0 * cnyPerUnit * 100.0)
         return dao.insert(
@@ -32,7 +34,9 @@ class TransactionRepository(private val dao: TransactionDao) {
                 type = type.name,
                 category = category,
                 occurredAt = occurredAt,
-                dualCurrency = dualCurrency
+                dualCurrency = dualCurrency,
+                quoteCurrency = if (dualCurrency) quoteCurrency else "",
+                quoteAmountMinor = if (dualCurrency) quoteAmountMinor else 0
             )
         )
     }
@@ -68,6 +72,12 @@ class TransactionRepository(private val dao: TransactionDao) {
             // 无任何可用汇率时保留原折算值，至少不要把已有金额改成 0
             existing.cnyCents
         }
+        // 双币种账单编辑主金额时，第二币种金额按原比例同步缩放，避免两个金额互相矛盾。
+        val scaledQuote = if (existing.dualCurrency && existing.quoteAmountMinor > 0 && existing.amountMinor > 0) {
+            Math.round(existing.quoteAmountMinor.toDouble() * amountMinor / existing.amountMinor)
+        } else {
+            existing.quoteAmountMinor
+        }
         dao.update(
             existing.copy(
                 title = title,
@@ -78,7 +88,8 @@ class TransactionRepository(private val dao: TransactionDao) {
                 cnyCents = cnyCents,
                 type = type.name,
                 category = category,
-                occurredAt = occurredAt
+                occurredAt = occurredAt,
+                quoteAmountMinor = scaledQuote
             )
         )
     }

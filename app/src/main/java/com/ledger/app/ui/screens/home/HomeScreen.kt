@@ -209,6 +209,7 @@ fun HomeScreen(
                             SwipeableTransactionRow(
                                 item = item,
                                 symbol = symbolOf(item.currency, state.customCurrencies),
+                                quoteSymbol = symbolOf(item.quoteCurrency, state.customCurrencies),
                                 expanded = openingId == item.id,
                                 onExpandedChange = { open -> openingId = if (open) item.id else null },
                                 onClick = {
@@ -261,6 +262,7 @@ fun HomeScreen(
             item = item,
             symbol = symbolOf(item.currency, state.customCurrencies),
             currencyName = nameOf(item.currency, state.customCurrencies),
+            quoteSymbol = symbolOf(item.quoteCurrency, state.customCurrencies),
             onDismiss = { editing = null },
             onSave = { title, amountText, note, category, type, dateMillis ->
                 onSaveEdit(item, title, amountText, note, category, type, dateMillis)
@@ -303,6 +305,7 @@ fun HomeScreen(
 private fun SwipeableTransactionRow(
     item: TransactionEntity,
     symbol: String,
+    quoteSymbol: String,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onClick: () -> Unit,
@@ -365,10 +368,16 @@ private fun SwipeableTransactionRow(
             Column(modifier = Modifier.weight(1f)) {
                 com.ledger.app.ui.i18n.RawText(item.title.ifBlank { item.note }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Navy)
                 Spacer(Modifier.height(2.dp))
+                val secondary = when {
+                    item.dualCurrency && item.quoteCurrency.isNotBlank() ->
+                        "折合 ${formatAmount(item.quoteAmountMinor, true, quoteSymbol)} ${item.quoteCurrency}"
+                    item.currency != "CNY" ->
+                        "折合 ${formatAmount(item.cnyCents)}"
+                    else -> ""
+                }
                 Text(
-                    if (item.dualCurrency && item.currency != "CNY")
-                        "${item.category} · ${formatDateTime(item.occurredAt)} · 原金额 ${formatAmount(item.cnyCents)}"
-                    else "${item.category} · ${formatDateTime(item.occurredAt)}",
+                    "${item.category} · ${formatDateTime(item.occurredAt)}" +
+                        if (secondary.isNotEmpty()) " · $secondary" else "",
                     fontSize = 11.sp,
                     color = Slate
                 )
@@ -390,6 +399,7 @@ internal fun EditTransactionDialog(
     item: TransactionEntity,
     symbol: String,
     currencyName: String,
+    quoteSymbol: String = "",
     onDismiss: () -> Unit,
     onSave: (title: String, amountText: String, note: String, category: String, type: TransactionType, occurredAt: Long) -> Unit
 ) {
@@ -428,8 +438,14 @@ internal fun EditTransactionDialog(
                     fontSize = 11.sp,
                     color = Slate
                 )
-                if (item.dualCurrency && item.currency != "CNY") {
-                    Text("原金额：${formatAmount(item.cnyCents)}", fontSize = 11.sp, color = Slate)
+                if (item.dualCurrency && item.quoteCurrency.isNotBlank()) {
+                    Text(
+                        "第二币种：${formatAmount(item.quoteAmountMinor, true, quoteSymbol)} ${item.quoteCurrency}",
+                        fontSize = 11.sp, color = Slate
+                    )
+                }
+                if (item.currency != "CNY") {
+                    Text("折合人民币：${formatAmount(item.cnyCents)}", fontSize = 11.sp, color = Slate)
                 }
             }
         },
@@ -473,9 +489,8 @@ internal fun EditTransactionDialog(
                     editTarget = "amount"
                 }
                 Spacer(Modifier.height(8.dp))
-                EditValueRow(I18n.tr("消费备注"), (if (note.isNotBlank()) note else title).ifBlank { I18n.tr("未填写") }) {
-                    val remark = if (note.isNotBlank()) note else title
-                    draft = TextFieldValue(remark, selection = TextRange(remark.length))
+                EditValueRow(I18n.tr("消费备注"), note.ifBlank { I18n.tr("未填写") }) {
+                    draft = TextFieldValue(note, selection = TextRange(note.length))
                     editTarget = "note"
                 }
                 Spacer(Modifier.height(14.dp))

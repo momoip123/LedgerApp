@@ -19,9 +19,9 @@ PY
 printf '%s\n' "$VERSION_NAME" > VERSION
 
 JAVA_HOME=/home/user/buildenv/jdk-17.0.12+7 \
-/home/user/buildenv/gradle-8.7/bin/gradle :app:assembleDebug --offline --no-daemon --console=plain
+/home/user/buildenv/gradle-8.7/bin/gradle :app:assembleRelease --offline --no-daemon --console=plain
 mkdir -p releases
-cp app/build/outputs/apk/debug/app-debug.apk "releases/记账本-v${VERSION_NAME}.apk"
+cp app/build/outputs/apk/release/app-release.apk "releases/记账本-v${VERSION_NAME}.apk"
 
 python3 - "$VERSION_NAME" "$VERSION_CODE" "$NOTE" <<'PY'
 import sys

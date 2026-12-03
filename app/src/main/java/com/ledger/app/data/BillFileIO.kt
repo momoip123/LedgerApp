@@ -18,7 +18,7 @@ object BillFileIO {
     const val MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     const val MIME_PDF = "application/pdf"
 
-    val HEADER = listOf("日期", "类型", "分类", "标题", "金额", "币种", "折合人民币", "备注")
+    val HEADER = listOf("日期", "类型", "分类", "标题", "金额", "币种", "第二币种", "第二金额", "折合人民币", "备注")
 
     fun writeCsv(rows: List<List<String>>, out: OutputStream) {
         val sb = StringBuilder()
@@ -66,7 +66,7 @@ object BillFileIO {
         val pageWidth = 842
         val pageHeight = 595
         val margin = 28f
-        val widths = floatArrayOf(68f, 38f, 76f, 172f, 56f, 40f, 74f, 262f)
+        val widths = floatArrayOf(62f, 34f, 68f, 150f, 50f, 34f, 54f, 54f, 64f, 212f)
         val columns = FloatArray(widths.size)
         var cursor = margin
         widths.forEachIndexed { index, width ->

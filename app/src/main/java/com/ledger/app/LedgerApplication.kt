@@ -9,7 +9,6 @@ import com.ledger.app.data.settings.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
 class LedgerApplication : Application() {
 
@@ -20,10 +19,7 @@ class LedgerApplication : Application() {
         super.onCreate()
         PDFBoxResourceLoader.init(applicationContext)
         container = AppContainer(this)
-        container.appScope.launch {
-            container.currencyRepository.restoreCache()
-            container.currencyRepository.refresh()
-        }
+        // 汇率缓存恢复与刷新统一由 LedgerViewModel 启动，避免 Application 与 ViewModel 并发重复请求。
     }
 }
 
