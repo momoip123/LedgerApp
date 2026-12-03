@@ -39,7 +39,8 @@ class SettingsRepository(private val context: Context) {
     val baseCurrency: Flow<String> = context.dataStore.data.map { it[Keys.baseCurrency] ?: "CNY" }
     val converterCurrency: Flow<String> = context.dataStore.data.map { it[Keys.converterCurrency] ?: "USD" }
     val rateApiUrl: Flow<String> = context.dataStore.data.map { it[Keys.rateApiUrl] ?: "" }
-    val rateApiKey: Flow<String> = context.dataStore.data.map { it[Keys.rateApiKey] ?: "" }
+    // API Key 在磁盘上是密文，读出时解密；旧版本留下的明文会被原样返回并兼容使用。
+    val rateApiKey: Flow<String> = context.dataStore.data.map { SecretVault.unseal(it[Keys.rateApiKey] ?: "") }
     val profileName: Flow<String> = context.dataStore.data.map { it[Keys.profileName] ?: "记账人" }
     val profileAvatar: Flow<String> = context.dataStore.data.map { it[Keys.profileAvatar] ?: "0" }
     val profileAvatarImage: Flow<String> = context.dataStore.data.map { it[Keys.profileAvatarImage] ?: "" }
@@ -50,7 +51,15 @@ class SettingsRepository(private val context: Context) {
         else {
             val legacyUrl = prefs[Keys.rateApiUrl].orEmpty().trim()
             if (legacyUrl.isBlank()) emptyList()
-            else listOf(RateApiEndpoint(id = "legacy", name = "默认接口", url = legacyUrl, key = prefs[Keys.rateApiKey].orEmpty(), enabled = true))
+            else listOf(
+                RateApiEndpoint(
+                    id = "legacy",
+                    name = "默认接口",
+                    url = legacyUrl,
+                    key = SecretVault.unseal(prefs[Keys.rateApiKey].orEmpty()),
+                    enabled = true
+                )
+            )
         }
     }
 
@@ -93,7 +102,7 @@ class SettingsRepository(private val context: Context) {
             it[Keys.rateApis] = encodeApis(normalized)
             // 兼容旧版本读取字段：保留第一个接口
             it[Keys.rateApiUrl] = normalized.firstOrNull()?.url.orEmpty()
-            it[Keys.rateApiKey] = normalized.firstOrNull()?.key.orEmpty()
+            it[Keys.rateApiKey] = SecretVault.seal(normalized.firstOrNull()?.key.orEmpty())
         }
     }
 
@@ -104,7 +113,7 @@ class SettingsRepository(private val context: Context) {
                 put("id", api.id)
                 put("name", api.name)
                 put("url", api.url)
-                put("key", api.key)
+                put("key", SecretVault.seal(api.key))
                 put("enabled", api.enabled)
             })
         }
@@ -129,7 +138,7 @@ class SettingsRepository(private val context: Context) {
                             id = obj.optString("id").ifBlank { "api-$i" },
                             name = obj.optString("name"),
                             url = url,
-                            key = obj.optString("key"),
+                            key = SecretVault.unseal(obj.optString("key")),
                             enabled = enabled
                         )
                     )
@@ -141,14 +150,18 @@ class SettingsRepository(private val context: Context) {
 
     private fun normalizeApis(list: List<RateApiEndpoint>): List<RateApiEndpoint> {
         if (list.isEmpty()) return list
-        val activeIndex = list.indexOfFirst { it.enabled }.let { if (it >= 0) it else 0 }
-        return list.mapIndexed { index, api -> api.copy(enabled = index == activeIndex) }
+        // 允许多个接口同时启用，刷新时按顺序逐个尝试，前一个失败才会轮到下一个；
+        // 只有一个都不启用时才默认启用第一个，避免整页汇率空白。
+        if (list.none { it.enabled }) {
+            return list.mapIndexed { index, api -> api.copy(enabled = index == 0) }
+        }
+        return list
     }
 
     suspend fun setRateApi(url: String, key: String) {
         context.dataStore.edit {
             it[Keys.rateApiUrl] = url.trim()
-            it[Keys.rateApiKey] = key.trim()
+            it[Keys.rateApiKey] = SecretVault.seal(key.trim())
         }
     }
 

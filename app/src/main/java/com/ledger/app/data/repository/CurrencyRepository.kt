@@ -3,7 +3,6 @@ package com.ledger.app.data.repository
 import com.ledger.app.data.local.CurrencyDao
 import com.ledger.app.data.local.CustomCurrencyEntity
 import com.ledger.app.data.model.CurrencyInfo
-import com.ledger.app.data.model.fallbackRates
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.ledger.app.data.model.RateApiEndpoint
@@ -64,7 +63,7 @@ class CurrencyRepository(
 
     suspend fun restoreCache() {
         val currentGeneration = generation
-        if (settings.rateApis.first().isEmpty()) return
+        // 是否配置接口与缓存无关：接口被清空或换成新的，也应先把上次的离线汇率恢复出来。
         val cached = settings.cachedRates()
         if (currentGeneration != generation) return
         if (!cached.isNullOrEmpty()) {
@@ -109,13 +108,15 @@ class CurrencyRepository(
             }
             result.onSuccess { rates ->
                 if (currentGeneration != generation) return
+                // 与已有汇率合并：只返回部分币种的接口不应该把其它币种从表里清掉。
+                val merged = if (_state.value.rates.isEmpty()) rates else _state.value.rates + rates
                 _state.value = RateState(
-                    rates = rates,
+                    rates = merged,
                     updatedAt = System.currentTimeMillis(),
                     online = true,
                     loading = false
                 )
-                settings.saveCachedRates(rates, _state.value.updatedAt)
+                settings.saveCachedRates(merged, _state.value.updatedAt)
                 return
             }.onFailure { error ->
                 lastError = error.message ?: "网络不可用"
@@ -154,6 +155,8 @@ class CurrencyRepository(
         val requestUrl = normalizedUrl
             .replace("{base}", "CNY")
             .replace("{key}", if (key.isBlank()) "" else URLEncoder.encode(key, "UTF-8"))
+        // API Key 会随请求发出，只允许加密传输；设置页也会拦截 http:// 地址，这里再兜一层。
+        require(requestUrl.startsWith("https://", ignoreCase = true)) { "仅支持 https:// 汇率接口" }
         val builder = Request.Builder().url(requestUrl).get()
         if (key.isNotBlank()) {
             builder.header("Authorization", "Bearer $key")
@@ -218,11 +221,10 @@ class CurrencyRepository(
             ?: throw IllegalArgumentException("接口未返回 CNY 汇率，无法换算")
         return buildMap {
             put("CNY", 1.0)
-            currencyNames.keys.forEach { code ->
-                if (code != "CNY") {
-                    raw[code]?.let { rate ->
-                        put(code, if (base == "CNY") rate else rate / cnyPerBase)
-                    }
+            // 不再只保留内置货币：接口返回的自定义 / 非常见币种同样收下，否则自定义货币永远拿不到实时汇率。
+            raw.forEach { (code, rate) ->
+                if (code != "CNY" && code.length in 3..6 && rate > 0.0) {
+                    put(code, if (base == "CNY") rate else rate / cnyPerBase)
                 }
             }
         }
@@ -276,9 +278,9 @@ class CurrencyRepository(
         if (code == "CNY") return 1.0
         val apiRate = _state.value.rates[code]
         if (apiRate != null && apiRate > 0.0) return 1.0 / apiRate
+        // 自定义货币允许用户手填汇率；除此之外只认实时接口，不再用内置静态汇率静默折算，
+        // 否则界面上写着「只认实时汇率」，实际却按一份过期的内置表记账。
         custom.firstOrNull { it.code == code }?.let { return it.cnyPerUnit }
-        // 没有实时/自定义汇率时，用内置参考汇率兜底，保证汇率页与新增页口径一致。
-        fallbackRates[code]?.takeIf { it > 0.0 }?.let { return 1.0 / it }
         return 0.0
     }
 

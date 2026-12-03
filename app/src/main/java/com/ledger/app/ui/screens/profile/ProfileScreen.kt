@@ -641,7 +641,7 @@ private fun ApiEndpointCard(
                     }
                 }
                 Spacer(Modifier.height(3.dp))
-                Text(api.url, fontSize = 10.sp, color = Slate, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(api.url, fontSize = 10.sp, color = Slate, maxLines = 2, lineHeight = 14.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     listOf("测速" to onTest, "编辑" to onEdit, "删除" to onDelete).forEachIndexed { index, (label, action) ->

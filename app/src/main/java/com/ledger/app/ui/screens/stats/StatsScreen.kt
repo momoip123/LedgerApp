@@ -1712,13 +1712,11 @@ private fun buildMonthBars(all: List<TransactionEntity>, mode: TransactionType, 
 
 private fun transactionItem(tx: TransactionEntity, mode: TransactionType): TransactionItem {
     val cat = categoryOf(tx.category.substringBefore(" · "))
-    val fmt = SimpleDateFormat("yyyy/M/d HH:mm", Locale.CHINA)
-    val source = when {
-        tx.note.contains("支付宝") -> "支付宝自动记账"
-        tx.note.contains("短信") -> "短信自动记账"
-        tx.note.contains("微信") -> "微信自动记账"
-        else -> "手动记账"
-    }
+    val pattern = if (com.ledger.app.ui.i18n.I18n.isChinese) "yyyy/M/d HH:mm" else "MMM d, HH:mm"
+    val fmt = SimpleDateFormat(pattern, com.ledger.app.ui.i18n.I18n.language.locale)
+    // 本应用没有短信/通知自动记账能力，来源只有「手动记账」和「文件导入」两种真实情况；
+    // 之前按备注里出现「支付宝 / 微信 / 短信」来猜来源，会把正常备注误标成自动记账。
+    val source = "手动记账"
     return TransactionItem(
         id = tx.id,
         category = cat.label,

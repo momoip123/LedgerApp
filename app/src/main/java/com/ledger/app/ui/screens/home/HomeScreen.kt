@@ -117,7 +117,7 @@ fun HomeScreen(
     state: LedgerState,
     onAdd: () -> Unit,
     onDelete: (Long) -> Unit,
-    onSaveEdit: (TransactionEntity, String, String, String, String, TransactionType, Long) -> Unit,
+    onSaveEdit: (TransactionEntity, String, String, String, String, TransactionType, Long, String) -> Unit,
     onScrolledChange: (Boolean) -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
@@ -134,10 +134,13 @@ fun HomeScreen(
             set(java.util.Calendar.MILLISECOND, 0)
             add(java.util.Calendar.DAY_OF_YEAR, -6)
         }).timeInMillis
-        val recent = state.transactions.filter { it.occurredAt >= start }
-        if (query.isBlank()) recent
-        else recent.filter {
-            it.title.contains(query, true) || it.category.contains(query, true) || it.note.contains(query, true)
+        // 空搜索时只看近 7 天；一旦输入关键词就搜整本账，不能只搜近 7 天让老账目搜不到。
+        if (query.isBlank()) {
+            state.transactions.filter { it.occurredAt >= start }
+        } else {
+            state.transactions.filter {
+                it.title.contains(query, true) || it.category.contains(query, true) || it.note.contains(query, true)
+            }
         }
     }
 
@@ -175,7 +178,7 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
                         if (query.isEmpty()) {
-                            Text("搜索交易 / 分类", fontSize = 13.sp, color = Slate.copy(alpha = 0.8f))
+                            Text("搜索全部账目 / 分类", fontSize = 13.sp, color = Slate.copy(alpha = 0.8f))
                         }
                         inner()
                     }
@@ -183,7 +186,7 @@ fun HomeScreen(
             }
         }
         item {
-            SectionTitle("近 7 天", modifier = Modifier.padding(horizontal = 4.dp))
+            SectionTitle(if (query.isBlank()) "近 7 天" else "搜索结果", modifier = Modifier.padding(horizontal = 4.dp))
             Text(
                 "点卡片查看详情 · 左滑删除",
                 fontSize = 11.sp,
@@ -195,7 +198,7 @@ fun HomeScreen(
             item {
                 LedgerCard {
                     Text(
-                        if (query.isBlank()) "最近 7 天还没有账目，去「账单」页查看全部记录。" else "最近 7 天没有匹配「$query」的账目。",
+                        if (query.isBlank()) "最近 7 天还没有账目，去「账单」页查看全部记录。" else "没有匹配「$query」的账目。",
                         fontSize = 13.sp,
                         color = Slate
                     )
@@ -264,8 +267,8 @@ fun HomeScreen(
             currencyName = nameOf(item.currency, state.customCurrencies),
             quoteSymbol = symbolOf(item.quoteCurrency, state.customCurrencies),
             onDismiss = { editing = null },
-            onSave = { title, amountText, note, category, type, dateMillis ->
-                onSaveEdit(item, title, amountText, note, category, type, dateMillis)
+            onSave = { title, amountText, note, category, type, dateMillis, quoteAmount ->
+                onSaveEdit(item, title, amountText, note, category, type, dateMillis, quoteAmount)
                 editing = null
             }
         )
@@ -401,7 +404,7 @@ internal fun EditTransactionDialog(
     currencyName: String,
     quoteSymbol: String = "",
     onDismiss: () -> Unit,
-    onSave: (title: String, amountText: String, note: String, category: String, type: TransactionType, occurredAt: Long) -> Unit
+    onSave: (title: String, amountText: String, note: String, category: String, type: TransactionType, occurredAt: Long, quoteAmount: String) -> Unit
 ) {
     var title by remember(item.id) { mutableStateOf(item.title) }
     var amount by remember(item.id) { mutableStateOf(formatAmount(item.amountMinor, false).replace(",", "")) }
@@ -413,6 +416,12 @@ internal fun EditTransactionDialog(
     val originalCategory = item.category.substringBefore(" · ")
     var type by remember(item.id) { mutableStateOf(originalType) }
     var occurredAt by remember(item.id) { mutableStateOf(item.occurredAt) }
+    // 第二币种金额允许直接修改，否则汇率变动后只能靠比例缩放，越改越偏
+    var quoteAmount by remember(item.id) {
+        mutableStateOf(
+            if (item.quoteAmountMinor > 0) formatAmount(item.quoteAmountMinor, false).replace(",", "") else ""
+        )
+    }
     var showEditDatePicker by remember { mutableStateOf(false) }
     val effectiveCategory = when {
         category == null && type == originalType -> item.category
@@ -488,6 +497,16 @@ internal fun EditTransactionDialog(
                     draft = TextFieldValue(amount, selection = TextRange(amount.length))
                     editTarget = "amount"
                 }
+                if (item.dualCurrency && item.quoteCurrency.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    EditValueRow(
+                        I18n.tr("第二币种金额"),
+                        (quoteAmount.ifBlank { "0.00" }) + " " + item.quoteCurrency
+                    ) {
+                        draft = TextFieldValue(quoteAmount, selection = TextRange(quoteAmount.length))
+                        editTarget = "quote"
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 EditValueRow(I18n.tr("消费备注"), note.ifBlank { I18n.tr("未填写") }) {
                     draft = TextFieldValue(note, selection = TextRange(note.length))
@@ -525,7 +544,7 @@ internal fun EditTransactionDialog(
                 confirmText = "保存",
                 onCancel = onDismiss,
                 onConfirm = {
-                    if (valid) onSave(title, amount, note, effectiveCategory, type, occurredAt)
+                    if (valid) onSave(title, amount, note, effectiveCategory, type, occurredAt, quoteAmount)
                 },
                 confirmColor = if (type == TransactionType.EXPENSE) Coral else Mint,
                 enabled = valid
@@ -629,10 +648,11 @@ internal fun EditTransactionDialog(
 
     if (editTarget != null) {
         val target = editTarget
-        val isAmount = target == "amount"
+        val isAmount = target == "amount" || target == "quote"
         val label = when (target) {
             "title" -> I18n.tr("消费渠道")
             "amount" -> I18n.tr("金额")
+            "quote" -> I18n.tr("第二币种金额")
             else -> I18n.tr("消费备注")
         }
         val focusRequester = remember { FocusRequester() }
@@ -659,7 +679,7 @@ internal fun EditTransactionDialog(
                     BasicTextField(
                         value = draft,
                         onValueChange = { input ->
-                            val filtered = if (isAmount) input.text.filter { it.isDigit() || it == '.' }.take(10) else input.text.take(40)
+                            val filtered = if (isAmount) input.text.filter { it.isDigit() || it == '.' }.take(10) else input.text.take(120)
                             draft = if (filtered == input.text) input else input.copy(
                                 text = filtered,
                                 selection = TextRange(
@@ -668,11 +688,15 @@ internal fun EditTransactionDialog(
                                 )
                             )
                         },
-                        singleLine = true,
+                        singleLine = isAmount,
+                        maxLines = if (isAmount) 1 else 4,
                         keyboardOptions = KeyboardOptions(keyboardType = if (isAmount) KeyboardType.Decimal else KeyboardType.Text),
-                        textStyle = TextStyle(fontSize = 14.sp, color = Navy),
+                        textStyle = TextStyle(fontSize = 14.sp, color = Navy, lineHeight = 20.sp),
                         cursorBrush = SolidColor(Navy),
-                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = if (isAmount) 0.dp else 44.dp, max = if (isAmount) 80.dp else 120.dp)
+                            .focusRequester(focusRequester),
                         decorationBox = { inner ->
                             if (draft.text.isEmpty()) {
                                 Text(if (isAmount) "0.00" else "未填写", fontSize = 14.sp, color = Slate.copy(alpha = 0.7f))
@@ -691,10 +715,8 @@ internal fun EditTransactionDialog(
                         when (target) {
                             "title" -> title = draft.text.trim()
                             "amount" -> if (draft.text.toDoubleOrNull()?.let { it > 0 } == true) amount = draft.text.trim()
-                            else -> {
-                                note = draft.text.trim()
-                                if (item.note.isBlank()) title = ""
-                            }
+                            "quote" -> if (draft.text.toDoubleOrNull()?.let { it > 0 } == true) quoteAmount = draft.text.trim()
+                            else -> note = draft.text.trim()
                         }
                         editTarget = null
                     }
@@ -716,7 +738,7 @@ private fun EditValueRow(label: String, value: String, onClick: () -> Unit) {
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 12.sp, color = Slate, maxLines = 1, modifier = Modifier.width(60.dp))
+        Text(label, fontSize = 12.sp, color = Slate, maxLines = 1, modifier = Modifier.width(76.dp))
         Spacer(Modifier.width(8.dp))
         com.ledger.app.ui.i18n.RawText(
             value,

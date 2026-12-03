@@ -56,8 +56,10 @@ object BillFileIO {
     }
 
     private fun csvCell(value: String): String {
-        val needsQuote = value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
-        val escaped = value.replace("\"", "\"\"")
+        // 防止 CSV 公式注入：以 = + - @ 开头的单元格会在 Excel 里被当成公式执行，前面补一个单引号转成文本。
+        val safe = if (value.isNotEmpty() && value[0] in listOf('=', '+', '-', '@', '\t', '\r')) "'$value" else value
+        val needsQuote = safe.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
+        val escaped = safe.replace("\"", "\"\"")
         return if (needsQuote) "\"$escaped\"" else escaped
     }
 
@@ -296,7 +298,9 @@ object BillFileIO {
     }
 
     private fun readXlsxFromStream(bytes: ByteArray): List<List<String>> {
+        // 多工作表时优先「明细 / 账单」页，其次取第一个，绝不盲目取最后一个（可能正好是汇总页）。
         var sheetXml: String? = null
+        var preferredSheet: String? = null
         var sharedXml: String? = null
         ZipInputStream(java.io.ByteArrayInputStream(bytes)).use { zip ->
             var entry = zip.nextEntry
@@ -304,7 +308,11 @@ object BillFileIO {
                 val name = entry.name
                 if (name.startsWith("xl/worksheets/") && name.endsWith(".xml")) {
                     val entryBytes = readZipEntrySafely(zip)
-                    if (entryBytes.isNotEmpty()) sheetXml = entryBytes.toString(Charsets.UTF_8)
+                    if (entryBytes.isNotEmpty()) {
+                        val xml = entryBytes.toString(Charsets.UTF_8)
+                        if (sheetXml == null) sheetXml = xml
+                        if (preferredSheet == null && (xml.contains("明细") || xml.contains("账单"))) preferredSheet = xml
+                    }
                 } else if (name == "xl/sharedStrings.xml") {
                     val entryBytes = readZipEntrySafely(zip)
                     if (entryBytes.isNotEmpty()) sharedXml = entryBytes.toString(Charsets.UTF_8)
@@ -312,7 +320,7 @@ object BillFileIO {
                 entry = runCatching { zip.nextEntry }.getOrNull()
             }
         }
-        val sheet = sheetXml ?: return emptyList()
+        val sheet = preferredSheet ?: sheetXml ?: return emptyList()
         val shared = sharedXml?.let { parseSharedStrings(it) } ?: emptyList()
         return parseSheet(sheet, shared)
     }
@@ -327,6 +335,7 @@ object BillFileIO {
         val centralOffset = u32(bytes, eocd + 16).toInt()
         var pointer = centralOffset
         var sheetXml: String? = null
+        var preferredSheet: String? = null
         var sharedXml: String? = null
         while (pointer + 46 <= bytes.size && u32(bytes, pointer) == 0x02014b50L) {
             val method = u16(bytes, pointer + 10)
@@ -344,14 +353,17 @@ object BillFileIO {
                     val raw = bytes.copyOfRange(start, (start + compressedSize).toInt())
                     val content = if (method == 0) raw else inflateRaw(raw) ?: ByteArray(0)
                     if (content.isNotEmpty()) {
-                        if (isSheet) sheetXml = content.toString(Charsets.UTF_8)
-                        else sharedXml = content.toString(Charsets.UTF_8)
+                        if (isSheet) {
+                            val xml = content.toString(Charsets.UTF_8)
+                            if (sheetXml == null) sheetXml = xml
+                            if (preferredSheet == null && (xml.contains("明细") || xml.contains("账单"))) preferredSheet = xml
+                        } else sharedXml = content.toString(Charsets.UTF_8)
                     }
                 }
             }
             pointer += 46 + nameLength + extraLength + commentLength
         }
-        return sheetXml?.let { it to sharedXml }
+        return (preferredSheet ?: sheetXml)?.let { it to sharedXml }
     }
 
     private fun inflateRaw(data: ByteArray): ByteArray? = runCatching {

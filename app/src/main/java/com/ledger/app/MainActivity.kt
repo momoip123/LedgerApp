@@ -143,15 +143,25 @@ class MainActivity : ComponentActivity() {
                         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
                 LaunchedEffect(state.reminderEnabled) {
-                    if (state.reminderEnabled && canPostNotifications()) ReminderScheduler.schedule(context)
-                    else ReminderScheduler.cancel(context)
+                    when {
+                        state.reminderEnabled && canPostNotifications() -> ReminderScheduler.schedule(context)
+                        state.reminderEnabled -> {
+                            // 权限被系统收回时把开关同步关掉，避免界面显示已开启但实际没有通知。
+                            viewModel.setReminderEnabled(false)
+                            ReminderScheduler.cancel(context)
+                        }
+                        else -> ReminderScheduler.cancel(context)
+                    }
                 }
 
                 BackHandler(enabled = tab == BottomTab.ADD) {
                     tab = BottomTab.HOME
                 }
 
-                val monthLabel = SimpleDateFormat("M月", Locale.CHINA).format(Date())
+                val monthLabel = SimpleDateFormat(
+                    if (I18n.isChinese) "M月" else "MMM",
+                    I18n.language.locale
+                ).format(Date())
                 val density = LocalDensity.current
                 val navBarDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
                 val headerTitle = when (tab) {
@@ -182,7 +192,7 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     initialTab = 0,
                                     showTabSwitch = false,
-                                    onSaveEdit = { original, title, amountText, note, category, type, occurredAt ->
+                                    onSaveEdit = { original, title, amountText, note, category, type, occurredAt, quoteAmount ->
                                         viewModel.updateTransaction(
                                             id = original.id,
                                             title = title,
@@ -191,7 +201,8 @@ class MainActivity : ComponentActivity() {
                                             currency = original.currency,
                                             type = type,
                                             category = category,
-                                            occurredAt = occurredAt
+                                            occurredAt = occurredAt,
+                                            quoteAmountText = quoteAmount
                                         ) {
                                             Toast.makeText(context, I18n.tr("已更新"), Toast.LENGTH_SHORT).show()
                                         }
@@ -203,11 +214,12 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     initialTab = 1,
                                     showTabSwitch = false,
-                                    onSaveEdit = { original, title, amountText, note, category, type, occurredAt ->
+                                    onSaveEdit = { original, title, amountText, note, category, type, occurredAt, quoteAmount ->
                                         viewModel.updateTransaction(
                                             id = original.id, title = title, note = note,
                                             amountText = amountText, currency = original.currency,
-                                            type = type, category = category, occurredAt = occurredAt
+                                            type = type, category = category, occurredAt = occurredAt,
+                                            quoteAmountText = quoteAmount
                                         ) { Toast.makeText(context, I18n.tr("已更新"), Toast.LENGTH_SHORT).show() }
                                     },
                                     onDelete = viewModel::deleteTransaction,
@@ -377,11 +389,15 @@ class MainActivity : ComponentActivity() {
                                         occurredAt = occurredAt,
                                         dualCurrency = dual,
                                         quoteCurrency = quoteCurrency,
-                                        quoteAmount = quoteAmount
-                                    ) {
-                                        tab = BottomTab.HOME
-                                        Toast.makeText(context, I18n.tr("已保存"), Toast.LENGTH_SHORT).show()
-                                    }
+                                        quoteAmount = quoteAmount,
+                                        onDone = {
+                                            tab = BottomTab.HOME
+                                            Toast.makeText(context, I18n.tr("已保存"), Toast.LENGTH_SHORT).show()
+                                        },
+                                        onFail = { message ->
+                                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                        }
+                                    )
                                 }
                             )
                         }

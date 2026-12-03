@@ -23,6 +23,8 @@ class TransactionRepository(private val dao: TransactionDao) {
         quoteAmountMinor: Long = 0
     ): Long {
         val cnyCents = Math.round(amountMinor / 100.0 * cnyPerUnit * 100.0)
+        // 没有可用汇率时不落库：写一条 cnyCents = 0 的账目会把统计做废，宁可让上层提示失败。
+        if (amountMinor <= 0 || cnyCents <= 0) return -1L
         return dao.insert(
             TransactionEntity(
                 title = title,
@@ -56,7 +58,8 @@ class TransactionRepository(private val dao: TransactionDao) {
         cnyPerUnit: Double,
         type: TransactionType,
         category: String,
-        occurredAt: Long
+        occurredAt: Long,
+        quoteAmountMinor: Long? = null
     ) {
         val existing = dao.get(id) ?: return
         // 编辑时保留该笔账单记账当时的汇率：只改备注/金额不会因当日汇率变化而改写历史折算，
@@ -72,11 +75,12 @@ class TransactionRepository(private val dao: TransactionDao) {
             // 无任何可用汇率时保留原折算值，至少不要把已有金额改成 0
             existing.cnyCents
         }
-        // 双币种账单编辑主金额时，第二币种金额按原比例同步缩放，避免两个金额互相矛盾。
-        val scaledQuote = if (existing.dualCurrency && existing.quoteAmountMinor > 0 && existing.amountMinor > 0) {
-            Math.round(existing.quoteAmountMinor.toDouble() * amountMinor / existing.amountMinor)
-        } else {
-            existing.quoteAmountMinor
+        // 双币种账单：用户直接改了第二币种金额就用改后的值，没改才按原比例随主金额缩放。
+        val scaledQuote = when {
+            quoteAmountMinor != null && quoteAmountMinor > 0 -> quoteAmountMinor
+            existing.dualCurrency && existing.quoteAmountMinor > 0 && existing.amountMinor > 0 ->
+                Math.round(existing.quoteAmountMinor.toDouble() * amountMinor / existing.amountMinor)
+            else -> existing.quoteAmountMinor
         }
         dao.update(
             existing.copy(

@@ -39,6 +39,10 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun count(): Int
 
+    /** 某时间段内是否已有账目：提醒前用它判断「今天是否已经记过账」。 */
+    @Query("SELECT COUNT(*) FROM transactions WHERE occurredAt >= :start AND occurredAt < :end")
+    suspend fun countInRange(start: Long, end: Long): Int
+
     @Query("DELETE FROM transactions")
     suspend fun clearAll()
 }

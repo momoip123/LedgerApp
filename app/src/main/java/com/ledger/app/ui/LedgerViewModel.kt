@@ -66,11 +66,13 @@ data class LedgerState(
     val profileAvatarScale: Float = 1.0f,
     val rateApis: List<RateApiEndpoint> = emptyList()
 ) {
-    val monthCount: Int get() = transactions.count { it.occurredAt >= monthRange().first }
+    val monthCount: Int
+        get() {
+            val range = monthRange()
+            return transactions.count { it.occurredAt >= range.first && it.occurredAt < range.second }
+        }
     val monthExpense: Long get() = month.expenseCents
     val monthIncome: Long get() = month.incomeCents
-    val budgetCents: Long get() = 15_000_00L
-    val budgetRatio: Float get() = if (budgetCents <= 0) 0f else (monthExpense.toFloat() / budgetCents).coerceIn(0f, 1f)
     val totalExpenseAllTime: Long get() = transactions.filter { it.type == TransactionType.EXPENSE.name }.sumOf { it.cnyCents }
 }
 
@@ -223,13 +225,18 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         dualCurrency: Boolean = false,
         quoteCurrency: String = "",
         quoteAmount: String = "",
-        onDone: () -> Unit
+        onDone: () -> Unit,
+        onFail: (String) -> Unit = {}
     ) {
         val amount = amountText.replace(",", "").toDoubleOrNull() ?: return
         if (amount <= 0) return
         val cnyPerUnit = currencyRepo.cnyPerUnit(currency, state.value.customCurrencies)
+        if (cnyPerUnit <= 0.0) {
+            onFail("没有 $currency 的汇率，请先在「我的 → 汇率 API」配置接口")
+            return
+        }
         viewModelScope.launch {
-            transactions.add(
+            val id = transactions.add(
                 title = title,
                 note = note,
                 amountMinor = Math.round(amount * 100),
@@ -242,7 +249,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 quoteCurrency = if (dualCurrency) quoteCurrency else "",
                 quoteAmountMinor = if (dualCurrency) Math.round((quoteAmount.toDoubleOrNull() ?: 0.0) * 100) else 0
             )
-            withContext(Dispatchers.Main) { onDone() }
+            withContext(Dispatchers.Main) {
+                if (id > 0) onDone() else onFail("保存失败：汇率无效或金额异常")
+            }
         }
     }
 
@@ -255,11 +264,17 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         type: TransactionType,
         category: String,
         occurredAt: Long,
+        quoteAmountText: String? = null,
         onDone: () -> Unit
     ) {
         val amount = amountText.replace(",", "").toDoubleOrNull() ?: return
         if (amount <= 0) return
         val cnyPerUnit = currencyRepo.cnyPerUnit(currency, state.value.customCurrencies)
+        val quoteMinor = quoteAmountText
+            ?.replace(",", "")
+            ?.toDoubleOrNull()
+            ?.takeIf { it > 0.0 }
+            ?.let { Math.round(it * 100) }
         viewModelScope.launch {
             transactions.update(
                 id = id,
@@ -270,7 +285,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 cnyPerUnit = cnyPerUnit,
                 type = type,
                 category = category,
-                occurredAt = occurredAt
+                occurredAt = occurredAt,
+                quoteAmountMinor = quoteMinor
             )
             withContext(Dispatchers.Main) { onDone() }
         }
@@ -378,7 +394,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val ok = runCatching {
                 withContext(Dispatchers.IO) {
-                    val rows = transactions.getInRange(startMillis, endMillis)
+                    var rows = transactions.getInRange(startMillis, endMillis)
+                    // PDF 会把所有页面都留在内存里，行数过多会直接 OOM：超过 5000 行按时间截断并注明。
+                    var truncatedForPdf = false
+                    if (format == 2 && rows.size > 5000) {
+                        rows = rows.take(5000)
+                        truncatedForPdf = true
+                    }
                     val data = mutableListOf<List<String>>()
                     data.add(BillFileIO.HEADER)
                     val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
@@ -398,6 +420,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                                 item.note
                             )
                         )
+                    }
+                    if (truncatedForPdf) {
+                        data.add(listOf("提示", "", "", "数据超过 5000 行，PDF 已截断", "", "", "", "", "", "请缩短导出时间范围后重试"))
                     }
                     getApplication<Application>().contentResolver.openOutputStream(uri)?.use { stream ->
                         when (format) {
@@ -474,10 +499,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
                     val dataRows = rows.subList(headerIndex + 1, rows.size)
                     val entities = ArrayList<TransactionEntity>(dataRows.size)
-                    // 同一文件重复导入时按「日期+金额+类型+标题+币种+备注」去重，避免反复追加相同账单
-                    val existingKeys = state.value.transactions.mapTo(mutableSetOf()) { tx ->
-                        "${tx.occurredAt}|${tx.amountMinor}|${tx.type}|${tx.title}|${tx.currency}|${tx.note}"
-                    }
                     for (row in dataRows) {
                         if (row.all { it.isBlank() }) continue
                         val typeText = value(row, typeCol)
@@ -509,8 +530,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         val noteText = noteParts.joinToString(" · ")
                         val quoteCurrency = value(row, quoteCurrencyCol).uppercase()
                         val quoteAmount = value(row, quoteAmountCol).replace(",", "").toDoubleOrNull()
-                        val key = "$occurredAt|$amountMinor|$typeName|$title|$currency|$noteText"
-                        if (!existingKeys.add(key)) continue
                         entities.add(
                             TransactionEntity(
                                 title = title,
@@ -528,13 +547,25 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                             )
                         )
                     }
-                    if (entities.isNotEmpty()) transactions.insertAll(entities)
-                    entities.size to null
+                    // 去重只比对导入时间范围内的已有账目，不再把整个账本拷进内存；
+                    // 键里带上折算金额和第二币种，避免同金额同标题的不同账单被误判为重复。
+                    val inserted = if (entities.isEmpty()) 0 else {
+                        val minAt = entities.minOf { it.occurredAt }
+                        val maxAt = entities.maxOf { it.occurredAt }
+                        val existingKeys = transactions.getInRange(minAt, maxAt).mapTo(mutableSetOf()) { it.dedupeKey() }
+                        val fresh = entities.filter { existingKeys.add(it.dedupeKey()) }
+                        if (fresh.isNotEmpty()) transactions.insertAll(fresh)
+                        fresh.size
+                    }
+                    inserted to null
                 }
             }.getOrElse { 0 to "读取失败：${it.message ?: "未知错误"}" }
             withContext(Dispatchers.Main) { onDone(result.first, result.second) }
         }
     }
+
+    private fun TransactionEntity.dedupeKey(): String =
+        "$occurredAt|$amountMinor|$cnyCents|$type|$title|$currency|$quoteCurrency|$quoteAmountMinor|$note"
 
     private fun parseDate(text: String, patterns: List<String>): Long? {
         if (text.isBlank()) return null

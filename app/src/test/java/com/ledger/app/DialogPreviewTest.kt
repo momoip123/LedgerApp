@@ -47,7 +47,7 @@ class DialogPreviewTest {
         )
         compose.setContent {
             LedgerTheme {
-                EditTransactionDialog(item, "¥", "人民币", onDismiss = {}, onSave = { _, _, _, _, _, _ -> })
+                EditTransactionDialog(item, "¥", "人民币", onDismiss = {}, onSave = { _, _, _, _, _, _, _ -> })
             }
         }
         compose.waitForIdle()
@@ -72,7 +72,7 @@ class DialogPreviewTest {
         )
         compose.setContent {
             LedgerTheme {
-                EditTransactionDialog(item, "¥", "人民币", onDismiss = {}, onSave = { _, _, _, _, _, _ -> })
+                EditTransactionDialog(item, "¥", "人民币", onDismiss = {}, onSave = { _, _, _, _, _, _, _ -> })
             }
         }
         compose.waitForIdle()
@@ -97,7 +97,7 @@ class DialogPreviewTest {
         )
         compose.setContent {
             LedgerTheme {
-                EditTransactionDialog(item, "¥", "人民币", onDismiss = {}, onSave = { _, _, _, _, _, _ -> })
+                EditTransactionDialog(item, "¥", "人民币", onDismiss = {}, onSave = { _, _, _, _, _, _, _ -> })
             }
         }
         compose.onNodeWithText("餐饮").performClick()

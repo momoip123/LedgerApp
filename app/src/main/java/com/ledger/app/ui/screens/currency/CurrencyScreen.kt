@@ -63,7 +63,6 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import com.ledger.app.data.model.CurrencyInfo
 import com.ledger.app.data.model.currencyNames
-import com.ledger.app.data.model.fallbackRates
 import com.ledger.app.data.model.nameOf
 import com.ledger.app.data.model.symbolOf
 import com.ledger.app.ui.LedgerState
@@ -105,20 +104,23 @@ fun CurrencyScreen(
     val listState = rememberLazyListState()
     val screenHaze = remember { HazeState() }
 
+    // 与新增页口径保持一致：只认实时接口和自定义货币手填汇率，不再用内置静态表凑数。
     val cnyPerUnit: (String) -> Double = { code ->
         if (code == "CNY") 1.0 else {
             state.rates.rates[code]?.takeIf { it > 0.0 }?.let { 1.0 / it }
                 ?: customCurrencies.firstOrNull { it.code == code }?.let { it.cnyPerUnit.takeIf { v -> v > 0.0 } }
-                ?: fallbackRates[code]?.takeIf { it > 0.0 }?.let { 1.0 / it }
                 ?: 0.0
         }
     }
     val baseCny = cnyPerUnit(base)
 
-    val allCodes = remember(base, customCurrencies) {
-        // 内置货币按代码排序，自定义货币排在最后
-        val builtIn = currencyNames.keys.filter { it != base }.sorted()
-        val custom = customCurrencies.map { it.code }.filter { it != base && it !in currencyNames }.sorted()
+    val allCodes = remember(base, customCurrencies, state.rates.rates) {
+        // 只列出真正拿得到汇率的币种：没有数据时整页铺 150 行「—」既难看也点不动。
+        if (baseCny <= 0.0) return@remember emptyList()
+        val builtIn = currencyNames.keys.filter { it != base && cnyPerUnit(it) > 0.0 }.sorted()
+        val custom = customCurrencies.map { it.code }
+            .filter { it != base && it !in currencyNames && cnyPerUnit(it) > 0.0 }
+            .sorted()
         builtIn + custom
     }
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
@@ -213,6 +215,23 @@ fun CurrencyScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = sectionHeight + 8.dp, bottom = 150.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (allCodes.isEmpty()) {
+                        item(key = "empty-rates") {
+                            GlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(24.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                                blurRadius = 20.dp
+                            ) {
+                                Text(
+                                    "还没有可用的汇率数据。请到「我的 → 汇率 API」添加接口，或添加自定义货币并手填汇率。",
+                                    fontSize = 12.sp,
+                                    color = Slate,
+                                    lineHeight = 18.sp
+                                )
+                            }
+                        }
+                    }
                     items(allCodes, key = { it }) { code ->
                         val targetCny = cnyPerUnit(code)
                         val rate = if (baseCny > 0.0 && targetCny > 0.0) baseCny / targetCny else 0.0

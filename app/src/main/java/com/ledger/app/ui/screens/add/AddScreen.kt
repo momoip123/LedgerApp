@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -242,6 +243,12 @@ fun AddScreen(
                         amount = ""
                         title = ""
                         note = ""
+                        // 外币开关和金额一起复位，避免下一笔沿用上一笔的币种与手填汇率
+                        dualCurrency = false
+                        foreignAmount = ""
+                        foreignEdited = false
+                        manualRateText = ""
+                        occurredAt = System.currentTimeMillis()
                         customCategory = null
                         subCategory = null
                         expandedCategory = null
@@ -517,6 +524,13 @@ fun AddScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        if (dualCurrency && (!sourceRateReady || !targetRateReady)) {
+            com.ledger.app.ui.components.MintBanner(
+                "缺少 ${if (!sourceRateReady) currency else targetCurrency} 汇率，无法保存。请到「我的 → 汇率 API」添加接口，或在自定义货币里手填汇率。"
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -647,13 +661,18 @@ fun AddScreen(
 
         LedgerCard {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FormRow(label = "备注") {
-                    FormPicker(value = note, placeholder = "") {
-                        inputDraft = note
-                        inputTarget = "title"
+                FormRow(label = "消费渠道") {
+                    FormPicker(value = title, placeholder = "商家 / 平台，可不填") {
+                        inputDraft = title
+                        inputTarget = "channel"
                     }
                 }
-
+                FormRow(label = "消费备注") {
+                    FormPicker(value = note, placeholder = "补充说明，可不填") {
+                        inputDraft = note
+                        inputTarget = "note"
+                    }
+                }
             }
         }
 
@@ -676,7 +695,7 @@ fun AddScreen(
             title = {
                 Column {
                     Text(
-                        "备注",
+                        if (inputTarget == "channel") "消费渠道" else "消费备注",
                         color = Navy,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -694,11 +713,15 @@ fun AddScreen(
                 ) {
                     BasicTextField(
                         value = inputDraft,
-                        onValueChange = { inputDraft = it },
-                        singleLine = true,
-                        textStyle = TextStyle(fontSize = 14.sp, color = Navy),
+                        onValueChange = { inputDraft = it.take(120) },
+                        singleLine = false,
+                        maxLines = 4,
+                        textStyle = TextStyle(fontSize = 14.sp, color = Navy, lineHeight = 20.sp),
                         cursorBrush = SolidColor(Navy),
-                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp, max = 120.dp)
+                            .focusRequester(focusRequester),
                         decorationBox = { inner -> inner() }
                     )
                 }
@@ -709,8 +732,8 @@ fun AddScreen(
                     confirmText = "确定",
                     onCancel = { inputTarget = null },
                     onConfirm = {
-                        note = inputDraft.trim()
-                        title = ""
+                        // 渠道写 title，备注写 note，两者互不覆盖
+                        if (inputTarget == "channel") title = inputDraft.trim() else note = inputDraft.trim()
                         inputTarget = null
                     }
                 )

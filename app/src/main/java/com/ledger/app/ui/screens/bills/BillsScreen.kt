@@ -94,7 +94,7 @@ import java.util.Locale
 @Composable
 fun BillsStatsScreen(
     state: LedgerState,
-    onSaveEdit: (TransactionEntity, String, String, String, String, TransactionType, Long) -> Unit,
+    onSaveEdit: (TransactionEntity, String, String, String, String, TransactionType, Long, String) -> Unit,
     onDelete: (Long) -> Unit,
     onScrolledChange: (Boolean) -> Unit = {},
     initialTab: Int = 0,
@@ -213,8 +213,8 @@ fun BillsStatsScreen(
             currencyName = nameOf(item.currency, state.customCurrencies),
             quoteSymbol = symbolOf(item.quoteCurrency, state.customCurrencies),
             onDismiss = { editing = null },
-            onSave = { title, amountText, note, category, type, dateMillis ->
-                onSaveEdit(item, title, amountText, note, category, type, dateMillis)
+            onSave = { title, amountText, note, category, type, dateMillis, quoteAmount ->
+                onSaveEdit(item, title, amountText, note, category, type, dateMillis, quoteAmount)
                 editing = null
             }
         )
