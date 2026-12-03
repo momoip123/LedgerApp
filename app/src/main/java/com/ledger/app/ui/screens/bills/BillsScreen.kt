@@ -533,7 +533,8 @@ private fun BillRow(
 ) {
     val symbol = symbolOf(item.currency, state.customCurrencies)
     val quoteSymbol = symbolOf(item.quoteCurrency, state.customCurrencies)
-    val time = SimpleDateFormat("HH:mm:ss", Locale.CHINA).format(Date(item.occurredAt))
+    val time = if (com.ledger.app.data.model.hasTimeOfDay(item.occurredAt))
+        SimpleDateFormat("HH:mm:ss", Locale.CHINA).format(Date(item.occurredAt)) else ""
     val secondary = when {
         item.dualCurrency && item.quoteCurrency.isNotBlank() ->
             "折合 ${formatAmount(item.quoteAmountMinor, true, quoteSymbol)} ${item.quoteCurrency}"
@@ -558,7 +559,7 @@ private fun BillRow(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                "${item.category} · $time" +
+                item.category + (if (time.isNotEmpty()) " · $time" else "") +
                     (if (item.currency != "CNY") " · ${nameOf(item.currency, state.customCurrencies)}" else "") +
                     (if (secondary.isNotEmpty()) " · $secondary" else ""),
                 fontSize = 10.sp,

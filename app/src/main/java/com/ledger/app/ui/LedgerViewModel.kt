@@ -520,7 +520,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                             ?: if (currency == "CNY") amount else amount * currencyRepo.cnyPerUnit(currency, custom)
                         // 无法解析日期或没有可用汇率时不再静默写成今天/0 元，直接跳过该行
                         if (!cny.isFinite() || cny <= 0.0) continue
-                        val occurredAt = parseImportDate(value(row, dateCol)) ?: continue
+                        // 日期必须真实存在：解析失败或落在 1970 这类无效时间上时直接跳过，不写入 0 日期
+                        val occurredAt = parseImportDate(value(row, dateCol))
+                            ?.takeIf { it in 946684800000L..(System.currentTimeMillis() + 400L * 24 * 3600 * 1000) }
+                            ?: continue
                         val category = value(row, categoryCol).let { mapCategory(it) }
                             .ifBlank { inferCategory(value(row, titleCol) + value(row, goodsCol), isIncome) }
                         val title = value(row, titleCol).ifBlank {

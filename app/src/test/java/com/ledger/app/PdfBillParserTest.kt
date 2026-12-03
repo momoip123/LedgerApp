@@ -91,6 +91,62 @@ class PdfBillParserTest {
     }
 
     @Test
+    fun dateOnItsOwnLineKeepsThatDate() {
+        val text = """
+            Account Balance as of   100.00
+            2026-11-23
+            WEIXIN*PAY 20.00 80.00
+            2026-11-24
+            MEITUAN 30.00 50.00
+        """.trimIndent()
+        val result = rows(text)
+        assertEquals(2, result.size)
+        // 日期单独成行时不能被吞掉，也不能退回到上一笔日期
+        assertTrue(result[0][0].startsWith("2026-11-23"))
+        assertTrue(result[1][0].startsWith("2026-11-24"))
+    }
+
+    @Test
+    fun slashAndDotDatesAreParsed() {
+        val text = """
+            Account Balance as of   100.00
+            2026/11/23 WEIXIN*PAY 20.00 80.00
+            2026.11.24 MEITUAN 30.00 50.00
+            2026年11月25日 美团外卖 10.00 40.00
+        """.trimIndent()
+        val result = rows(text)
+        assertEquals(3, result.size)
+        assertTrue(result[0][0].startsWith("2026-11-23"))
+        assertTrue(result[1][0].startsWith("2026-11-24"))
+        assertTrue(result[2][0].startsWith("2026-11-25"))
+    }
+
+    @Test
+    fun timeInStatementIsKept() {
+        val text = """
+            Account Balance as of   100.00
+            2026-11-23 11:13:02 WEIXIN*PAY 20.00 80.00
+            2026-11-24
+            22:05:41 MEITUAN 30.00 50.00
+        """.trimIndent()
+        val result = rows(text)
+        assertEquals(2, result.size)
+        assertTrue(result[0][0].endsWith("11:13:02"))
+        // 时间单独一行时也要补到这笔上，而不是留成 0 点
+        assertTrue(result[1][0].endsWith("22:05:41"))
+    }
+
+    @Test
+    fun impossibleDateIsDroppedInsteadOfZero() {
+        val text = """
+            Account Balance as of   100.00
+            2026-02-30 WEIXIN*PAY 20.00 80.00
+        """.trimIndent()
+        // 2 月 30 日不存在：宁可不导入，也不能写成 0 / 1970 的日期
+        assertTrue(rows(text).isEmpty())
+    }
+
+    @Test
     fun unrecognizedPdfReturnsEmpty() {
         assertTrue(PdfBillParser.parseText("随便一段没有交易记录的说明文字").isEmpty())
     }

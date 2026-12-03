@@ -55,7 +55,13 @@ fun TransactionDetailDialog(
     val type = TransactionType.valueOf(item.type)
     val symbol = symbolOf(item.currency, customCurrencies)
     val locale = com.ledger.app.ui.i18n.I18n.language.locale
-    val timePattern = if (com.ledger.app.ui.i18n.I18n.isChinese) "yyyy年M月d日 HH:mm:ss" else "MMM d, yyyy HH:mm:ss"
+    val withTime = com.ledger.app.data.model.hasTimeOfDay(item.occurredAt)
+    val timePattern = when {
+        com.ledger.app.ui.i18n.I18n.isChinese && withTime -> "yyyy年M月d日 HH:mm:ss"
+        com.ledger.app.ui.i18n.I18n.isChinese -> "yyyy年M月d日"
+        withTime -> "MMM d, yyyy HH:mm:ss"
+        else -> "MMM d, yyyy"
+    }
     val time = SimpleDateFormat(timePattern, locale).format(Date(item.occurredAt))
     AlertDialog(
         onDismissRequest = onClose,

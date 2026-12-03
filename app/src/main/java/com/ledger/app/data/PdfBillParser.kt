@@ -20,6 +20,14 @@ object PdfBillParser {
     private val dateIsoRegex = Regex("""^(\d{4})-(\d{2})-(\d{2})\s+(.*)$""")
     private val dateDmyRegex = Regex("""^(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:\s+(\d{4}))?\s+(.*)$""", RegexOption.IGNORE_CASE)
     private val dateMdyRegex = Regex("""^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(\d{1,2})-(\d{4})\s+(.*)$""", RegexOption.IGNORE_CASE)
+
+    // 兼容 2026-11-23 / 2026/11/23 / 2026.11.23 / 2026年11月23日，日期可单独成行，时间可有可无
+    private val timePart = """(?:\s*(\d{1,2}):(\d{2})(?::(\d{2}))?)"""
+    private val dateYmdRegex = Regex("""^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$timePart?(?:\s+(.*))?${'$'}""", RegexOption.IGNORE_CASE)
+    private val dateCnRegex = Regex("""^(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日$timePart?(?:\s+(.*))?${'$'}""")
+    private val dateDmyNumRegex = Regex("""^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$timePart?(?:\s+(.*))?${'$'}""")
+    private val timeOnlyRegexEx = Regex("""^\d{1,2}:\d{2}(?::\d{2})?${'$'}""")
+    private val leadingTimeRegex = Regex("""^\d{1,2}:\d{2}(?::\d{2})?""")
     private val timeOnlyRegex = Regex("""^\d{1,2}:\d{2}:\d{2}$""")
     private val monthMap = mapOf(
         "jan" to 0, "feb" to 1, "mar" to 2, "apr" to 3, "may" to 4, "jun" to 5,
@@ -209,6 +217,16 @@ object PdfBillParser {
             }
 
             if (blockDate != null) {
+                // 有些账单把交易时间单独放一行（如 11:13:02），补到当前这笔的日期上
+                if (timeOnlyRegexEx.matches(line)) {
+                    blockDate = withTimeOfDay(blockDate!!, line)
+                    descBuffer.append(line).append(' ')
+                    continue
+                }
+                // 行首带时间（如「22:05:41 MEITUAN 30.00」）时同样补上，避免时间一直是 0 点
+                if (!hasTimeOfDayIn(blockDate!!)) {
+                    leadingTimeRegex.find(line)?.value?.let { blockDate = withTimeOfDay(blockDate!!, it) }
+                }
                 val money = moneyRegex.findAll(line).map { it.value.replace(",", "").toDouble() }.toList()
                 val isCurrencyOnly = line.matches(Regex("""(?:CNY|HKD|USD)\s+\d+(?:\.\d{2})?""", RegexOption.IGNORE_CASE))
                 if (money.isNotEmpty() && !isCurrencyOnly && !line.contains("CNY 1.00=", true) && !line.contains("Exchange Rate", true)) {
@@ -224,6 +242,27 @@ object PdfBillParser {
 
     /** 返回 (时间戳, 日期原文, 去掉日期后的剩余文本) */
     private fun parseDatePrefix(line: String, fallbackYear: Int): Triple<Long, String, String>? {
+        // 年-月-日（- / . 分隔，日期后可跟时间，也可整行只有日期）
+        dateYmdRegex.matchEntire(line)?.let { m ->
+            val millis = buildMillis(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt(),
+                m.groupValues[4], m.groupValues[5], m.groupValues[6]) ?: return@let
+            return Triple(millis, "${m.groupValues[1]}-${m.groupValues[2]}-${m.groupValues[3]}", m.groupValues[7])
+        }
+        // 2026年11月23日
+        dateCnRegex.matchEntire(line)?.let { m ->
+            val millis = buildMillis(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt(),
+                m.groupValues[4], m.groupValues[5], m.groupValues[6]) ?: return@let
+            return Triple(millis, "${m.groupValues[1]}年${m.groupValues[2]}月${m.groupValues[3]}日", m.groupValues[7])
+        }
+        // 日/月/年（欧洲常见写法）
+        dateDmyNumRegex.matchEntire(line)?.let { m ->
+            val day = m.groupValues[1].toInt()
+            val month = m.groupValues[2].toInt()
+            if (month !in 1..12 || day !in 1..31) return@let
+            val millis = buildMillis(m.groupValues[3].toInt(), month, day,
+                m.groupValues[4], m.groupValues[5], m.groupValues[6]) ?: return@let
+            return Triple(millis, "${m.groupValues[3]}-$month-$day", m.groupValues[7])
+        }
         dateIsoRegex.matchEntire(line)?.let { m ->
             val millis = parseMillis("${m.groupValues[1]}-${m.groupValues[2]}-${m.groupValues[3]}")
             if (millis != null) return Triple(millis, m.groupValues[1], m.groupValues[4])
@@ -232,14 +271,14 @@ object PdfBillParser {
             val day = m.groupValues[1].toInt()
             val month = monthMap[m.groupValues[2].lowercase()] ?: return@let
             val year = m.groupValues[3].toIntOrNull() ?: fallbackYear
-            val millis = calendarMillis(year, month, day)
+            val millis = calendarMillis(year, month, day, timeFromText(m.groupValues[4])) ?: return@let
             return Triple(millis, "${m.groupValues[2]} $day", m.groupValues[4])
         }
         dateMdyRegex.matchEntire(line)?.let { m ->
             val month = monthMap[m.groupValues[1].lowercase()] ?: return@let
             val day = m.groupValues[2].toIntOrNull() ?: return@let
             val year = m.groupValues[3].toIntOrNull() ?: fallbackYear
-            val millis = calendarMillis(year, month, day)
+            val millis = calendarMillis(year, month, day, timeFromText(m.groupValues[4])) ?: return@let
             return Triple(millis, "${m.groupValues[1]}-$day", m.groupValues[4])
         }
         return null
@@ -256,9 +295,55 @@ object PdfBillParser {
         return null
     }
 
-    private fun calendarMillis(year: Int, month: Int, day: Int): Long = Calendar.getInstance().apply {
-        clear(); set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
-    }.timeInMillis
+    private fun calendarMillis(year: Int, month: Int, day: Int, hms: IntArray? = null): Long? {
+        if (year !in 1980..2100 || month !in 0..11 || day !in 1..31) return null
+        val cal = Calendar.getInstance().apply {
+            clear()
+            set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
+            if (hms != null) {
+                set(Calendar.HOUR_OF_DAY, hms[0]); set(Calendar.MINUTE, hms[1]); set(Calendar.SECOND, hms[2])
+            }
+        }
+        // Calendar 会把 2 月 30 日这类非法日期顺延，这里校验回填后是否仍是同一天
+        if (cal.get(Calendar.YEAR) != year || cal.get(Calendar.MONTH) != month || cal.get(Calendar.DAY_OF_MONTH) != day) return null
+        return cal.timeInMillis
+    }
+
+    /** 从「日期后面的剩余文本」里取时间，例如「2026-11-23 11:13:02 摘要…」 */
+    private fun timeFromText(text: String): IntArray? {
+        val m = Regex("""^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?${'$'}""").find(text.trim().substringBefore(' ')) ?: return null
+        val h = m.groupValues[1].toIntOrNull() ?: return null
+        val mi = m.groupValues[2].toIntOrNull() ?: return null
+        val se = m.groupValues[3].toIntOrNull() ?: 0
+        if (h !in 0..23 || mi !in 0..59 || se !in 0..59) return null
+        return intArrayOf(h, mi, se)
+    }
+
+    private fun hasTimeOfDayIn(millis: Long): Boolean {
+        val c = Calendar.getInstance().apply { timeInMillis = millis }
+        return c.get(Calendar.HOUR_OF_DAY) != 0 || c.get(Calendar.MINUTE) != 0 || c.get(Calendar.SECOND) != 0
+    }
+
+    /** 把「时:分[:秒]」补到已有日期上，用于时间单独成行的账单 */
+    private fun withTimeOfDay(millis: Long, text: String): Long {
+        val parts = text.trim().split(':')
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: return millis
+        val mi = parts.getOrNull(1)?.toIntOrNull() ?: return millis
+        val se = parts.getOrNull(2)?.toIntOrNull() ?: return millis
+        if (h !in 0..23 || mi !in 0..59 || se !in 0..59) return millis
+        return Calendar.getInstance().apply {
+            timeInMillis = millis
+            set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, mi); set(Calendar.SECOND, se); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    private fun buildMillis(year: Int, month: Int, day: Int, hStr: String, mStr: String, sStr: String): Long? {
+        val h = hStr.toIntOrNull() ?: 0
+        val mi = mStr.toIntOrNull() ?: 0
+        val se = sStr.toIntOrNull() ?: 0
+        if (h !in 0..23 || mi !in 0..59 || se !in 0..59) return null
+        return calendarMillis(year, month - 1, day, intArrayOf(h, mi, se))
+    }
 
     private fun cleanDescription(text: String): String =
         text.replace(moneyRegex, " ")

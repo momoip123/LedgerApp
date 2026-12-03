@@ -542,7 +542,10 @@ fun StatsScreen(
 @Composable
 private fun MiniTransactionRow(tx: TransactionEntity, income: Boolean) {
     val cat = categoryOf(tx.category.substringBefore(" · "))
-    val time = SimpleDateFormat("M/d HH:mm", Locale.CHINA).format(Date(tx.occurredAt))
+    val time = SimpleDateFormat(
+        if (com.ledger.app.data.model.hasTimeOfDay(tx.occurredAt)) "M/d HH:mm" else "M/d",
+        Locale.CHINA
+    ).format(Date(tx.occurredAt))
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -591,8 +594,9 @@ private fun TransactionListDialog(
     val total = items.sumOf { it.cnyCents }
     val locale = com.ledger.app.ui.i18n.I18n.language.locale
     val fmt = remember(locale) {
-        SimpleDateFormat(if (com.ledger.app.ui.i18n.I18n.isChinese) "M月d日 HH:mm" else "MMM d HH:mm", locale)
+        SimpleDateFormat(if (com.ledger.app.ui.i18n.I18n.isChinese) "M月d日" else "MMM d", locale)
     }
+    val timeFmt = remember(locale) { SimpleDateFormat("HH:mm", locale) }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -650,7 +654,9 @@ private fun TransactionListDialog(
                                     }
                                     Spacer(Modifier.height(3.dp))
                                     Text(
-                                        "${fmt.format(Date(tx.occurredAt))} · ${tx.category}",
+                                        fmt.format(Date(tx.occurredAt)) +
+                                            (if (com.ledger.app.data.model.hasTimeOfDay(tx.occurredAt)) " ${timeFmt.format(Date(tx.occurredAt))}" else "") +
+                                            " · ${tx.category}",
                                         fontSize = 9.sp,
                                         color = HintGray
                                     )
@@ -1712,7 +1718,13 @@ private fun buildMonthBars(all: List<TransactionEntity>, mode: TransactionType, 
 
 private fun transactionItem(tx: TransactionEntity, mode: TransactionType): TransactionItem {
     val cat = categoryOf(tx.category.substringBefore(" · "))
-    val pattern = if (com.ledger.app.ui.i18n.I18n.isChinese) "yyyy/M/d HH:mm" else "MMM d, HH:mm"
+    val withTime = com.ledger.app.data.model.hasTimeOfDay(tx.occurredAt)
+    val pattern = when {
+        com.ledger.app.ui.i18n.I18n.isChinese && withTime -> "yyyy/M/d HH:mm"
+        com.ledger.app.ui.i18n.I18n.isChinese -> "yyyy/M/d"
+        withTime -> "MMM d, HH:mm"
+        else -> "MMM d"
+    }
     val fmt = SimpleDateFormat(pattern, com.ledger.app.ui.i18n.I18n.language.locale)
     // 本应用没有短信/通知自动记账能力，来源只有「手动记账」和「文件导入」两种真实情况；
     // 之前按备注里出现「支付宝 / 微信 / 短信」来猜来源，会把正常备注误标成自动记账。

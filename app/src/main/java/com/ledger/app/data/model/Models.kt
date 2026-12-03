@@ -325,6 +325,12 @@ fun formatSigned(cents: Long, type: TransactionType, symbol: String = "¥"): Str
     return "$sign${formatAmount(cents, true, symbol)}"
 }
 
+/** 账单 PDF 只有日期、没有交易时间时，时间部分会是 0 点：这类记录不显示 "00:00"，避免看起来像日期是 0 */
+fun hasTimeOfDay(epochMillis: Long): Boolean {
+    val c = Calendar.getInstance().apply { timeInMillis = epochMillis }
+    return c.get(Calendar.HOUR_OF_DAY) != 0 || c.get(Calendar.MINUTE) != 0 || c.get(Calendar.SECOND) != 0
+}
+
 fun formatDateTime(epochMillis: Long): String {
     val now = Calendar.getInstance()
     val then = Calendar.getInstance().apply { timeInMillis = epochMillis }
