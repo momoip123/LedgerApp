@@ -1,7 +1,5 @@
 package com.ledger.app
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -52,11 +50,9 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ledger.app.data.model.TransactionType
-import com.ledger.app.reminder.ReminderScheduler
 import com.ledger.app.ui.LedgerViewModel
 import com.ledger.app.ui.i18n.I18n
 import com.ledger.app.ui.components.BottomBar
@@ -122,35 +118,6 @@ class MainActivity : ComponentActivity() {
                                 Toast.makeText(context, I18n.tr("已导入 $count 笔账单"), Toast.LENGTH_SHORT).show()
                             }
                         }
-                    }
-                }
-
-                val notificationLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestPermission()
-                ) { granted ->
-                    viewModel.setReminderEnabled(granted)
-                    if (granted) {
-                        ReminderScheduler.schedule(context)
-                        Toast.makeText(context, I18n.tr("已开启每日 20:00 记账提醒"), Toast.LENGTH_SHORT).show()
-                    } else {
-                        ReminderScheduler.cancel(context)
-                        Toast.makeText(context, I18n.tr("未授权通知，提醒保持关闭"), Toast.LENGTH_SHORT).show()
-                    }
-                }
-
-                fun canPostNotifications(): Boolean =
-                    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-
-                LaunchedEffect(state.reminderEnabled) {
-                    when {
-                        state.reminderEnabled && canPostNotifications() -> ReminderScheduler.schedule(context)
-                        state.reminderEnabled -> {
-                            // 权限被系统收回时把开关同步关掉，避免界面显示已开启但实际没有通知。
-                            viewModel.setReminderEnabled(false)
-                            ReminderScheduler.cancel(context)
-                        }
-                        else -> ReminderScheduler.cancel(context)
                     }
                 }
 
@@ -265,23 +232,6 @@ class MainActivity : ComponentActivity() {
                                         Toast.makeText(context, I18n.tr("已保存汇率接口，正在刷新"), Toast.LENGTH_SHORT).show()
                                     },
                                     onTestRateApi = { api, callback -> viewModel.testRateApi(api, callback) },
-                                    onAddCustomCurrency = { code, symbol, name, rate ->
-                                        viewModel.addCustomCurrency(code, symbol, name, rate) {
-                                            Toast.makeText(context, I18n.tr("已添加自定义货币"), Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    onRemoveCustomCurrency = { code -> viewModel.removeCustomCurrency(code) },
-                                    onToggleReminder = { enabled ->
-                                        if (!enabled) {
-                                            viewModel.setReminderEnabled(false)
-                                            ReminderScheduler.cancel(context)
-                                        } else if (!canPostNotifications()) {
-                                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        } else {
-                                            viewModel.setReminderEnabled(true)
-                                            ReminderScheduler.schedule(context)
-                                        }
-                                    },
                                     onClearAll = {
                                         viewModel.clearAllData {
                                             Toast.makeText(context, I18n.tr("已清空全部数据"), Toast.LENGTH_SHORT).show()

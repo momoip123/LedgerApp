@@ -19,7 +19,6 @@ private val Context.dataStore by preferencesDataStore(name = "ledger_settings")
 class SettingsRepository(private val context: Context) {
 
     private object Keys {
-        val reminderEnabled = booleanPreferencesKey("reminder_enabled")
         val darkCard = booleanPreferencesKey("dark_summary_card")
         val baseCurrency = stringPreferencesKey("base_currency")
         val converterCurrency = stringPreferencesKey("converter_currency")
@@ -34,7 +33,6 @@ class SettingsRepository(private val context: Context) {
         val rateApis = stringPreferencesKey("rate_apis")
     }
 
-    val reminderEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.reminderEnabled] ?: false }
     val darkCard: Flow<Boolean> = context.dataStore.data.map { it[Keys.darkCard] ?: true }
     val baseCurrency: Flow<String> = context.dataStore.data.map { it[Keys.baseCurrency] ?: "CNY" }
     val converterCurrency: Flow<String> = context.dataStore.data.map { it[Keys.converterCurrency] ?: "USD" }
@@ -61,10 +59,6 @@ class SettingsRepository(private val context: Context) {
                 )
             )
         }
-    }
-
-    suspend fun setReminderEnabled(value: Boolean) {
-        context.dataStore.edit { it[Keys.reminderEnabled] = value }
     }
 
     suspend fun setDarkCard(value: Boolean) {

@@ -112,9 +112,6 @@ fun ProfileScreen(
     onClearAll: () -> Unit = {},
     onSaveRateApis: (List<RateApiEndpoint>) -> Unit = {},
     onTestRateApi: (RateApiEndpoint, (Long?, String?) -> Unit) -> Unit = { _, _ -> },
-    onAddCustomCurrency: (String, String, String, Double) -> Unit = { _, _, _, _ -> },
-    onRemoveCustomCurrency: (String) -> Unit = {},
-    onToggleReminder: (Boolean) -> Unit = {},
     onSaveProfile: (String, Int, String, Float) -> Unit = { _, _, _, _ -> },
     onScrolledChange: (Boolean) -> Unit = {}
 ) {
@@ -123,7 +120,6 @@ fun ProfileScreen(
     var importDialog by remember { mutableStateOf(false) }
     var languageDialog by remember { mutableStateOf(false) }
     var rateApiDialog by remember { mutableStateOf(false) }
-    var customCurrencyDialog by remember { mutableStateOf(false) }
     var clearDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
@@ -180,21 +176,11 @@ fun ProfileScreen(
                 onClick = { rateApiDialog = true }
             )
             Spacer(Modifier.height(8.dp))
-            SettingRow(
-                icon = Icons.Filled.CurrencyExchange,
-                tint = Color(0xFF6E5BD6),
-                title = I18n.tr("自定义货币管理"),
-                trailing = if (state.customCurrencies.isEmpty()) I18n.tr("未添加") else "${state.customCurrencies.size}",
-                onClick = { customCurrencyDialog = true }
-            )
-            Spacer(Modifier.height(8.dp))
             SettingRow(icon = Icons.Filled.Download, tint = Blue, title = "导出账单", trailing = "CSV / Excel / PDF", onClick = { exportDialog = true })
             Spacer(Modifier.height(8.dp))
             SettingRow(icon = Icons.Filled.UploadFile, tint = Mint, title = "导入账单", trailing = "CSV / Excel / PDF", onClick = { importDialog = true })
             Spacer(Modifier.height(8.dp))
             SettingRow(icon = Icons.Filled.Language, tint = Purple, title = "界面语言", trailing = I18n.language.native, onClick = { languageDialog = true })
-            Spacer(Modifier.height(8.dp))
-            ReminderSettingRow(enabled = state.reminderEnabled, onToggle = onToggleReminder)
         }
 
         SettingRow(
@@ -213,15 +199,6 @@ fun ProfileScreen(
                     onExport(format, startMillis, endMillis)
                 },
                 onDismiss = { exportDialog = false }
-            )
-        }
-
-        if (customCurrencyDialog) {
-            CustomCurrencyDialog(
-                currencies = state.customCurrencies,
-                onAdd = onAddCustomCurrency,
-                onRemove = onRemoveCustomCurrency,
-                onDismiss = { customCurrencyDialog = false }
             )
         }
 
@@ -1122,162 +1099,6 @@ private fun exportDateLabel(millis: Long): String {
     val locale = com.ledger.app.ui.i18n.I18n.language.locale
     val pattern = if (com.ledger.app.ui.i18n.I18n.isChinese) "yyyy年M月d日" else "MMM d, yyyy"
     return SimpleDateFormat(pattern, locale).format(Date(millis))
-}
-
-@Composable
-private fun CustomCurrencyDialog(
-    currencies: List<com.ledger.app.data.model.CurrencyInfo>,
-    onAdd: (String, String, String, Double) -> Unit,
-    onRemove: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var adding by remember { mutableStateOf(false) }
-    var code by remember { mutableStateOf("") }
-    var symbol by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var rate by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = LedgerGlass.dialogSurface,
-        shape = RoundedCornerShape(24.dp),
-        title = { Text(I18n.tr("自定义货币管理"), color = Navy, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    I18n.tr("自定义货币可与人民币、内置货币一起用于记账，汇率按「1 单位 = 多少人民币」保存。"),
-                    fontSize = 11.sp, color = Slate, lineHeight = 17.sp
-                )
-                currencies.forEach { item ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.76f))
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(item.symbol, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("${item.code} · ${item.name}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Navy)
-                            Text("1 ${item.code} = ${java.math.BigDecimal.valueOf(item.cnyPerUnit).stripTrailingZeros().toPlainString()} CNY", fontSize = 10.sp, color = Slate)
-                        }
-                        Icon(
-                            Icons.Filled.Delete,
-                            contentDescription = I18n.tr("删除"),
-                            tint = Color(0xFFE86A6A),
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clickable { onRemove(item.code) }
-                        )
-                    }
-                }
-                if (currencies.isEmpty()) {
-                    Text(I18n.tr("未添加"), fontSize = 12.sp, color = Slate)
-                }
-                if (!adding) {
-                    TextButton(onClick = { adding = true; error = null }) {
-                        Text("+ " + I18n.tr("添加自定义货币"), color = Blue, fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    CustomCurrencyField(I18n.tr("货币代码"), code, "USD") { code = it.uppercase().filter { c -> c.isLetter() }.take(6) }
-                    CustomCurrencyField(I18n.tr("货币符号"), symbol, "$") { symbol = it.take(4) }
-                    CustomCurrencyField(I18n.tr("货币名称"), name, "美元") { name = it.take(20) }
-                    CustomCurrencyField(I18n.tr("1 单位 = 多少 CNY"), rate, "7.2500") { rate = it.filter { c -> c.isDigit() || c == '.' }.take(12) }
-                    error?.let { Text(it, fontSize = 11.sp, color = Color(0xFFE86A6A)) }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(onClick = { adding = false; error = null }) { Text(I18n.tr("取消"), color = Slate) }
-                        TextButton(onClick = {
-                            val normalized = code.trim().uppercase()
-                            val value = rate.toDoubleOrNull()
-                            when {
-                                !normalized.matches(Regex("[A-Z]{2,6}")) -> error = I18n.tr("货币代码需为 2–6 位英文字母")
-                                normalized == "CNY" || normalized in com.ledger.app.data.model.currencyNames -> error = I18n.tr("该代码已属于内置货币")
-                                currencies.any { it.code == normalized } -> error = I18n.tr("该货币已存在")
-                                symbol.isBlank() -> error = I18n.tr("请填写货币符号")
-                                name.isBlank() -> error = I18n.tr("请填写货币名称")
-                                value == null || value <= 0.0 -> error = I18n.tr("汇率需大于 0")
-                                else -> {
-                                    onAdd(normalized, symbol.trim(), name.trim(), value)
-                                    adding = false
-                                    code = ""; symbol = ""; name = ""; rate = ""; error = null
-                                }
-                            }
-                        }) { Text(I18n.tr("确定"), color = Blue, fontWeight = FontWeight.Bold) }
-                    }
-                }
-            }
-        },
-        confirmButton = { DialogSinglePill(text = I18n.tr("关闭"), onClick = onDismiss) }
-    )
-}
-
-@Composable
-private fun CustomCurrencyField(label: String, value: String, placeholder: String, onValueChange: (String) -> Unit) {
-    Column {
-        Text(label, fontSize = 10.sp, color = Slate)
-        Spacer(Modifier.height(4.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color.White)
-                .padding(horizontal = 10.dp, vertical = 8.dp)
-        ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(fontSize = 13.sp, color = Navy),
-                cursorBrush = SolidColor(Navy),
-                modifier = Modifier.fillMaxWidth(),
-                decorationBox = { inner ->
-                    if (value.isBlank()) Text(placeholder, fontSize = 12.sp, color = Slate.copy(alpha = 0.6f))
-                    inner()
-                }
-            )
-        }
-    }
-}
-
-@Composable
-private fun ReminderSettingRow(enabled: Boolean, onToggle: (Boolean) -> Unit) {
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        blurRadius = 24.dp
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = Color(0xFFF2A33A), modifier = Modifier.size(22.dp))
-            Spacer(Modifier.size(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(I18n.tr("每日提醒"), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A))
-                Text(I18n.tr("每天 20:00 提醒记账"), fontSize = 11.sp, color = Color(0xFF8C8C8C))
-            }
-            Switch(
-                checked = enabled,
-                onCheckedChange = onToggle,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = Blue,
-                    uncheckedThumbColor = Color.White,
-                    uncheckedTrackColor = Color(0xFFD9DEE6)
-                )
-            )
-        }
-    }
 }
 
 /** 头像只按显示需要采样解码，避免大图直接占用几十 MB 内存。 */

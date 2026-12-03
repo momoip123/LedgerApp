@@ -120,14 +120,11 @@ fun AddScreen(
     var dualCurrency by rememberSaveable { mutableStateOf(false) }
     var foreignAmount by rememberSaveable { mutableStateOf("") }
     var foreignEdited by rememberSaveable { mutableStateOf(false) }
-    var manualRateText by rememberSaveable { mutableStateOf("") }
     // 没配汇率接口时，允许手动填写「1 记账币种 = ? CNY」，手动填写优先于接口汇率
     var manualSourceRateText by rememberSaveable { mutableStateOf("") }
-    var showRateEditor by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     fun updateDualCurrency(next: Boolean) {
         dualCurrency = next
-        manualRateText = ""
         foreignAmount = ""
         foreignEdited = false
         if (next && targetCurrency == currency) {
@@ -153,11 +150,10 @@ fun AddScreen(
     // 换币种后旧的手填汇率不再适用，必须清空，否则会把 USD 的汇率用到 EUR 上
     androidx.compose.runtime.LaunchedEffect(currency, targetCurrency) {
         manualSourceRateText = ""
-        manualRateText = ""
     }
 
     // 有汇率接口时，按当日汇率自动填入外币金额；用户手动改过后不再覆盖
-    androidx.compose.runtime.LaunchedEffect(amount, currency, targetCurrency, dualCurrency, manualRateText, manualSourceRateText) {
+    androidx.compose.runtime.LaunchedEffect(amount, currency, targetCurrency, dualCurrency, manualSourceRateText) {
         if (!dualCurrency) return@LaunchedEffect
         val input = amount.replace(",", "").toDoubleOrNull()?.takeIf { it > 0.0 }
         if (input == null) {
@@ -169,8 +165,7 @@ fun AddScreen(
         if (foreignEdited) return@LaunchedEffect
         val source = sourceCnyPerUnit
         val target = targetCnyPerUnit
-        val manualRate = manualRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
-        val effectiveRate = manualRate ?: (source / target).takeIf { source > 0.0 && target > 0.0 }
+        val effectiveRate = (source / target).takeIf { source > 0.0 && target > 0.0 }
         if (effectiveRate != null && effectiveRate > 0.0) {
             foreignAmount = String.format(Locale.US, "%.2f", input * effectiveRate)
         }
@@ -222,9 +217,9 @@ fun AddScreen(
             Spacer(Modifier.weight(1f))
             val primaryAmount = amount.toDoubleOrNull()?.takeIf { it > 0.0 }
             val foreignValue = foreignAmount.toDoubleOrNull()?.takeIf { it > 0.0 }
-            val manualRateValue = manualRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
             val canSave = if (dualCurrency) {
-                val autoQuoteReady = targetRateReady && (manualRateValue != null || sourceRateReady)
+                // 没有汇率时，只要用户自己填了外币金额也能保存，不再强制要求接口汇率
+                val autoQuoteReady = targetRateReady && sourceRateReady
                 sourceRateReady && primaryAmount != null && (foreignValue != null || autoQuoteReady)
             } else {
                 primaryAmount != null && sourceRateReady
@@ -239,14 +234,12 @@ fun AddScreen(
                         val sourceRate = sourceCnyPerUnit
                         val targetRate = targetCnyPerUnit
                         val manualForeign = foreignAmount.toDoubleOrNull()?.takeIf { it > 0.0 }
-                        val manualRate = manualRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
-                        val effectiveRate = manualRate
-                            ?: (sourceRate / targetRate).takeIf { it > 0.0 && targetRate > 0.0 }
+                        val effectiveRate = (sourceRate / targetRate).takeIf { it > 0.0 && targetRate > 0.0 }
                         if (sourceRate <= 0.0) return@clickable
                         val quoteAmount = if (dualCurrency) {
-                            val computed = manualForeign?.let { String.format(Locale.US, "%.2f", it) }
+                            manualForeign?.let { String.format(Locale.US, "%.2f", it) }
                                 ?: effectiveRate?.let { String.format(Locale.US, "%.2f", input * it) }
-                            computed ?: return@clickable
+                                ?: ""
                         } else ""
                         val savedCategory = if (subCategory != null) "$category · $subCategory" else category
                         onSave(
@@ -261,8 +254,7 @@ fun AddScreen(
                         dualCurrency = false
                         foreignAmount = ""
                         foreignEdited = false
-                        manualRateText = ""
-                        manualSourceRateText = ""
+                                        manualSourceRateText = ""
                         occurredAt = System.currentTimeMillis()
                         customCategory = null
                         subCategory = null
@@ -453,8 +445,7 @@ fun AddScreen(
                     val sourceRate = sourceCnyPerUnit
                     val targetRate = targetCnyPerUnit
                     val autoRate = if (sourceRate > 0.0 && targetRate > 0.0) sourceRate / targetRate else 0.0
-                    val manualRate = manualRateText.toDoubleOrNull()?.takeIf { it > 0.0 }
-                    val effectiveRate = manualRate ?: autoRate
+                    val effectiveRate = autoRate
                     val hasRate = effectiveRate > 0.0
                     val original = amount.replace(",", "").toDoubleOrNull() ?: 0.0
                     val converted = if (hasRate) original * effectiveRate else 0.0
@@ -513,99 +504,6 @@ fun AddScreen(
                             )
                             Text(nameOf(targetCurrency, customCurrencies), fontSize = 11.sp, color = Slate)
                         }
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp)
-                                .height(1.dp)
-                                .background(Navy.copy(alpha = 0.08f))
-                        )
-                        // 汇率行：有接口汇率就显示自动值，没有就让用户点开手动填
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { showRateEditor = true }
-                                .testTag("add-rate-row")
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("换算汇率", fontSize = 11.sp, color = Slate)
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                when {
-                                    manualRate != null -> "1 $currency = ${"%.4f".format(manualRate)} $targetCurrency"
-                                    autoRate > 0.0 -> "1 $currency = ${"%.4f".format(autoRate)} $targetCurrency"
-                                    else -> "手动填写汇率"
-                                },
-                                fontSize = 11.sp,
-                                fontWeight = if (manualRate != null || autoRate > 0.0) FontWeight.Bold else FontWeight.Normal,
-                                color = if (manualRate != null || autoRate > 0.0) Navy else Color(0xFF8A5A12)
-                            )
-                            Spacer(Modifier.size(4.dp))
-                            Icon(
-                                Icons.Filled.Edit,
-                                contentDescription = "填写汇率",
-                                tint = if (manualRate != null || autoRate > 0.0) Slate else Color(0xFF8A5A12),
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-                    if (showRateEditor) {
-                        var draft by remember { mutableStateOf(manualRateText.ifBlank { if (autoRate > 0.0) "%.4f".format(autoRate) else "" }) }
-                        AlertDialog(
-                            onDismissRequest = { showRateEditor = false },
-                            containerColor = com.ledger.app.ui.theme.AppBg,
-                            shape = RoundedCornerShape(20.dp),
-                            title = { Text(com.ledger.app.ui.i18n.I18n.tr("汇率"), fontWeight = FontWeight.ExtraBold, color = Navy, fontSize = 17.sp) },
-                            text = {
-                                Column {
-                                    Text("1 $currency =", fontSize = 12.sp, color = Slate)
-                                    Spacer(Modifier.height(8.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color.White)
-                                            .padding(horizontal = 12.dp, vertical = 9.dp)
-                                    ) {
-                                        BasicTextField(
-                                            value = draft,
-                                            onValueChange = { draft = it.filter { c -> c.isDigit() || c == '.' }.take(10) },
-                                            singleLine = true,
-                                            textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Navy),
-                                            cursorBrush = SolidColor(Navy),
-                                            modifier = Modifier.fillMaxWidth(),
-                                            decorationBox = { inner ->
-                                                if (draft.isBlank()) Text("0.0000", fontSize = 14.sp, color = Slate.copy(alpha = 0.6f))
-                                                inner()
-                                            }
-                                        )
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    Text("目标币种：$targetCurrency", fontSize = 10.sp, color = Slate)
-                                }
-                            },
-                            confirmButton = {
-                                TextButton(onClick = {
-                                    val value = draft.toDoubleOrNull()?.takeIf { it > 0.0 }
-                                    manualRateText = value?.let { "%.4f".format(it) } ?: ""
-                                    showRateEditor = false
-                                }) { Text(com.ledger.app.ui.i18n.I18n.tr("确定"), color = Blue, fontWeight = FontWeight.Bold) }
-                            },
-                            dismissButton = {
-                                Row {
-                                    if (manualRate != null) {
-                                        TextButton(onClick = { manualRateText = ""; showRateEditor = false }) {
-                                            Text(com.ledger.app.ui.i18n.I18n.tr("恢复自动"), color = Slate)
-                                        }
-                                    }
-                                    TextButton(onClick = { showRateEditor = false }) {
-                                        Text(com.ledger.app.ui.i18n.I18n.tr("取消"), color = Slate)
-                                    }
-                                }
-                            }
-                        )
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -620,7 +518,7 @@ fun AddScreen(
                 if (!sourceRateReady)
                     "还没有 $currency 的汇率，请在上方手动填写「1 $currency = ? CNY」，填好后即可保存。"
                 else
-                    "缺少 $targetCurrency 汇率，可在外币区域手动填写换算比率后再保存。"
+                    "缺少 $targetCurrency 汇率，请直接填入本笔的 $targetCurrency 实际金额后再保存。"
             )
             Spacer(Modifier.height(12.dp))
         }

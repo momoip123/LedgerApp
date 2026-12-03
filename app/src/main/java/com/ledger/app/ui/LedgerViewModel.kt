@@ -55,7 +55,6 @@ data class LedgerState(
     val trend: List<DailyTrendPoint> = emptyList(),
     val rates: RateState = RateState(),
     val customCurrencies: List<CurrencyInfo> = emptyList(),
-    val reminderEnabled: Boolean = false,
     val darkCard: Boolean = true,
     val converterCurrency: String = "USD",
     val rateApiUrl: String = "",
@@ -84,7 +83,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val currencyRepo = container.currencyRepository
 
     private data class SettingsSnapshot(
-        val reminder: Boolean,
         val darkCard: Boolean,
         val converter: String,
         val rateApiUrl: String,
@@ -97,13 +95,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     )
 
     private val coreSettingsFlow = combine(
-        settings.reminderEnabled,
         settings.darkCard,
         settings.converterCurrency,
         settings.rateApiUrl,
         settings.rateApiKey
-    ) { reminder, dark, converter, url, key ->
-        SettingsSnapshot(reminder, dark, converter, url, key)
+    ) { dark, converter, url, key ->
+        SettingsSnapshot(dark, converter, url, key)
     }
     private val profileFlow = combine(
         settings.profileName,
@@ -201,7 +198,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             trend = trend,
             rates = rates,
             customCurrencies = custom,
-            reminderEnabled = settings.reminder,
             darkCard = settings.darkCard,
             converterCurrency = settings.converter,
             rateApiUrl = settings.rateApiUrl,
@@ -363,9 +359,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun setReminderEnabled(enabled: Boolean) {
-        viewModelScope.launch { settings.setReminderEnabled(enabled) }
-    }
 
     fun setDarkCard(enabled: Boolean) {
         viewModelScope.launch { settings.setDarkCard(enabled) }
