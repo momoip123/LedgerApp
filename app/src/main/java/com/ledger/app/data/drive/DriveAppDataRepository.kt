@@ -13,6 +13,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import javax.net.ssl.SSLException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -22,6 +23,7 @@ import java.util.concurrent.TimeUnit
 class DriveAppDataRepository {
 
     private val client = OkHttpClient.Builder()
+        .retryOnConnectionFailure(true)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
@@ -109,18 +111,41 @@ class DriveAppDataRepository {
         .patch(body)
         .build()
 
+    /** HTTP 业务错误（4xx/5xx），不重试，直接把状态码和响应体抛给界面 */
+    class DriveHttpException(message: String) : IOException(message)
+
     /**
-     * 出错时抛出带 HTTP 状态码和响应体的 IOException，方便界面把真实原因展示出来，
-     * 不再像以前那样吞掉错误只返回 null。
+     * 执行请求：网络类异常（SSL 握手被断开、连接被重置、超时）自动重试，
+     * 每次重试前清空连接池，强制重新建链——移动网络/代理下复用旧连接经常
+     * 出现 "SSLHandshakeException: connection closed"。
+     * HTTP 4xx/5xx 属于业务错误，不重试，原样抛出。
      */
     private fun execute(request: Request): String {
-        client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} ${response.message} ${request.method} ${request.url}: ${body.take(600)}")
+        var lastError: IOException? = null
+        for (attempt in 0 until MAX_ATTEMPTS) {
+            try {
+                client.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        throw DriveHttpException(
+                            "HTTP ${response.code} ${response.message} ${request.method} ${request.url}: ${body.take(600)}"
+                        )
+                    }
+                    return body
+                }
+            } catch (e: DriveHttpException) {
+                throw e
+            } catch (e: SSLException) {
+                lastError = e
+            } catch (e: IOException) {
+                lastError = e
             }
-            return body
+            if (attempt < MAX_ATTEMPTS - 1) {
+                client.connectionPool.evictAll()
+                runCatching { Thread.sleep(400L * (attempt + 1)) }
+            }
         }
+        throw lastError ?: IOException("Drive 请求失败：未知网络错误")
     }
 
     private fun parseTime(raw: String?): Long =
@@ -198,5 +223,7 @@ class DriveAppDataRepository {
 
     companion object {
         const val BACKUP_FILE = "ledger_backup.json"
+        /** 网络抖动时的总尝试次数（含首次） */
+        private const val MAX_ATTEMPTS = 3
     }
 }

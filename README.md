@@ -2,7 +2,7 @@
 
 一款原生 Android 记账应用：Kotlin + Jetpack Compose + Room，采用悬浮玻璃拟态（Glassmorphism）设计，数据保存在本地，不依赖网页套壳。
 
-当前版本：**v1.45.35**（versionCode 109）
+当前版本：**v1.45.36**（versionCode 110）
 
 > 版本规则：从 v1.5.0 起建立版本基线。每新增一个功能，`versionName` 递增次版本号、`versionCode` +1，并同步更新本文档的「版本记录」和 `releases/` 目录。
 
@@ -333,6 +333,7 @@ JAVA_HOME=/home/user/buildenv/jdk-17.0.12+7 \
 | v1.45.29 | 2026-12-09 | 应用图标改为「记账」二字：深蓝渐变底 + 薄荷绿粗体，改用自适应图标并支持 Android 13 主题图标 |
 | v1.45.30 | 2026-12-09 | 接入 Google 登录（Credential Manager）：设置页新增「使用 Google 账号登录」，登录后展示头像与邮箱，支持退出登录 |
 | v1.45.31 | 2026-12-09 | 移除设置页顶部「记账人」资料卡与其编辑弹窗，账号信息改由 Google 账号卡片承载 |
+| v1.45.36 | Drive 请求增加自动重试（SSL/连接类异常重试 3 次并清空连接池）；额度回写失败改为静默日志，不再弹「备份出错」 | 2026-12-09 |
 | v1.45.35 | 修复 Drive 上传 `IllegalArgumentException: Unexpected header: Content-Type`：新建文件改为「元数据 POST + 正文 PATCH media」两步，不再用 multipart | 2026-12-09 |
 | v1.45.34 | 备份链路全量 try-catch：捕获异常时弹窗显示类名 / message / 第一行堆栈（可复制）；Drive 仓库改为抛出 HTTP 状态与响应体而不是吞错；补齐 proguard keep 规则 | 2026-12-09 |
 | v1.45.33 | 接入 Google Drive `drive.appdata`：云端 `export_quota.json` 免费导出额度（默认 5 次、预留 isPro）、`ledger_backup.json` 自动备份 / 立即备份 / 最近备份时间 | 2026-12-09 |

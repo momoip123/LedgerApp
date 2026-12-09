@@ -684,8 +684,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 quotaFlow.value = next
                 if (fileId.isNullOrBlank()) refreshQuota()
             } catch (t: Throwable) {
-                // 记账成功但额度回写失败：不弹窗，只记录
-                driveErrorFlow.value = describeError(t, "导出后回写额度")
+                // 导出已成功，额度回写失败只记录日志，不弹窗打扰
+                android.util.Log.w("LedgerDrive", "quota writeback failed: " + describeError(t, "导出后回写额度"))
             }
         }
     }
