@@ -85,7 +85,7 @@ fun StickyHeaderPreview(scrolled: Boolean) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Glass Ledger", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
+                        Text("记账本", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
                     }
                     Text("11月", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
                 }

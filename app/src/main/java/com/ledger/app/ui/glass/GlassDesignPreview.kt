@@ -46,7 +46,7 @@ fun GlassDesignPreview() {
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            Text("Glass Ledger", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
+            Text("记账本", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Navy)
             Spacer(Modifier.height(4.dp))
             Text("毛玻璃 + 轻拟态 · 全局设计系统", fontSize = 13.sp, color = ColorSecondary)
             Spacer(Modifier.height(18.dp))

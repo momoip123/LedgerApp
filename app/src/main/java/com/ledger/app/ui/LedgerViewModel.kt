@@ -70,7 +70,6 @@ data class LedgerState(
     val converterCurrency: String = "USD",
     val rateApiUrl: String = "",
     val rateApiKey: String = "",
-    val profileName: String = "记账人",
     val profileAvatar: Int = 0,
     val profileAvatarImage: String = "",
     val profileAvatarScale: Float = 1.0f,
@@ -120,7 +119,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val converter: String,
         val rateApiUrl: String,
         val rateApiKey: String,
-        val profileName: String = "记账人",
         val profileAvatar: Int = 0,
         val profileAvatarImage: String = "",
         val profileAvatarScale: Float = 1.0f,
@@ -139,12 +137,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         SettingsSnapshot(dark, converter, url, key)
     }
     private val profileFlow = combine(
-        settings.profileName,
         settings.profileAvatar,
         settings.profileAvatarImage,
         settings.profileAvatarScale
-    ) { name, avatar, image, scale ->
-        listOf(name, avatar, image, scale.toString())
+    ) { avatar, image, scale ->
+        listOf(avatar, image, scale.toString())
     }
     private val googleFlow = combine(
         settings.googleEmail,
@@ -160,10 +157,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         settings.rateApis
     ) { snapshot, profile, google, apis ->
         snapshot.copy(
-            profileName = profile[0],
-            profileAvatar = profile[1].toIntOrNull() ?: 0,
-            profileAvatarImage = profile[2],
-            profileAvatarScale = profile[3].toFloatOrNull() ?: 1.0f,
+            profileAvatar = profile[0].toIntOrNull() ?: 0,
+            profileAvatarImage = profile[1],
+            profileAvatarScale = profile[2].toFloatOrNull() ?: 1.0f,
             googleEmail = google[0],
             googleName = google[1],
             googleAvatar = google[2],
@@ -270,7 +266,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             converterCurrency = settings.converter,
             rateApiUrl = settings.rateApiUrl,
             rateApiKey = settings.rateApiKey,
-            profileName = settings.profileName,
             profileAvatar = settings.profileAvatar,
             profileAvatarImage = settings.profileAvatarImage,
             profileAvatarScale = settings.profileAvatarScale,

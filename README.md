@@ -35,6 +35,7 @@
 
 - 自定义货币管理、汇率 API、导出/导入账单、界面语言、记账提醒。
 - Google 账号登录（Credential Manager）：登录后展示 Google 头像与邮箱，支持退出登录。
+- Google Drive 云端备份（隐藏目录 appDataFolder）：显示免费导出额度与最近备份时间，支持「立即备份」；备份文件字段 `app` 固定为「记账本」。
 - 导出 CSV / Excel；导入 CSV / Excel。
 - 每日 20:00 记账提醒（需通知权限）。
 - 支持简体中文、繁体中文、英语、日语、韩语、西班牙语、法语、德语、俄语。
@@ -333,10 +334,11 @@ JAVA_HOME=/home/user/buildenv/jdk-17.0.12+7 \
 | v1.45.29 | 2026-12-09 | 应用图标改为「记账」二字：深蓝渐变底 + 薄荷绿粗体，改用自适应图标并支持 Android 13 主题图标 |
 | v1.45.30 | 2026-12-09 | 接入 Google 登录（Credential Manager）：设置页新增「使用 Google 账号登录」，登录后展示头像与邮箱，支持退出登录 |
 | v1.45.31 | 2026-12-09 | 移除设置页顶部「记账人」资料卡与其编辑弹窗，账号信息改由 Google 账号卡片承载 |
-| v1.45.36 | Drive 请求增加自动重试（SSL/连接类异常重试 3 次并清空连接池）；额度回写失败改为静默日志，不再弹「备份出错」 | 2026-12-09 |
-| v1.45.35 | 修复 Drive 上传 `IllegalArgumentException: Unexpected header: Content-Type`：新建文件改为「元数据 POST + 正文 PATCH media」两步，不再用 multipart | 2026-12-09 |
-| v1.45.34 | 备份链路全量 try-catch：捕获异常时弹窗显示类名 / message / 第一行堆栈（可复制）；Drive 仓库改为抛出 HTTP 状态与响应体而不是吞错；补齐 proguard keep 规则 | 2026-12-09 |
-| v1.45.33 | 接入 Google Drive `drive.appdata`：云端 `export_quota.json` 免费导出额度（默认 5 次、预留 isPro）、`ledger_backup.json` 自动备份 / 立即备份 / 最近备份时间 | 2026-12-09 |
+| v1.45.36 | 2026-12-09 | Drive 请求增加自动重试（SSL/连接类异常重试 3 次并清空连接池）；额度回写失败改为静默日志，不再弹「备份出错」 |
+| v1.45.35 | 2026-12-09 | 修复 Drive 上传 `IllegalArgumentException: Unexpected header: Content-Type`：新建文件改为「元数据 POST + 正文 PATCH media」两步，不再用 multipart |
+| v1.45.34 | 2026-12-09 | 备份链路全量 try-catch：捕获异常时弹窗显示类名 / message / 第一行堆栈（可复制）；Drive 仓库改为抛出 HTTP 状态与响应体而不是吞错；补齐 proguard keep 规则 |
+| v1.45.33 | 2026-12-09 | 接入 Google Drive `drive.appdata`：云端 `export_quota.json` 免费导出额度（默认 5 次、预留 isPro）、`ledger_backup.json` 自动备份 / 立即备份 / 最近备份时间 |
+| v1.45.37 | 2026-12-09 | 统一 App 身份标识：备份 JSON 改为 `"app":"记账本"` 并新增 `appPackage`，上传前后校验文件归属（同名文件不属于记账本时拒绝覆盖）；清理已删除资料卡残留的 `profileName` 死代码 |
 | v1.45.32 | 2026-12-09 | Google 登录改用 Web 应用类型的客户端 ID（原误用桌面设备类型导致 DEVELOPER_ERROR 10） |
 | v1.5.0 | 2026-11-30 | 建立版本文档基线；全页面磨砂玻璃卡片、悬浮五格底栏、日期与账目合卡、紧凑间距、常驻顶部模糊遮罩、底栏图标文字收紧与整体缩窄、备注字段精简 |
 | v1.4.x | 2026-11-30 | 汇率 API 配置与刷新、多币种手动汇率、多语言补齐、账单日期收支汇总、Material 3 日期选择器 |
