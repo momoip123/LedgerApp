@@ -19,7 +19,7 @@ object GoogleAuthConfig {
      * Google Cloud「凭据」里 Web 应用类型的客户端 ID。
      * Android 端用 Credential Manager 时以 serverClientId 传入，由 Google Play 服务返回 ID Token。
      */
-    const val WEB_CLIENT_ID = "187612016672-v10t6b8dqh8f522sg972j3inmfo4gp9t.apps.googleusercontent.com"
+    const val WEB_CLIENT_ID = "187612016672-nvgmarcpfsag1sjkscdfm7bsmp7mjlm9.apps.googleusercontent.com"
 }
 
 /**
