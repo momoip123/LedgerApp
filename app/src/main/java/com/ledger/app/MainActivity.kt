@@ -1,5 +1,6 @@
 package com.ledger.app
 
+import android.content.IntentSender
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -9,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -43,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -97,6 +100,24 @@ class MainActivity : ComponentActivity() {
                 var pendingExportEnd by rememberSaveable { mutableStateOf(0L) }
                 // 汇率接口保存后的刷新状态：先弹「正在刷新」，成功后提示已更新
                 var rateRefreshing by remember { mutableStateOf(false) }
+                // 免费导出额度用尽时弹出的拦截提示
+                var quotaBlockedMessage by remember { mutableStateOf<String?>(null) }
+
+                // Google Drive 首次授权弹窗（系统账号页）
+                val driveConsentLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.StartIntentSenderForResult()
+                ) { result ->
+                    viewModel.onDriveConsentResult(result.data)
+                }
+                val requestDrive: (IntentSender) -> Unit = { sender ->
+                    runCatching {
+                        driveConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                    }
+                }
+                LaunchedEffect(Unit) {
+                    viewModel.attachActivity(this@MainActivity)
+                    viewModel.prepareDrive()
+                }
                 val pendingCategory: String? = null
 
                 val exportLauncher = rememberLauncherForActivityResult(
@@ -106,6 +127,8 @@ class MainActivity : ComponentActivity() {
                         viewModel.exportBills(uri, pendingExportFormat, pendingExportStart, pendingExportEnd) { ok ->
                             val label = when (pendingExportFormat) { 1 -> "Excel"; 2 -> "PDF"; else -> "CSV" }
                             Toast.makeText(context, I18n.tr(if (ok) "账单已导出为 $label" else "导出失败"), Toast.LENGTH_SHORT).show()
+                            // 导出成功才消耗一次免费额度
+                            if (ok) viewModel.onExportSucceeded()
                         }
                     }
                 }
@@ -133,6 +156,40 @@ class MainActivity : ComponentActivity() {
                         title = { Text(I18n.tr("正在刷新汇率"), color = com.ledger.app.ui.theme.Navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
                         text = { Text(I18n.tr("已保存接口，正在拉取最新汇率…"), fontSize = 13.sp, color = com.ledger.app.ui.theme.Slate, lineHeight = 20.sp) },
                         confirmButton = { }
+                    )
+                }
+
+                val blocked = quotaBlockedMessage
+                if (blocked != null) {
+                    AlertDialog(
+                        onDismissRequest = { quotaBlockedMessage = null },
+                        containerColor = com.ledger.app.ui.theme.LedgerGlass.dialogSurface,
+                        shape = RoundedCornerShape(24.dp),
+                        title = {
+                            Text(
+                                I18n.tr("免费导出已用完"),
+                                color = com.ledger.app.ui.theme.Navy,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Text(
+                                blocked,
+                                fontSize = 13.sp,
+                                color = com.ledger.app.ui.theme.Slate,
+                                lineHeight = 20.sp
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { quotaBlockedMessage = null }) {
+                                Text(I18n.tr("知道了"), color = com.ledger.app.ui.theme.Blue)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { quotaBlockedMessage = null }) {
+                                Text(I18n.tr("稍后升级 Pro"), color = com.ledger.app.ui.theme.Slate)
+                            }
+                        }
                     )
                 }
 
@@ -235,15 +292,27 @@ class MainActivity : ComponentActivity() {
                                     onOpenCurrency = { tab = BottomTab.CURRENCY },
                                     onScrolledChange = { contentScrolled = it },
                                     onExport = { format, startMillis, endMillis ->
-                                        pendingExportFormat = format
-                                        pendingExportStart = startMillis
-                                        pendingExportEnd = endMillis
-                                        val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
-                                        exportLauncher.launch("账单-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
+                                        viewModel.checkExportQuota(onConsent = requestDrive) { allowed, reason ->
+                                            if (!allowed) {
+                                                quotaBlockedMessage = reason ?: I18n.tr("免费导出次数已用完，升级 Pro 可无限导出")
+                                                return@checkExportQuota
+                                            }
+                                            pendingExportFormat = format
+                                            pendingExportStart = startMillis
+                                            pendingExportEnd = endMillis
+                                            val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
+                                            exportLauncher.launch("账单-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
+                                        }
                                     },
                                     onGoogleSignIn = {
                                         viewModel.signInWithGoogle(context) { ok, message ->
                                             val text = if (ok) "Google 账号登录成功" else (message ?: "登录失败")
+                                            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                                        }
+                                    },
+                                    onBackupNow = {
+                                        viewModel.backupNow(onConsent = requestDrive) { ok, message ->
+                                            val text = if (ok) I18n.tr("已备份到 Google Drive") else (message ?: I18n.tr("备份失败"))
                                             Toast.makeText(context, text, Toast.LENGTH_LONG).show()
                                         }
                                     },

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.AlertDialog
@@ -84,6 +85,7 @@ import com.ledger.app.ui.components.TopContentInset
 import com.ledger.app.ui.components.LanguageDialog
 import com.ledger.app.ui.components.DialogSinglePill
 import com.ledger.app.ui.components.DialogActionPills
+import com.ledger.app.data.model.ExportQuota
 import com.ledger.app.data.model.RateApiEndpoint
 import com.ledger.app.ui.i18n.I18n
 import com.ledger.app.ui.theme.LedgerGlass
@@ -114,6 +116,7 @@ fun ProfileScreen(
     onImport: () -> Unit,
     onGoogleSignIn: () -> Unit = {},
     onGoogleSignOut: () -> Unit = {},
+    onBackupNow: () -> Unit = {},
     onClearAll: () -> Unit = {},
     onSaveRateApis: (List<RateApiEndpoint>) -> Unit = {},
     onTestRateApi: (RateApiEndpoint, (Long?, String?) -> Unit) -> Unit = { _, _ -> },
@@ -148,8 +151,12 @@ fun ProfileScreen(
             email = state.googleEmail,
             name = state.googleName,
             avatarUrl = state.googleAvatar,
+            exportQuota = state.exportQuota,
+            lastBackupAt = state.lastBackupAt,
+            syncing = state.driveSyncing,
             onSignIn = onGoogleSignIn,
-            onSignOut = onGoogleSignOut
+            onSignOut = onGoogleSignOut,
+            onBackupNow = onBackupNow
         )
 
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -845,8 +852,12 @@ private fun GoogleAccountCard(
     email: String,
     name: String,
     avatarUrl: String,
+    exportQuota: ExportQuota,
+    lastBackupAt: Long,
+    syncing: Boolean,
     onSignIn: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onBackupNow: () -> Unit
 ) {
     val signedIn = email.isNotBlank()
     LedgerCard {
@@ -897,6 +908,38 @@ private fun GoogleAccountCard(
                     }
                     TextButton(onClick = onSignOut) {
                         Text("退出登录", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFE86A6A))
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
+                Spacer(Modifier.height(10.dp))
+
+                // 云端额度 + 备份状态
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (exportQuota.isPro) "导出额度：Pro 不限次数"
+                            else "导出额度：已用 ${exportQuota.used} / ${exportQuota.limit} 次",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Navy
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            if (lastBackupAt <= 0L) "云端备份：尚未备份"
+                            else "最近备份：${formatBackupTime(lastBackupAt)}",
+                            fontSize = 11.sp,
+                            color = Slate
+                        )
+                    }
+                    TextButton(onClick = onBackupNow, enabled = !syncing) {
+                        Text(
+                            if (syncing) "备份中…" else "立即备份",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Blue
+                        )
                     }
                 }
             } else {
@@ -1055,4 +1098,17 @@ private fun decodeSampledAvatar(path: String): android.graphics.Bitmap? {
         path,
         android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
     )
+}
+
+
+/** 备份时间显示成「今天 18:02 / 12-08 18:02」这种轻量格式 */
+private fun formatBackupTime(millis: Long): String {
+    val now = Calendar.getInstance()
+    val then = Calendar.getInstance().apply { timeInMillis = millis }
+    val sameDay = now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
+        now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
+    val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.CHINA).format(Date(millis))
+    if (sameDay) return "今天 $clock"
+    val date = java.text.SimpleDateFormat("MM-dd", java.util.Locale.CHINA).format(Date(millis))
+    return "$date $clock"
 }

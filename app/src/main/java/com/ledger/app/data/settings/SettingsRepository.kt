@@ -34,6 +34,7 @@ class SettingsRepository(private val context: Context) {
         val googleEmail = stringPreferencesKey("google_email")
         val googleName = stringPreferencesKey("google_display_name")
         val googleAvatar = stringPreferencesKey("google_avatar_url")
+        val lastBackupAt = longPreferencesKey("drive_last_backup_at")
     }
 
     val darkCard: Flow<Boolean> = context.dataStore.data.map { it[Keys.darkCard] ?: true }
@@ -50,6 +51,8 @@ class SettingsRepository(private val context: Context) {
     val googleEmail: Flow<String> = context.dataStore.data.map { it[Keys.googleEmail] ?: "" }
     val googleName: Flow<String> = context.dataStore.data.map { it[Keys.googleName] ?: "" }
     val googleAvatar: Flow<String> = context.dataStore.data.map { it[Keys.googleAvatar] ?: "" }
+    /** 最近一次成功备份到 Drive 的时间（毫秒）；0 表示从未备份 */
+    val lastBackupAt: Flow<Long> = context.dataStore.data.map { it[Keys.lastBackupAt] ?: 0L }
     val rateApis: Flow<List<RateApiEndpoint>> = context.dataStore.data.map { prefs ->
         val saved = decodeApis(prefs[Keys.rateApis].orEmpty())
         if (saved.isNotEmpty()) saved
@@ -74,6 +77,10 @@ class SettingsRepository(private val context: Context) {
             it[Keys.googleName] = name
             it[Keys.googleAvatar] = avatar
         }
+    }
+
+    suspend fun setLastBackupAt(value: Long) {
+        context.dataStore.edit { it[Keys.lastBackupAt] = value }
     }
 
     suspend fun clearGoogleAccount() {

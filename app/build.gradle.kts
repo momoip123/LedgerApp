@@ -13,8 +13,8 @@ android {
         applicationId = "com.ledger.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 106
-        versionName = "1.45.32"
+        versionCode = 107
+        versionName = "1.45.33"
     }
 
     lint {
@@ -98,6 +98,8 @@ dependencies {
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     // 加载 Google 头像
     implementation("io.coil-kt:coil-compose:2.6.0")
+    // Drive appDataFolder 授权（AuthorizationClient，Google 官方当前推荐）
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
