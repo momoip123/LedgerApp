@@ -263,10 +263,6 @@ class MainActivity : ComponentActivity() {
                                             )
                                         )
                                     },
-                                    onSaveProfile = { name, avatar, image, scale ->
-                                        viewModel.saveProfile(name, avatar, image, scale)
-                                        Toast.makeText(context, I18n.tr("个人资料已保存"), Toast.LENGTH_SHORT).show()
-                                    },
                                     onSaveRateApis = { apis ->
                                         rateRefreshing = true
                                         viewModel.saveRateApis(apis) { success, count, error ->

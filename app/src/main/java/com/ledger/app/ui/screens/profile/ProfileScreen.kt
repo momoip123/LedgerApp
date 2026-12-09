@@ -117,11 +117,9 @@ fun ProfileScreen(
     onClearAll: () -> Unit = {},
     onSaveRateApis: (List<RateApiEndpoint>) -> Unit = {},
     onTestRateApi: (RateApiEndpoint, (Long?, String?) -> Unit) -> Unit = { _, _ -> },
-    onSaveProfile: (String, Int, String, Float) -> Unit = { _, _, _, _ -> },
     onScrolledChange: (Boolean) -> Unit = {}
 ) {
     var exportDialog by remember { mutableStateOf(false) }
-    var profileDialog by remember { mutableStateOf(false) }
     var importDialog by remember { mutableStateOf(false) }
     var languageDialog by remember { mutableStateOf(false) }
     var rateApiDialog by remember { mutableStateOf(false) }
@@ -145,32 +143,6 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Spacer(Modifier.height(88.dp))
-        LedgerCard {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { profileDialog = true }
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ProfileAvatar(
-                    name = state.profileName,
-                    avatarIndex = state.profileAvatar,
-                    imagePath = state.profileAvatarImage,
-                    size = 52.dp
-                )
-                Spacer(Modifier.size(14.dp))
-                Text(
-                    state.profileName.ifBlank { com.ledger.app.ui.i18n.I18n.tr("记账人") },
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1A1A1A),
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1
-                )
-                Icon(Icons.Filled.ChevronRight, contentDescription = "编辑资料", tint = Color(0xFFC0C0C0), modifier = Modifier.size(16.dp))
-            }
-        }
 
         GoogleAccountCard(
             email = state.googleEmail,
@@ -238,19 +210,6 @@ fun ProfileScreen(
             )
         }
 
-        if (profileDialog) {
-            ProfileSettingsDialog(
-                initialName = state.profileName,
-                initialAvatar = state.profileAvatar,
-                initialImagePath = state.profileAvatarImage,
-                initialScale = state.profileAvatarScale,
-                onSave = { name, avatar, image, scale ->
-                    profileDialog = false
-                    onSaveProfile(name, avatar, image, scale)
-                },
-                onDismiss = { profileDialog = false }
-            )
-        }
 
         if (rateApiDialog) {
             RateApiDialog(
@@ -325,134 +284,6 @@ private fun ProfileAvatar(
 }
 
 private val profileAvatarColors = listOf(Navy, Mint, Blue, Purple)
-
-@Composable
-private fun ProfileSettingsDialog(
-    initialName: String,
-    initialAvatar: Int,
-    initialImagePath: String = "",
-    initialScale: Float = 1.0f,
-    onSave: (String, Int, String, Float) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var name by remember { mutableStateOf(initialName) }
-    var avatar by remember { mutableIntStateOf(initialAvatar.coerceIn(0, 3)) }
-    var imagePath by remember { mutableStateOf(initialImagePath) }
-    val pickImage = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                val target = File(context.filesDir, "profile_avatar_${System.currentTimeMillis()}.jpg")
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    target.outputStream().use { output -> input.copyTo(output) }
-                }
-                imagePath = target.absolutePath
-            }
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = LedgerGlass.dialogSurface,
-        shape = RoundedCornerShape(24.dp),
-        title = { Text("个人资料设置", color = Navy, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp) },
-        text = {
-            Column {
-                Text("昵称", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
-                Spacer(Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(com.ledger.app.ui.theme.AppBg)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    BasicTextField(
-                        value = name,
-                        onValueChange = { if (it.length <= 12) name = it },
-                        singleLine = true,
-                        textStyle = TextStyle(fontSize = 14.sp, color = Navy),
-                        cursorBrush = SolidColor(Navy),
-                        modifier = Modifier.fillMaxWidth(),
-                        decorationBox = { inner ->
-                            if (name.isEmpty()) Text("输入昵称", fontSize = 12.sp, color = Slate.copy(alpha = 0.7f))
-                            inner()
-                        }
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProfileAvatar(
-                        name = name,
-                        avatarIndex = avatar,
-                        imagePath = imagePath,
-                        size = 64.dp
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("自定义头像", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
-                        Spacer(Modifier.height(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color(0xFFEAF3FF))
-                                .clickable { pickImage.launch("image/*") }
-                                .padding(horizontal = 14.dp, vertical = 7.dp)
-                        ) {
-                            Text(if (imagePath.isBlank()) "选择图片" else "更换图片", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1A6BFF))
-                        }
-                        if (imagePath.isNotBlank()) {
-                            Text(
-                                "点击可重新选择",
-                                fontSize = 10.sp,
-                                color = Slate,
-                                modifier = Modifier.padding(top = 4.dp).clickable { imagePath = "" }
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(if (imagePath.isBlank()) "头像颜色" else "默认头像颜色", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    profileAvatarColors.forEachIndexed { index, color ->
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .border(
-                                    width = if (avatar == index && imagePath.isBlank()) 2.dp else 0.dp,
-                                    color = if (avatar == index && imagePath.isBlank()) Navy else Color.Transparent,
-                                    shape = CircleShape
-                                )
-                                .padding(if (avatar == index && imagePath.isBlank()) 3.dp else 0.dp)
-                                .clip(CircleShape)
-                                .background(color)
-                                .clickable {
-                                    avatar = index
-                                    imagePath = ""
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            androidx.compose.material3.Text(name.take(1).ifBlank { "记" }, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            DialogActionPills(
-                cancelText = "取消",
-                confirmText = "保存",
-                onCancel = onDismiss,
-                onConfirm = { onSave(name.ifBlank { "记账人" }.trim(), avatar, imagePath, 1f) }
-            )
-        },
-        dismissButton = {}
-    )
-}
 
 @Composable
 internal fun RateApiDialog(
