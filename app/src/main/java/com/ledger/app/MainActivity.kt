@@ -102,6 +102,8 @@ class MainActivity : ComponentActivity() {
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 val context = LocalContext.current
                 var tab by rememberSaveable { mutableStateOf(BottomTab.HOME) }
+                // Google 登录弹层打开时隐藏底部导航，避免弹层与底栏叠在一起遮住按钮
+                var signingIn by remember { mutableStateOf(false) }
                 var pendingExportFormat by rememberSaveable { mutableStateOf(0) }
                 var pendingExportStart by rememberSaveable { mutableStateOf(0L) }
                 var pendingExportEnd by rememberSaveable { mutableStateOf(0L) }
@@ -396,7 +398,9 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onShowProUpsell = { proUpsellVisible = true },
                                     onGoogleSignIn = {
+                                        signingIn = true
                                         viewModel.signInWithGoogle(context) { ok, message ->
+                                            signingIn = false
                                             val text = if (ok) "Google 账号登录成功" else (message ?: "登录失败")
                                             Toast.makeText(context, text, Toast.LENGTH_LONG).show()
                                         }
@@ -490,37 +494,40 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // 底部渐进模糊：覆盖底部导航与手势条，越靠屏幕下沿越强
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(88.dp)
-                            .hazeBottomBar(hazeState)
-                    ) {
-                        // 底部白色渐隐层：导航栏下方不再透出列表文字，边缘柔和过渡
+                    // 底部渐进模糊：覆盖底部导航与手势条（登录弹层打开时隐藏）
+                    if (!signingIn) {
+                        // 底部渐进模糊：覆盖底部导航与手势条，越靠屏幕下沿越强
                         Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0f to Color(0xFFF8FBFD).copy(alpha = 0f),
-                                        0.5f to Color(0xFFF8FBFD).copy(alpha = 0.45f),
-                                        1f to Color(0xFFF8FBFD).copy(alpha = 0.95f)
-                                    )
-                                )
-                        )
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Bottom
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(88.dp)
+                                .hazeBottomBar(hazeState)
                         ) {
-                            BottomBar(
-                                selected = tab,
-                                onSelect = { tab = it },
-                                scrolled = contentScrolled,
-                                onAdd = { tab = BottomTab.ADD }
+                            // 底部白色渐隐层：导航栏下方不再透出列表文字，边缘柔和过渡
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0f to Color(0xFFF8FBFD).copy(alpha = 0f),
+                                            0.5f to Color(0xFFF8FBFD).copy(alpha = 0.45f),
+                                            1f to Color(0xFFF8FBFD).copy(alpha = 0.95f)
+                                        )
+                                    )
                             )
-                            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Bottom
+                            ) {
+                                BottomBar(
+                                    selected = tab,
+                                    onSelect = { tab = it },
+                                    scrolled = contentScrolled,
+                                    onAdd = { tab = BottomTab.ADD }
+                                )
+                                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                            }
                         }
                     }
 

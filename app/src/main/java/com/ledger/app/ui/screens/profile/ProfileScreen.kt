@@ -874,35 +874,40 @@ private fun GoogleAccountCard(
     val signedIn = email.isNotBlank()
     LedgerCard {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(Color.White)
-                        .border(1.dp, Color(0xFFE3E8EF), RoundedCornerShape(11.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "G",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF4285F4)
-                    )
+            if (!signedIn) {
+                // 未登录：只留一个登录按钮，不显示标题与说明文字
+                GlassPillButton(
+                    text = "使用 Google 账号登录",
+                    onClick = onSignIn,
+                    modifier = Modifier.fillMaxWidth(),
+                    primary = true,
+                    brandColor = Blue
+                )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color.White)
+                            .border(1.dp, Color(0xFFE3E8EF), RoundedCornerShape(11.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "G",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF4285F4)
+                        )
+                    }
+                    Spacer(Modifier.size(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Google 账号", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Navy)
+                        Spacer(Modifier.height(2.dp))
+                        Text("已登录", fontSize = 11.sp, color = Slate)
+                    }
                 }
-                Spacer(Modifier.size(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Google 账号", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Navy)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        if (signedIn) "已登录" else "未登录 · 登录后可展示 Google 头像和邮箱",
-                        fontSize = 11.sp,
-                        color = Slate
-                    )
-                }
-            }
 
-            if (signedIn) {
                 Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     GoogleAvatar(avatarUrl = avatarUrl, fallback = name.ifBlank { email })
@@ -922,16 +927,6 @@ private fun GoogleAccountCard(
                         Text("退出登录", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFE86A6A))
                     }
                 }
-
-            } else {
-                Spacer(Modifier.height(14.dp))
-                GlassPillButton(
-                    text = "使用 Google 账号登录",
-                    onClick = onSignIn,
-                    modifier = Modifier.fillMaxWidth(),
-                    primary = true,
-                    brandColor = Blue
-                )
             }
         }
     }
