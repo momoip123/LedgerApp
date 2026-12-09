@@ -1,12 +1,14 @@
 package com.ledger.app.ui
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ledger.app.LedgerApplication
 import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.data.BillFileIO
+import com.ledger.app.data.auth.GoogleSignInClient
 import com.ledger.app.data.model.Category
 import com.ledger.app.data.model.CurrencyInfo
 import com.ledger.app.data.model.RateApiEndpoint
@@ -63,7 +65,10 @@ data class LedgerState(
     val profileAvatar: Int = 0,
     val profileAvatarImage: String = "",
     val profileAvatarScale: Float = 1.0f,
-    val rateApis: List<RateApiEndpoint> = emptyList()
+    val rateApis: List<RateApiEndpoint> = emptyList(),
+    val googleEmail: String = "",
+    val googleName: String = "",
+    val googleAvatar: String = ""
 ) {
     val monthCount: Int
         get() {
@@ -91,7 +96,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val profileAvatar: Int = 0,
         val profileAvatarImage: String = "",
         val profileAvatarScale: Float = 1.0f,
-        val rateApis: List<RateApiEndpoint> = emptyList()
+        val rateApis: List<RateApiEndpoint> = emptyList(),
+        val googleEmail: String = "",
+        val googleName: String = "",
+        val googleAvatar: String = ""
     )
 
     private val coreSettingsFlow = combine(
@@ -110,16 +118,27 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     ) { name, avatar, image, scale ->
         listOf(name, avatar, image, scale.toString())
     }
+    private val googleFlow = combine(
+        settings.googleEmail,
+        settings.googleName,
+        settings.googleAvatar
+    ) { email, name, avatar ->
+        listOf(email, name, avatar)
+    }
     private val settingsFlow = combine(
         coreSettingsFlow,
         profileFlow,
+        googleFlow,
         settings.rateApis
-    ) { snapshot, profile, apis ->
+    ) { snapshot, profile, google, apis ->
         snapshot.copy(
             profileName = profile[0],
             profileAvatar = profile[1].toIntOrNull() ?: 0,
             profileAvatarImage = profile[2],
             profileAvatarScale = profile[3].toFloatOrNull() ?: 1.0f,
+            googleEmail = google[0],
+            googleName = google[1],
+            googleAvatar = google[2],
             rateApis = apis
         )
     }
@@ -206,7 +225,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             profileAvatar = settings.profileAvatar,
             profileAvatarImage = settings.profileAvatarImage,
             profileAvatarScale = settings.profileAvatarScale,
-            rateApis = settings.rateApis
+            rateApis = settings.rateApis,
+            googleEmail = settings.googleEmail,
+            googleName = settings.googleName,
+            googleAvatar = settings.googleAvatar
         )
     }
 
@@ -377,6 +399,37 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setConverterCurrency(code: String) {
         viewModelScope.launch { settings.setConverterCurrency(code) }
+    }
+
+    /** Google 登录（Credential Manager）：成功后写入本地设置，失败把原因回传给界面 */
+    fun signInWithGoogle(context: Context, onDone: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching { GoogleSignInClient(context).signIn() }
+            result.onSuccess { account ->
+                if (account.email.isBlank()) {
+                    withContext(Dispatchers.Main) { onDone(false, "没有拿到账号邮箱，请重试") }
+                    return@launch
+                }
+                settings.setGoogleAccount(account.email, account.displayName, account.avatarUrl)
+                withContext(Dispatchers.Main) { onDone(true, null) }
+            }.onFailure { error ->
+                withContext(Dispatchers.Main) { onDone(false, googleErrorMessage(error)) }
+            }
+        }
+    }
+
+    fun signOutGoogle(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            settings.clearGoogleAccount()
+            withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
+    private fun googleErrorMessage(error: Throwable): String = when (error) {
+        is androidx.credentials.exceptions.GetCredentialCancellationException -> "已取消登录"
+        is androidx.credentials.exceptions.NoCredentialException -> "设备上没有可用的 Google 账号，请先在系统设置里添加"
+        is androidx.credentials.exceptions.GetCredentialProviderConfigurationException -> "设备缺少 Google Play 服务，无法使用 Google 登录"
+        else -> "登录失败：${error.message ?: error::class.java.simpleName}"
     }
 
     fun saveProfile(name: String, avatar: Int, imagePath: String, scale: Float) {

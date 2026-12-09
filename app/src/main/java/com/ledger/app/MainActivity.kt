@@ -241,6 +241,17 @@ class MainActivity : ComponentActivity() {
                                         val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
                                         exportLauncher.launch("账单-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
                                     },
+                                    onGoogleSignIn = {
+                                        viewModel.signInWithGoogle(context) { ok, message ->
+                                            val text = if (ok) "Google 账号登录成功" else (message ?: "登录失败")
+                                            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                                        }
+                                    },
+                                    onGoogleSignOut = {
+                                        viewModel.signOutGoogle {
+                                            Toast.makeText(context, "已退出 Google 账号", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
                                     onImport = {
                                         importLauncher.launch(
                                             arrayOf(

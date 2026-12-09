@@ -59,6 +59,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.SolidColor
@@ -77,6 +79,7 @@ import com.ledger.app.ui.components.LedgerYearPickerDialog
 import com.ledger.app.ui.components.weekEndSunday
 import com.ledger.app.ui.components.weekStartMonday
 import com.ledger.app.ui.glass.GlassCard
+import com.ledger.app.ui.glass.GlassPillButton
 import com.ledger.app.ui.components.TopContentInset
 import com.ledger.app.ui.components.LanguageDialog
 import com.ledger.app.ui.components.DialogSinglePill
@@ -109,6 +112,8 @@ fun ProfileScreen(
     onOpenCurrency: () -> Unit,
     onExport: (Int, Long, Long) -> Unit,
     onImport: () -> Unit,
+    onGoogleSignIn: () -> Unit = {},
+    onGoogleSignOut: () -> Unit = {},
     onClearAll: () -> Unit = {},
     onSaveRateApis: (List<RateApiEndpoint>) -> Unit = {},
     onTestRateApi: (RateApiEndpoint, (Long?, String?) -> Unit) -> Unit = { _, _ -> },
@@ -166,6 +171,14 @@ fun ProfileScreen(
                 Icon(Icons.Filled.ChevronRight, contentDescription = "编辑资料", tint = Color(0xFFC0C0C0), modifier = Modifier.size(16.dp))
             }
         }
+
+        GoogleAccountCard(
+            email = state.googleEmail,
+            name = state.googleName,
+            avatarUrl = state.googleAvatar,
+            onSignIn = onGoogleSignIn,
+            onSignOut = onGoogleSignOut
+        )
 
         Column(modifier = Modifier.fillMaxWidth()) {
             SettingRow(
@@ -992,6 +1005,111 @@ private fun ExportDateField(label: String, millis: Long, onClick: () -> Unit) {
             Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Navy)
         }
         Icon(Icons.Filled.ChevronRight, contentDescription = label, tint = Slate, modifier = Modifier.size(16.dp))
+    }
+}
+
+/** 设置页的 Google 账号卡片：未登录显示登录按钮，已登录显示头像、昵称与邮箱 */
+@Composable
+private fun GoogleAccountCard(
+    email: String,
+    name: String,
+    avatarUrl: String,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit
+) {
+    val signedIn = email.isNotBlank()
+    LedgerCard {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(Color.White)
+                        .border(1.dp, Color(0xFFE3E8EF), RoundedCornerShape(11.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "G",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF4285F4)
+                    )
+                }
+                Spacer(Modifier.size(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Google 账号", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Navy)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        if (signedIn) "已登录" else "未登录 · 登录后可展示 Google 头像和邮箱",
+                        fontSize = 11.sp,
+                        color = Slate
+                    )
+                }
+            }
+
+            if (signedIn) {
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    GoogleAvatar(avatarUrl = avatarUrl, fallback = name.ifBlank { email })
+                    Spacer(Modifier.size(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            name.ifBlank { email.substringBefore("@") },
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Navy,
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(email, fontSize = 11.sp, color = Slate, maxLines = 1)
+                    }
+                    TextButton(onClick = onSignOut) {
+                        Text("退出登录", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFE86A6A))
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(14.dp))
+                GlassPillButton(
+                    text = "使用 Google 账号登录",
+                    onClick = onSignIn,
+                    modifier = Modifier.fillMaxWidth(),
+                    primary = true,
+                    brandColor = Blue
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoogleAvatar(avatarUrl: String, fallback: String) {
+    val shape = CircleShape
+    if (avatarUrl.isBlank()) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(shape)
+                .background(Blue.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                fallback.take(1).uppercase(),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Blue
+            )
+        }
+    } else {
+        AsyncImage(
+            model = avatarUrl,
+            contentDescription = "Google 头像",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(shape)
+                .background(AppBg)
+        )
     }
 }
 

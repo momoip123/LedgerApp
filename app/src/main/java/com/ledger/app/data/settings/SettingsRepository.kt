@@ -31,6 +31,9 @@ class SettingsRepository(private val context: Context) {
         val profileAvatarImage = stringPreferencesKey("profile_avatar_image")
         val profileAvatarScale = stringPreferencesKey("profile_avatar_scale")
         val rateApis = stringPreferencesKey("rate_apis")
+        val googleEmail = stringPreferencesKey("google_email")
+        val googleName = stringPreferencesKey("google_display_name")
+        val googleAvatar = stringPreferencesKey("google_avatar_url")
     }
 
     val darkCard: Flow<Boolean> = context.dataStore.data.map { it[Keys.darkCard] ?: true }
@@ -43,6 +46,10 @@ class SettingsRepository(private val context: Context) {
     val profileAvatar: Flow<String> = context.dataStore.data.map { it[Keys.profileAvatar] ?: "0" }
     val profileAvatarImage: Flow<String> = context.dataStore.data.map { it[Keys.profileAvatarImage] ?: "" }
     val profileAvatarScale: Flow<Float> = context.dataStore.data.map { (it[Keys.profileAvatarScale] ?: "1.0").toFloatOrNull() ?: 1.0f }
+    // Google 登录后保存的账号信息（邮箱 / 昵称 / 头像地址），退出登录时清空
+    val googleEmail: Flow<String> = context.dataStore.data.map { it[Keys.googleEmail] ?: "" }
+    val googleName: Flow<String> = context.dataStore.data.map { it[Keys.googleName] ?: "" }
+    val googleAvatar: Flow<String> = context.dataStore.data.map { it[Keys.googleAvatar] ?: "" }
     val rateApis: Flow<List<RateApiEndpoint>> = context.dataStore.data.map { prefs ->
         val saved = decodeApis(prefs[Keys.rateApis].orEmpty())
         if (saved.isNotEmpty()) saved
@@ -58,6 +65,22 @@ class SettingsRepository(private val context: Context) {
                     enabled = true
                 )
             )
+        }
+    }
+
+    suspend fun setGoogleAccount(email: String, name: String, avatar: String) {
+        context.dataStore.edit {
+            it[Keys.googleEmail] = email
+            it[Keys.googleName] = name
+            it[Keys.googleAvatar] = avatar
+        }
+    }
+
+    suspend fun clearGoogleAccount() {
+        context.dataStore.edit {
+            it.remove(Keys.googleEmail)
+            it.remove(Keys.googleName)
+            it.remove(Keys.googleAvatar)
         }
     }
 
