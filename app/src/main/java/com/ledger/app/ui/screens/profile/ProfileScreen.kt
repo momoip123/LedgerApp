@@ -71,7 +71,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledger.app.ui.LedgerState
-import com.ledger.app.ui.PRO_TRIAL_LIMIT
+import com.ledger.app.ui.DRIVE_UPLOAD_LIMIT
+import com.ledger.app.ui.LOCAL_EXPORT_LIMIT
 import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.ui.components.LedgerCard
 import com.ledger.app.ui.components.LedgerDatePickerDialog
@@ -112,13 +113,15 @@ import com.ledger.app.ui.glass.GlassPerformance
 fun ProfileScreen(
     state: LedgerState,
     onOpenCurrency: () -> Unit,
-    onExport: (Int, Long, Long) -> Unit,
+    onExport: (Int, Long, Long, String) -> Unit,
     onImport: () -> Unit,
     onGoogleSignIn: () -> Unit = {},
     onGoogleSignOut: () -> Unit = {},
     onBackupNow: () -> Unit = {},
     onSetProUnlocked: (Boolean) -> Unit = {},
+    onSetAutoUpload: (Boolean) -> Unit = {},
     onUploadLastExport: () -> Unit = {},
+    onRestoreFromDrive: () -> Unit = {},
     onShowProUpsell: () -> Unit = {},
     onClearAll: () -> Unit = {},
     onSaveRateApis: (List<RateApiEndpoint>) -> Unit = {},
@@ -161,16 +164,20 @@ fun ProfileScreen(
 
         ProCloudCard(
             proUnlocked = state.proUnlocked,
-            trialUsed = state.proTrialUsed,
-            trialLimit = PRO_TRIAL_LIMIT,
+            localExportUsed = state.localExportUsed,
+            driveUploadUsed = state.driveUploadUsed,
+            autoUpload = state.autoUploadExport,
             signedIn = state.googleEmail.isNotBlank(),
             exportName = state.lastExportName,
             exportSize = state.lastExportSize,
             exportAt = state.lastExportAt,
+            exportLabel = state.lastExportLabel,
             uploading = state.driveSyncing,
             onUploadLastExport = onUploadLastExport,
+            onSetAutoUpload = onSetAutoUpload,
             onSetProUnlocked = onSetProUnlocked,
-            onShowProUpsell = onShowProUpsell
+            onShowProUpsell = onShowProUpsell,
+            onRestoreFromDrive = onRestoreFromDrive
         )
 
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -210,9 +217,13 @@ fun ProfileScreen(
         if (exportDialog) {
             ExportBillDialog(
                 transactions = state.transactions,
-                onPick = { format, startMillis, endMillis ->
+                quotaNote = when {
+                    state.proUnlocked -> "已买断 · 本地导出不限次数"
+                    else -> "本地导出免费剩余 ${(LOCAL_EXPORT_LIMIT - state.localExportUsed).coerceAtLeast(0)} / $LOCAL_EXPORT_LIMIT 次"
+                },
+                onPick = { format, startMillis, endMillis, label ->
                     exportDialog = false
-                    onExport(format, startMillis, endMillis)
+                    onExport(format, startMillis, endMillis, label)
                 },
                 onDismiss = { exportDialog = false }
             )
@@ -611,7 +622,8 @@ private enum class ExportPeriod(val label: String) { WEEK("周报"), MONTH("月�
 @Composable
 private fun ExportBillDialog(
     transactions: List<TransactionEntity>,
-    onPick: (Int, Long, Long) -> Unit,
+    quotaNote: String,
+    onPick: (Int, Long, Long, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val calendar = remember { Calendar.getInstance() }
@@ -682,6 +694,13 @@ private fun ExportBillDialog(
         }
         ExportPeriod.MONTH -> exportMonthLabel(year, month)
         ExportPeriod.YEAR -> exportYearLabel(year)
+    }
+
+    val periodLabel = when (period) {
+        ExportPeriod.WEEK -> "周"
+        ExportPeriod.MONTH -> "月度"
+        ExportPeriod.YEAR -> "年度"
+        ExportPeriod.CUSTOM -> "自定义"
     }
 
     androidx.compose.material3.AlertDialog(
@@ -763,14 +782,16 @@ private fun ExportBillDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("范围内共 $rangeCount 笔账单", fontSize = 11.sp, color = Slate)
+                Spacer(Modifier.height(6.dp))
+                Text(quotaNote, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Blue)
                 Spacer(Modifier.height(14.dp))
                 Text("文件格式", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
                 Spacer(Modifier.height(8.dp))
-                FormatOption("CSV 表格", "纯文本 .csv · 体积小，兼容各种表格软件") { onPick(0, range.first, range.second) }
+                FormatOption("CSV 表格", "纯文本 .csv · 体积小，兼容各种表格软件") { onPick(0, range.first, range.second, periodLabel) }
                 Spacer(Modifier.height(8.dp))
-                FormatOption("Excel 工作簿", "标准 .xlsx · 已按内容自动加宽列宽") { onPick(1, range.first, range.second) }
+                FormatOption("Excel 工作簿", "标准 .xlsx · 已按内容自动加宽列宽") { onPick(1, range.first, range.second, periodLabel) }
                 Spacer(Modifier.height(8.dp))
-                FormatOption("PDF 文档", "适合打印和分享的 .pdf · 标题和内容自动换行") { onPick(2, range.first, range.second) }
+                FormatOption("PDF 文档", "适合打印和分享的 .pdf · 标题和内容自动换行") { onPick(2, range.first, range.second, periodLabel) }
             }
         },
         confirmButton = { DialogSinglePill(text = "取消", onClick = onDismiss) }
@@ -932,22 +953,27 @@ private fun GoogleAccountCard(
     }
 }
 
-/** Pro 权益卡片：手动上传到网盘 + 模拟付费开关 */
+/** Pro 卡片：额度、自动/手动上传、云端恢复、模拟买断开关 */
 @Composable
 private fun ProCloudCard(
     proUnlocked: Boolean,
-    trialUsed: Int,
-    trialLimit: Int,
+    localExportUsed: Int,
+    driveUploadUsed: Int,
+    autoUpload: Boolean,
     signedIn: Boolean,
     exportName: String?,
     exportSize: Long,
     exportAt: Long,
+    exportLabel: String,
     uploading: Boolean,
     onUploadLastExport: () -> Unit,
+    onSetAutoUpload: (Boolean) -> Unit,
     onSetProUnlocked: (Boolean) -> Unit,
-    onShowProUpsell: () -> Unit
+    onShowProUpsell: () -> Unit,
+    onRestoreFromDrive: () -> Unit
 ) {
-    val trialsLeft = (trialLimit - trialUsed).coerceAtLeast(0)
+    val localLeft = (LOCAL_EXPORT_LIMIT - localExportUsed).coerceAtLeast(0)
+    val uploadLeft = (DRIVE_UPLOAD_LIMIT - driveUploadUsed).coerceAtLeast(0)
     LedgerCard {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -963,18 +989,12 @@ private fun ProCloudCard(
                 }
                 Spacer(Modifier.size(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "记账本 Pro",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Navy
-                    )
+                    Text("记账本 Pro · 终身版", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Navy)
                     Spacer(Modifier.height(2.dp))
                     Text(
                         when {
-                            proUnlocked -> "已解锁 · 可手动上传账单到网盘"
-                            trialsLeft > 0 -> "试用中 · 上传网盘还剩 $trialsLeft 次"
-                            else -> "试用已结束 · 本地导出不限次数"
+                            proUnlocked -> "已买断 · 导出 / 上传 / 恢复均不限次数"
+                            else -> "免费额度：本地导出 $LOCAL_EXPORT_LIMIT 次 · 网盘上传 $DRIVE_UPLOAD_LIMIT 次"
                         },
                         fontSize = 11.sp,
                         color = Slate
@@ -985,21 +1005,58 @@ private fun ProCloudCard(
             Spacer(Modifier.height(10.dp))
             Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
 
+            if (!proUnlocked) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "本地导出剩余 $localLeft / $LOCAL_EXPORT_LIMIT 次 · 网盘上传剩余 $uploadLeft / $DRIVE_UPLOAD_LIMIT 次（自动与手动共用）",
+                    fontSize = 11.sp,
+                    color = if (localLeft == 0 || uploadLeft == 0) Color(0xFFE86A6A) else Slate
+                )
+                Spacer(Modifier.height(4.dp))
+                TextButton(onClick = onShowProUpsell, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    Text(
+                        "一次性买断解锁 · 全部不限次数",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Blue
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
+            }
+
+            // 自动上传开关
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("上传账单到 Google Drive", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
+                    Text("导出后自动上传到 Google Drive", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        when {
-                            exportName == null -> "还没有导出账单，先在「导出账单」里导出一次"
-                            else -> "最近导出：$exportName · ${formatFileSize(exportSize)} · ${formatClock(exportAt)}"
-                        },
+                        "按「记账本导出/YYYY年/MM月/账单_维度_日期_时间」归档",
                         fontSize = 11.sp,
                         color = Slate
                     )
+                }
+                Switch(
+                    checked = autoUpload,
+                    onCheckedChange = { enabled -> onSetAutoUpload(enabled) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Blue)
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
+
+            // 手动补传
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("手动上传最近一次导出", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "按「记账本导出/YYYY年/MM月/」归档，网盘里可直接打开",
+                        when {
+                            exportName == null -> "还没有导出账单，先在「导出账单」里导一次"
+                            else -> "最近导出：${exportLabel.ifBlank { "账单" }} · ${formatFileSize(exportSize)} · ${formatClock(exportAt)}"
+                        },
                         fontSize = 11.sp,
                         color = Slate
                     )
@@ -1013,14 +1070,33 @@ private fun ProCloudCard(
             }
 
             Spacer(Modifier.height(8.dp))
+            Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
+
+            // 从网盘恢复
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("从 Google Drive 恢复数据", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        if (!signedIn) "需先登录 Google 账号"
+                        else "换机 / 重装时下载云端最新备份，下载后需确认才写入",
+                        fontSize = 11.sp,
+                        color = Slate
+                    )
+                }
+                Spacer(Modifier.size(8.dp))
+                GlassPillButton(text = "恢复", onClick = onRestoreFromDrive)
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("模拟已付费 Pro（测试开关）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
+                    Text("模拟已买断（终身版）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        if (!signedIn) "需先登录 Google 账号并授权 Drive"
-                        else "仅本地生效，正式版接入 Google Play 一次性买断",
+                        "仅本地生效，正式版接入 Google Play 一次性买断",
                         fontSize = 11.sp,
                         color = Slate
                     )
@@ -1030,24 +1106,6 @@ private fun ProCloudCard(
                     onCheckedChange = { onSetProUnlocked(it) },
                     colors = SwitchDefaults.colors(checkedTrackColor = Mint)
                 )
-            }
-
-            if (!proUnlocked) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "上传网盘可免费试用 $trialLimit 次，已用 $trialUsed 次",
-                    fontSize = 11.sp,
-                    color = Slate
-                )
-                Spacer(Modifier.height(2.dp))
-                TextButton(onClick = onShowProUpsell, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text(
-                        if (trialsLeft == 0) "试用已用完，升级 Pro 继续上传" else "查看 Pro 权益",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Blue
-                    )
-                }
             }
         }
     }

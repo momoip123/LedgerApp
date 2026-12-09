@@ -101,4 +101,10 @@ class TransactionRepository(private val dao: TransactionDao) {
     suspend fun clearAll() = dao.clearAll()
 
     suspend fun isEmpty(): Boolean = dao.count() == 0
+
+    /** 云端恢复：整体替换本地账本（先清空再分批写入，避免中途多次刷新） */
+    suspend fun replaceAll(items: List<TransactionEntity>) {
+        dao.clearAll()
+        dao.insertAllChunked(items)
+    }
 }

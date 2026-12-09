@@ -67,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ledger.app.data.model.TransactionType
 import com.ledger.app.ui.LedgerViewModel
+import com.ledger.app.ui.RestorePreview
 import com.ledger.app.ui.i18n.I18n
 import com.ledger.app.ui.components.BottomBar
 import com.ledger.app.ui.components.BottomTab
@@ -105,6 +106,9 @@ class MainActivity : ComponentActivity() {
                 // Google 登录弹层打开时隐藏底部导航，避免弹层与底栏叠在一起遮住按钮
                 var signingIn by remember { mutableStateOf(false) }
                 var pendingExportFormat by rememberSaveable { mutableStateOf(0) }
+                var pendingExportLabel by rememberSaveable { mutableStateOf("") }
+                // 云端恢复预览：下载完成后先弹确认，确认才写库
+                var restorePreview by remember { mutableStateOf<RestorePreview?>(null) }
                 var pendingExportStart by rememberSaveable { mutableStateOf(0L) }
                 var pendingExportEnd by rememberSaveable { mutableStateOf(0L) }
                 // 汇率接口保存后的刷新状态：先弹「正在刷新」，成功后提示已更新
@@ -139,17 +143,35 @@ class MainActivity : ComponentActivity() {
                 ) { uri: Uri? ->
                     if (uri != null) {
                         val exportFormat = pendingExportFormat
+                        val exportLabel = pendingExportLabel
                         viewModel.exportBills(uri, exportFormat, pendingExportStart, pendingExportEnd) { ok ->
                             val label = when (exportFormat) { 1 -> "Excel"; 2 -> "PDF"; else -> "CSV" }
                             Toast.makeText(context, I18n.tr(if (ok) "账单已导出为 $label" else "导出失败"), Toast.LENGTH_SHORT).show()
                             if (ok) {
-                                // 记住这次导出的文件；想上云时到「我的 → 记账本 Pro」点「上传」
-                                viewModel.rememberExportedFile(uri, exportFormat)
-                                Toast.makeText(
-                                    context,
-                                    I18n.tr("已导出，可在「我的 → 记账本 Pro」手动上传到网盘"),
-                                    Toast.LENGTH_LONG
-                                ).show()
+                                // 本地导出成功才扣 1 次；记下文件供自动/手动上传
+                                viewModel.rememberExportedFile(uri, exportFormat, exportLabel)
+                                viewModel.noteLocalExportSuccess()
+                                if (viewModel.state.value.autoUploadExport) {
+                                    viewModel.uploadPendingExport(
+                                        auto = true,
+                                        onConsent = requestDrive,
+                                        onNeedPro = { proUpsellVisible = true }
+                                    ) { uploaded, name ->
+                                        if (uploaded && name != null) {
+                                            Toast.makeText(
+                                                context,
+                                                I18n.tr("已自动上传到网盘：%s").format(name),
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        I18n.tr("已导出，可在「我的 → 记账本 Pro」手动上传到网盘"),
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
                             }
                         }
                     }
@@ -244,7 +266,7 @@ class MainActivity : ComponentActivity() {
                         shape = RoundedCornerShape(24.dp),
                         title = {
                             Text(
-                                I18n.tr("Pro 专享功能"),
+                                I18n.tr("一次性买断解锁"),
                                 color = com.ledger.app.ui.theme.Navy,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 17.sp
@@ -252,7 +274,7 @@ class MainActivity : ComponentActivity() {
                         },
                         text = {
                             Text(
-                                I18n.tr("「导出后自动上传到 Google Drive」是 Pro 功能。开通后每次导出都会按「记账本导出/YYYY年/MM月/账单_日期_时间」自动存到网盘。"),
+                                I18n.tr("本地导出免费 5 次、网盘上传免费 1 次已经用完。一次性买断终身版后，本地导出、自动/手动上传网盘、从网盘恢复数据都不限次数。"),
                                 fontSize = 13.sp,
                                 color = com.ledger.app.ui.theme.Slate,
                                 lineHeight = 20.sp
@@ -269,6 +291,78 @@ class MainActivity : ComponentActivity() {
                         dismissButton = {
                             TextButton(onClick = { proUpsellVisible = false }) {
                                 Text(I18n.tr("关闭"), color = com.ledger.app.ui.theme.Slate)
+                            }
+                        }
+                    )
+                }
+
+                restorePreview?.let { preview ->
+                    AlertDialog(
+                        onDismissRequest = { restorePreview = null },
+                        containerColor = com.ledger.app.ui.theme.LedgerGlass.dialogSurface,
+                        shape = RoundedCornerShape(24.dp),
+                        title = {
+                            Text(
+                                I18n.tr("确认从云端恢复"),
+                                color = com.ledger.app.ui.theme.Navy,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp
+                            )
+                        },
+                        text = {
+                            Column {
+                                Text(
+                                    I18n.tr("备份时间：%s").format(
+                                        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+                                            .format(Date(preview.backupAt))
+                                    ),
+                                    fontSize = 13.sp,
+                                    color = com.ledger.app.ui.theme.Navy
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    I18n.tr("包含 %1\$d 笔账单、%2\$d 个自定义货币").format(
+                                        preview.transactionCount,
+                                        preview.currencyCount
+                                    ),
+                                    fontSize = 13.sp,
+                                    color = com.ledger.app.ui.theme.Slate
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    I18n.tr("恢复将覆盖当前本地账本数据，且无法撤销。确定继续吗？"),
+                                    fontSize = 12.sp,
+                                    color = Color(0xFFE86A6A),
+                                    lineHeight = 18.sp
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val target = preview
+                                restorePreview = null
+                                viewModel.applyRestore(target) { ok, count, message ->
+                                    if (ok) {
+                                        Toast.makeText(
+                                            context,
+                                            I18n.tr("已恢复 %d 笔账单").format(count),
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            I18n.tr("恢复失败，详情见弹窗"),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }) {
+                                Text(I18n.tr("确认恢复"), color = Color(0xFFE86A6A))
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { restorePreview = null }) {
+                                Text(I18n.tr("取消"), color = com.ledger.app.ui.theme.Slate)
                             }
                         }
                     )
@@ -372,15 +466,32 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     onOpenCurrency = { tab = BottomTab.CURRENCY },
                                     onScrolledChange = { contentScrolled = it },
-                                    onExport = { format, startMillis, endMillis ->
-                                        // 本地导出不再受次数限制，任何人（含未登录）都能导出
-                                        pendingExportFormat = format
-                                        pendingExportStart = startMillis
-                                        pendingExportEnd = endMillis
-                                        val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
-                                        exportLauncher.launch("账单-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
+                                    onExport = { format, startMillis, endMillis, label ->
+                                        // 未买断时本地导出一共 5 次（周/月/年/自定义共用一个池）
+                                        if (viewModel.requestLocalExport(onNeedPro = { proUpsellVisible = true })) {
+                                            pendingExportFormat = format
+                                            pendingExportLabel = label
+                                            pendingExportStart = startMillis
+                                            pendingExportEnd = endMillis
+                                            val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
+                                            exportLauncher.launch("账单_${label}-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
+                                        }
                                     },
                                     onSetProUnlocked = viewModel::setProUnlocked,
+                                    onSetAutoUpload = { enabled ->
+                                        viewModel.setAutoUploadExport(enabled) { proUpsellVisible = true }
+                                    },
+                                    onRestoreFromDrive = {
+                                        viewModel.fetchBackupForRestore(
+                                            onConsent = requestDrive,
+                                            onNeedPro = { proUpsellVisible = true }
+                                        ) { preview, error ->
+                                            if (preview != null) restorePreview = preview
+                                            else if (error != null) {
+                                                Toast.makeText(context, I18n.tr("读取云端备份失败，详情见弹窗"), Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
                                     onUploadLastExport = {
                                         viewModel.uploadLastExport(
                                             onConsent = requestDrive,

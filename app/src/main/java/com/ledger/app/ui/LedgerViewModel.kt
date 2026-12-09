@@ -73,14 +73,20 @@ data class LedgerState(
     val googleEmail: String = "",
     val googleName: String = "",
     val googleAvatar: String = "",
-    /** Pro 权益是否解锁（当前由本地测试开关模拟，后续接 Google Play 买断） */
+    /** 买断（终身版）是否已解锁（当前由本地测试开关模拟，后续接 Google Play 买断） */
     val proUnlocked: Boolean = false,
+    /** 本地导出已用次数（上限 LOCAL_EXPORT_LIMIT，买断后不限制） */
+    val localExportUsed: Int = 0,
+    /** 网盘上传已用次数（上限 DRIVE_UPLOAD_LIMIT，买断后不限制） */
+    val driveUploadUsed: Int = 0,
+    /** 导出后自动上传网盘开关 */
+    val autoUploadExport: Boolean = false,
+    /** 最近一次导出的时间范围描述，如「月度」 */
+    val lastExportLabel: String = "",
     /** 最近一次本地导出的文件名（用于手动上传到网盘），null 表示还没导出过 */
     val lastExportName: String? = null,
     val lastExportSize: Long = 0L,
     val lastExportAt: Long = 0L,
-    /** 未付费用户已用掉的试用次数 */
-    val proTrialUsed: Int = 0,
     /** 最近一次备份成功时间（毫秒），0 表示从未备份 */
     val lastBackupAt: Long = 0L,
     /** Drive 访问是否已就绪（拿到过访问令牌） */
@@ -100,8 +106,19 @@ data class LedgerState(
 
 private const val TOKEN_TTL_MS = 50 * 60 * 1000L
 
-/** 未付费用户可试用「自动上传网盘」的次数 */
-const val PRO_TRIAL_LIMIT = 5
+/** 未买断用户本地导出的免费次数上限（所有时间范围共用这一个池） */
+const val LOCAL_EXPORT_LIMIT = 5
+
+/** 未买断用户网盘上传（自动 + 手动合计）的免费次数上限 */
+const val DRIVE_UPLOAD_LIMIT = 1
+
+/** 从云端恢复备份后交给界面确认的预览信息 */
+data class RestorePreview(
+    val backupAt: Long,
+    val transactionCount: Int,
+    val currencyCount: Int,
+    val payload: String
+)
 
 class LedgerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -170,24 +187,36 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private data class DriveUi(
         val lastBackupAt: Long = 0L,
         val proUnlocked: Boolean = false,
-        val trialUsed: Int = 0,
+        val localExportUsed: Int = 0,
+        val driveUploadUsed: Int = 0,
+        val autoUpload: Boolean = false,
         val ready: Boolean = false,
         val syncing: Boolean = false,
         val exportName: String? = null,
         val exportSize: Long = 0L,
-        val exportAt: Long = 0L
+        val exportAt: Long = 0L,
+        val exportLabel: String = ""
     )
 
     private val driveReadyFlow = MutableStateFlow(false)
     private val driveSyncingFlow = MutableStateFlow(false)
 
+    private data class QuotaUi(
+        val pro: Boolean,
+        val localUsed: Int,
+        val uploadUsed: Int,
+        val autoUpload: Boolean
+    )
+
     private val proFlow = combine(
         settings.proUnlocked,
-        settings.proTrialUsed
-    ) { pro, trial -> pro to trial }
+        settings.localExportUsed,
+        settings.driveUploadUsed,
+        settings.autoUploadExport
+    ) { pro, local, upload, auto -> QuotaUi(pro, local, upload, auto) }
 
     /** 最近一次本地导出的文件信息（用于手动上传），名称/大小/时间 + 缓存文件 */
-    private data class PendingExport(val name: String, val size: Long, val at: Long)
+    private data class PendingExport(val name: String, val size: Long, val at: Long, val label: String, val ext: String)
     private val pendingExportFlow = MutableStateFlow<PendingExport?>(null)
 
     private val driveUiFlow = combine(
@@ -199,13 +228,16 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     ) { at, pro, pending, ready, syncing ->
         DriveUi(
             lastBackupAt = at,
-            proUnlocked = pro.first,
-            trialUsed = pro.second,
+            proUnlocked = pro.pro,
+            localExportUsed = pro.localUsed,
+            driveUploadUsed = pro.uploadUsed,
+            autoUpload = pro.autoUpload,
             ready = ready,
             syncing = syncing,
             exportName = pending?.name,
             exportSize = pending?.size ?: 0L,
-            exportAt = pending?.at ?: 0L
+            exportAt = pending?.at ?: 0L,
+            exportLabel = pending?.label ?: ""
         )
     }
 
@@ -283,7 +315,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             googleName = settings.googleName,
             googleAvatar = settings.googleAvatar,
             proUnlocked = drive.proUnlocked,
-            proTrialUsed = drive.trialUsed,
+            localExportUsed = drive.localExportUsed,
+            driveUploadUsed = drive.driveUploadUsed,
+            autoUploadExport = drive.autoUpload,
+            lastExportLabel = drive.exportLabel,
             lastExportName = drive.exportName,
             lastExportSize = drive.exportSize,
             lastExportAt = drive.exportAt,
@@ -601,6 +636,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 val token = acquireToken(onConsent) ?: return@launch onDone(false, null)
+                // 拿到令牌后顺手把本地/云端计数按 max 合并一次，防止重装或换机丢计数
+                mergeQuotaWithCloud(token)
                 onDone(token.isNotBlank(), null)
             } catch (t: Throwable) {
                 // 启动阶段静默处理：未授权/离线是正常情况，不弹窗打扰
@@ -610,14 +647,80 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // ---------- Pro 权益（本地测试开关，后续替换成 Google Play 买断） ----------
+    // ---------- 买断权益 / 免费额度（本地测试开关，后续替换成 Google Play 买断） ----------
 
     fun setProUnlocked(value: Boolean) {
         viewModelScope.launch { settings.setProUnlocked(value) }
     }
 
-    /** 记录刚导出的文件：拷一份到缓存目录，等用户手动点「上传到网盘」 */
-    fun rememberExportedFile(uri: Uri, format: Int) {
+    /** 打开「导出后自动上传」：买断后直接开；未买断且 1 次体验已用完则弹买断引导 */
+    fun setAutoUploadExport(value: Boolean, onNeedPro: () -> Unit = {}) {
+        val snapshot = state.value
+        if (value && !snapshot.proUnlocked && snapshot.driveUploadUsed >= DRIVE_UPLOAD_LIMIT) {
+            onNeedPro()
+            return
+        }
+        viewModelScope.launch { settings.setAutoUploadExport(value) }
+    }
+
+    /** 本地导出前检查额度；返回 false 表示已用完，需要弹买断引导 */
+    fun requestLocalExport(onNeedPro: () -> Unit = {}): Boolean {
+        val snapshot = state.value
+        if (snapshot.proUnlocked || snapshot.localExportUsed < LOCAL_EXPORT_LIMIT) return true
+        onNeedPro()
+        return false
+    }
+
+    /** 本地导出成功后调用：未买断才计数，并同步回云端计数池 */
+    fun noteLocalExportSuccess() {
+        val snapshot = state.value
+        if (snapshot.proUnlocked) return
+        val next = (snapshot.localExportUsed + 1).coerceAtMost(LOCAL_EXPORT_LIMIT)
+        if (next == snapshot.localExportUsed) return
+        viewModelScope.launch {
+            settings.setLocalExportUsed(next)
+            pushQuotaToCloud(next, snapshot.driveUploadUsed)
+        }
+    }
+
+    /** 网盘上传成功后调用：未买断才计数 */
+    private suspend fun noteDriveUploadSuccess() {
+        val snapshot = state.value
+        if (snapshot.proUnlocked) return
+        val next = (snapshot.driveUploadUsed + 1).coerceAtMost(DRIVE_UPLOAD_LIMIT)
+        settings.setDriveUploadUsed(next)
+        pushQuotaToCloud(snapshot.localExportUsed, next)
+    }
+
+    /**
+     * 计数同步：本地与云端各存一份，取 max 作为真实值，再回写两边。
+     * 云端读失败按「云端没有计数」处理，写失败只记日志（下次再补），不打断导出/上传。
+     */
+    private suspend fun mergeQuotaWithCloud(token: String) {
+        val local = state.value
+        val cloud = runCatching { driveRepo.readQuota(token) }.getOrNull()
+        val mergedLocal = maxOf(local.localExportUsed, cloud?.localExportUsed ?: 0)
+        val mergedUpload = maxOf(local.driveUploadUsed, cloud?.driveUploadUsed ?: 0)
+        if (mergedLocal != local.localExportUsed) settings.setLocalExportUsed(mergedLocal)
+        if (mergedUpload != local.driveUploadUsed) settings.setDriveUploadUsed(mergedUpload)
+        if (cloud == null || mergedLocal != cloud.localExportUsed || mergedUpload != cloud.driveUploadUsed) {
+            runCatching { driveRepo.writeQuota(token, DriveRepository.ExportQuota(mergedLocal, mergedUpload)) }
+                .onFailure { android.util.Log.w("LedgerDrive", "quota write failed: " + it.message) }
+        }
+    }
+
+    private suspend fun pushQuotaToCloud(localUsed: Int, uploadUsed: Int) {
+        val token = validToken() ?: return
+        runCatching {
+            driveRepo.writeQuota(token, DriveRepository.ExportQuota(localUsed, uploadUsed))
+        }.onFailure { android.util.Log.w("LedgerDrive", "quota write failed: " + it.message) }
+    }
+
+    /**
+     * 记录刚导出的文件：拷一份到缓存目录，等自动上传或用户手动点「上传到网盘」。
+     * @param label 时间维度描述，如「月度」「年度」「自定义」
+     */
+    fun rememberExportedFile(uri: Uri, format: Int, label: String = "") {
         viewModelScope.launch {
             val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
             val name = "账单_${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.CHINA).format(Date())}.$ext"
@@ -631,20 +734,22 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     target.length()
                 } ?: 0L
                 if (size <= 0L) throw IllegalStateException("导出文件为空")
-                pendingExportFlow.value = PendingExport(name, size, System.currentTimeMillis())
+                pendingExportFlow.value = PendingExport(name, size, System.currentTimeMillis(), label, ext)
             } catch (t: Throwable) {
-                // 缓存失败不影响本地导出结果，只是暂时不能手动上传
+                // 缓存失败不影响本地导出结果，只是暂时不能上传
                 android.util.Log.w("LedgerDrive", "cache export failed: " + describeError(t, "缓存导出文件"))
             }
         }
     }
 
     /**
-     * 手动上传最近一次导出的账单到 Drive 可见目录
-     * 「账本导出/YYYY年/MM月/账单_yyyy-MM-dd_HHmmss.ext」。
-     * 未付费用户消耗一次试用（共 5 次），用完则回调 onNeedPro 弹升级引导。
+     * 把最近一次导出的账单上传到 Drive 可见目录「记账本导出/YYYY年/MM月/账单_维度_日期_时间.ext」。
+     * - 自动（导出后）与手动（点按钮）共用同一个 1 次免费额度；
+     * - 买断后不限次数；
+     * - 成功才计数，取消/失败都不扣次。
      */
-    fun uploadLastExport(
+    fun uploadPendingExport(
+        auto: Boolean,
         onConsent: (IntentSender) -> Unit = {},
         onNeedPro: () -> Unit = {},
         onDone: (Boolean, String?) -> Unit = { _, _ -> }
@@ -652,16 +757,17 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val snapshot = state.value
         val pending = pendingExportFlow.value
         if (pending == null) {
-            onDone(false, "还没有导出过账单，请先在「导出账单」里导出一次")
+            if (!auto) onDone(false, "还没有导出过账单，请先导出一次")
             return
         }
-        if (!snapshot.proUnlocked && snapshot.proTrialUsed >= PRO_TRIAL_LIMIT) {
+        if (!snapshot.proUnlocked && snapshot.driveUploadUsed >= DRIVE_UPLOAD_LIMIT) {
+            // 免费额度用完：本地导出已经完成，这里只引导买断，不静默上传
             onNeedPro()
             onDone(false, null)
             return
         }
         if (driveSyncingFlow.value) {
-            onDone(false, "正在上传，请稍候")
+            if (!auto) onDone(false, "正在上传，请稍候")
             return
         }
         driveSyncingFlow.value = true
@@ -681,23 +787,22 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 if (token == null) {
                     driveSyncingFlow.value = false
-                    if (consentRequested) {
-                        pendingAfterConsent = { uploadLastExport(onConsent, onNeedPro, onDone) }
-                    } else {
-                        throw IllegalStateException("没有拿到 Drive 访问令牌")
+                    if (consentRequested && !auto) {
+                        pendingAfterConsent = { uploadPendingExport(false, onConsent, onNeedPro, onDone) }
                     }
                     return@launch
                 }
 
                 stage = "读取缓存的导出文件（${pending.name}）"
                 val bytes = withContext(Dispatchers.IO) {
-                    val ext = pending.name.substringAfterLast('.', "csv")
-                    val file = java.io.File(getApplication<Application>().cacheDir, "last_export.$ext")
+                    val file = java.io.File(getApplication<Application>().cacheDir, "last_export.${pending.ext}")
                     if (file.exists()) file.readBytes() else null
                 } ?: throw IllegalStateException("找不到刚导出的文件，请重新导出后再上传")
 
                 val now = Calendar.getInstance()
-                val fileName = "账单_${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.CHINA).format(Date())}.${pending.name.substringAfterLast('.', "csv")}"
+                val label = pending.label.takeIf { it.isNotBlank() }?.let { "_$it" } ?: ""
+                val fileName = "账单$label" +
+                    "_${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.CHINA).format(Date())}.${pending.ext}"
 
                 stage = "创建 Drive 文件夹（${DriveRepository.ROOT_FOLDER}）"
                 val folderId = driveRepo.ensureExportFolder(
@@ -709,10 +814,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 stage = "上传到 Drive（$fileName）"
                 driveRepo.uploadExportFile(token, folderId, fileName, bytes)
 
-                // 未付费用户：成功一次消耗一次试用额度
-                if (!snapshot.proUnlocked) {
-                    settings.setProTrialUsed(snapshot.proTrialUsed + 1)
-                }
+                noteDriveUploadSuccess()
                 driveSyncingFlow.value = false
                 onDone(true, fileName)
             } catch (t: Throwable) {
@@ -720,6 +822,126 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 val detail = describeError(t, stage)
                 driveErrorFlow.value = detail
                 onDone(false, detail)
+            }
+        }
+    }
+
+    /** 手动补传入口（导出历史 / Pro 卡上的按钮） */
+    fun uploadLastExport(
+        onConsent: (IntentSender) -> Unit = {},
+        onNeedPro: () -> Unit = {},
+        onDone: (Boolean, String?) -> Unit = { _, _ -> }
+    ) = uploadPendingExport(false, onConsent, onNeedPro, onDone)
+
+    // ---------- Pro：从 Google Drive 恢复 ----------
+
+    /** 下载 appDataFolder 里最新的 ledger_backup.json 并解析成预览；未买断直接弹引导 */
+    fun fetchBackupForRestore(
+        onConsent: (IntentSender) -> Unit = {},
+        onNeedPro: () -> Unit = {},
+        onResult: (RestorePreview?, String?) -> Unit = { _, _ -> }
+    ) {
+        val snapshot = state.value
+        if (!snapshot.proUnlocked) {
+            onNeedPro()
+            onResult(null, null)
+            return
+        }
+        viewModelScope.launch {
+            var stage = "准备恢复"
+            try {
+                stage = "检查 Google 账号"
+                if (settings.googleEmail.first().isBlank()) {
+                    throw IllegalStateException("请先登录 Google 账号")
+                }
+                stage = "获取 Drive 访问令牌"
+                var consentRequested = false
+                val token = acquireToken {
+                    consentRequested = true
+                    onConsent(it)
+                }
+                if (token == null) {
+                    if (consentRequested) {
+                        pendingAfterConsent = { fetchBackupForRestore(onConsent, onNeedPro, onResult) }
+                    }
+                    return@launch
+                }
+
+                stage = "下载云端备份"
+                val found = driveRepo.downloadLatestBackup(token)
+                    ?: throw NoSuchElementException("云端还没有备份，请先在有数据的手机上执行一次「账本备份」")
+                val payload = found.second
+                val json = org.json.JSONObject(payload)
+                val count = json.optInt("count", json.optJSONArray("transactions")?.length() ?: 0)
+                val currencies = json.optJSONArray("customCurrencies")?.length() ?: 0
+                onResult(RestorePreview(found.first, count, currencies, payload), null)
+            } catch (t: Throwable) {
+                val detail = describeError(t, stage)
+                driveErrorFlow.value = detail
+                onResult(null, detail)
+            }
+        }
+    }
+
+    /** 用户确认后把备份写入本地：覆盖当前账本并刷新统计、账户与备份状态 */
+    fun applyRestore(preview: RestorePreview, onDone: (Boolean, Int, String?) -> Unit = { _, _, _ -> }) {
+        viewModelScope.launch {
+            var stage = "解析备份"
+            try {
+                val json = org.json.JSONObject(preview.payload)
+                val array = json.optJSONArray("transactions")
+                    ?: throw IllegalStateException("备份里没有 transactions 字段")
+                val items = ArrayList<TransactionEntity>(array.length())
+                for (i in 0 until array.length()) {
+                    val item = array.getJSONObject(i)
+                    val amountMinor = item.optLong("amountMinor", 0L)
+                    var cnyCents = item.optLong("cnyCents", 0L)
+                    val cnyPerUnit = item.optDouble("cnyPerUnit", 0.0).let { if (it > 0) it else 1.0 }
+                    if (cnyCents <= 0 && amountMinor > 0) {
+                        cnyCents = Math.round(amountMinor / 100.0 * cnyPerUnit * 100.0)
+                    }
+                    items += TransactionEntity(
+                        title = item.optString("title"),
+                        note = item.optString("note"),
+                        amountMinor = amountMinor,
+                        currency = item.optString("currency", "CNY"),
+                        cnyPerUnit = cnyPerUnit,
+                        cnyCents = cnyCents,
+                        type = item.optString("type", "EXPENSE"),
+                        category = item.optString("category", "其他"),
+                        occurredAt = item.optLong("occurredAt", System.currentTimeMillis()),
+                        dualCurrency = item.optBoolean("dualCurrency", false),
+                        quoteCurrency = item.optString("quoteCurrency"),
+                        quoteAmountMinor = item.optLong("quoteAmountMinor", 0L)
+                    )
+                }
+
+                stage = "写入本地账本"
+                withContext(Dispatchers.IO) { transactions.replaceAll(items) }
+
+                stage = "恢复自定义货币"
+                val currencies = json.optJSONArray("customCurrencies")
+                if (currencies != null) {
+                    for (i in 0 until currencies.length()) {
+                        val c = currencies.getJSONObject(i)
+                        val code = c.optString("code")
+                        if (code.isBlank()) continue
+                        currencyRepo.addCustom(
+                            code = code,
+                            symbol = c.optString("symbol"),
+                            name = c.optString("name"),
+                            cnyPerUnit = c.optDouble("cnyPerUnit", 0.0)
+                        )
+                    }
+                }
+
+                stage = "刷新备份状态"
+                settings.setLastBackupAt(preview.backupAt)
+                withContext(Dispatchers.Main) { onDone(true, items.size, null) }
+            } catch (t: Throwable) {
+                val detail = describeError(t, stage)
+                driveErrorFlow.value = detail
+                onDone(false, 0, detail)
             }
         }
     }

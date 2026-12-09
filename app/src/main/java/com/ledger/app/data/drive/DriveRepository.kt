@@ -36,6 +36,9 @@ class DriveRepository {
 
     data class RemoteFile(val id: String, val modifiedTime: Long)
 
+    /** appDataFolder 里的计数池：本地导出次数 + 网盘上传次数 */
+    data class ExportQuota(val localExportUsed: Int = 0, val driveUploadUsed: Int = 0)
+
     // ---------- 基础请求 ----------
 
     private fun requireToken(token: String?): String {
@@ -240,6 +243,51 @@ class DriveRepository {
         }.toString()
     }
 
+    // ---------- appDataFolder：计数池 export_quota.json ----------
+
+    fun parseQuota(raw: String): ExportQuota? = runCatching {
+        val json = JSONObject(raw)
+        ExportQuota(
+            // 旧版本文件里用 used 记录导出次数，沿用过来当作本地导出次数
+            localExportUsed = json.optInt("localExportUsed", json.optInt("used", 0)).coerceAtLeast(0),
+            driveUploadUsed = json.optInt("driveUploadUsed", 0).coerceAtLeast(0)
+        )
+    }.getOrNull()
+
+    /** 读云端计数；文件不存在或内容损坏时返回 null（视为云端还没有计数） */
+    suspend fun readQuota(token: String): ExportQuota? = withContext(Dispatchers.IO) {
+        val file = findFile(token, QUOTA_FILE) ?: return@withContext null
+        val raw = runCatching { download(token, file.id) }.getOrNull() ?: return@withContext null
+        parseQuota(raw)
+    }
+
+    /** 把合并后的计数写回 appDataFolder（覆盖同一个文件，不新建） */
+    suspend fun writeQuota(token: String, quota: ExportQuota) = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("schema", 1)
+            put("app", APP_DISPLAY_NAME)
+            put("appPackage", APP_PACKAGE)
+            put("localExportUsed", quota.localExportUsed)
+            put("driveUploadUsed", quota.driveUploadUsed)
+            put("updatedAt", System.currentTimeMillis())
+        }.toString()
+        val file = findFile(token, QUOTA_FILE)
+        uploadToAppData(token, QUOTA_FILE, payload, file?.id)
+        Unit
+    }
+
+    // ---------- appDataFolder：恢复备份 ----------
+
+    /** 下载最新 ledger_backup.json；没有备份返回 null，内容不是本 App 写的则抛异常 */
+    suspend fun downloadLatestBackup(token: String): Pair<Long, String>? = withContext(Dispatchers.IO) {
+        val file = findFile(token, BACKUP_FILE) ?: return@withContext null
+        val raw = download(token, file.id)
+        if (!isOwnBackup(raw)) {
+            throw IllegalStateException("云端备份不是记账本写的，已中止恢复：${raw.take(80)}")
+        }
+        (file.modifiedTime.takeIf { it > 0 } ?: System.currentTimeMillis()) to raw
+    }
+
     // ---------- 可见目录：Pro 导出文件按年月归档 ----------
 
     /** 找到/创建「记账本导出 / YYYY年 / MM月」，返回 MM月 文件夹 id */
@@ -292,6 +340,7 @@ class DriveRepository {
 
     companion object {
         const val BACKUP_FILE = "ledger_backup.json"
+        const val QUOTA_FILE = "export_quota.json"
         const val ROOT_FOLDER = "记账本导出"
         /** 与 strings.xml 的 app_name 保持一致 */
         const val APP_DISPLAY_NAME = "记账本"

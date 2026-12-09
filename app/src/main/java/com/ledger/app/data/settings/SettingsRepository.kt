@@ -37,7 +37,12 @@ class SettingsRepository(private val context: Context) {
         val googleAvatar = stringPreferencesKey("google_avatar_url")
         val lastBackupAt = longPreferencesKey("drive_last_backup_at")
         val proUnlocked = booleanPreferencesKey("pro_unlocked")
-        val proTrialUsed = intPreferencesKey("pro_trial_used")
+        /** 未买断用户已用掉的本地导出次数（上限 5） */
+        val localExportUsed = intPreferencesKey("quota_local_export_used")
+        /** 未买断用户已用掉的网盘上传次数（上限 1） */
+        val driveUploadUsed = intPreferencesKey("quota_drive_upload_used")
+        /** 导出后是否自动按年月日上传到 Google Drive */
+        val autoUploadExport = booleanPreferencesKey("auto_upload_export")
     }
 
     val darkCard: Flow<Boolean> = context.dataStore.data.map { it[Keys.darkCard] ?: true }
@@ -56,8 +61,12 @@ class SettingsRepository(private val context: Context) {
     val googleAvatar: Flow<String> = context.dataStore.data.map { it[Keys.googleAvatar] ?: "" }
     /** 本地测试开关：模拟已购买 Pro（后续接 Google Play 买断时替换为真实权益校验） */
     val proUnlocked: Flow<Boolean> = context.dataStore.data.map { it[Keys.proUnlocked] ?: false }
-    /** Pro 自动上传的试用次数（未付费用户最多 5 次） */
-    val proTrialUsed: Flow<Int> = context.dataStore.data.map { it[Keys.proTrialUsed] ?: 0 }
+    /** 本地导出已用次数（未买断用户上限 5 次，买断后不限制） */
+    val localExportUsed: Flow<Int> = context.dataStore.data.map { it[Keys.localExportUsed] ?: 0 }
+    /** 网盘上传已用次数（未买断用户上限 1 次，买断后不限制） */
+    val driveUploadUsed: Flow<Int> = context.dataStore.data.map { it[Keys.driveUploadUsed] ?: 0 }
+    /** 导出后自动上传网盘开关（默认关，需手动打开） */
+    val autoUploadExport: Flow<Boolean> = context.dataStore.data.map { it[Keys.autoUploadExport] ?: false }
     /** 最近一次成功备份到 Drive 的时间（毫秒）；0 表示从未备份 */
     val lastBackupAt: Flow<Long> = context.dataStore.data.map { it[Keys.lastBackupAt] ?: 0L }
     val rateApis: Flow<List<RateApiEndpoint>> = context.dataStore.data.map { prefs ->
@@ -90,8 +99,16 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.proUnlocked] = value }
     }
 
-    suspend fun setProTrialUsed(value: Int) {
-        context.dataStore.edit { it[Keys.proTrialUsed] = value.coerceAtLeast(0) }
+    suspend fun setLocalExportUsed(value: Int) {
+        context.dataStore.edit { it[Keys.localExportUsed] = value.coerceAtLeast(0) }
+    }
+
+    suspend fun setDriveUploadUsed(value: Int) {
+        context.dataStore.edit { it[Keys.driveUploadUsed] = value.coerceAtLeast(0) }
+    }
+
+    suspend fun setAutoUploadExport(value: Boolean) {
+        context.dataStore.edit { it[Keys.autoUploadExport] = value }
     }
 
     suspend fun setLastBackupAt(value: Long) {
