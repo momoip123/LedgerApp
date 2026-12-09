@@ -85,7 +85,6 @@ import com.ledger.app.ui.components.TopContentInset
 import com.ledger.app.ui.components.LanguageDialog
 import com.ledger.app.ui.components.DialogSinglePill
 import com.ledger.app.ui.components.DialogActionPills
-import com.ledger.app.data.model.ExportQuota
 import com.ledger.app.data.model.RateApiEndpoint
 import com.ledger.app.ui.i18n.I18n
 import com.ledger.app.ui.theme.LedgerGlass
@@ -117,6 +116,9 @@ fun ProfileScreen(
     onGoogleSignIn: () -> Unit = {},
     onGoogleSignOut: () -> Unit = {},
     onBackupNow: () -> Unit = {},
+    onSetProUnlocked: (Boolean) -> Unit = {},
+    onSetAutoUpload: (Boolean) -> Unit = {},
+    onShowProUpsell: () -> Unit = {},
     onClearAll: () -> Unit = {},
     onSaveRateApis: (List<RateApiEndpoint>) -> Unit = {},
     onTestRateApi: (RateApiEndpoint, (Long?, String?) -> Unit) -> Unit = { _, _ -> },
@@ -151,12 +153,20 @@ fun ProfileScreen(
             email = state.googleEmail,
             name = state.googleName,
             avatarUrl = state.googleAvatar,
-            exportQuota = state.exportQuota,
             lastBackupAt = state.lastBackupAt,
             syncing = state.driveSyncing,
             onSignIn = onGoogleSignIn,
             onSignOut = onGoogleSignOut,
             onBackupNow = onBackupNow
+        )
+
+        ProCloudCard(
+            proUnlocked = state.proUnlocked,
+            autoUpload = state.autoUploadExport,
+            signedIn = state.googleEmail.isNotBlank(),
+            onSetProUnlocked = onSetProUnlocked,
+            onSetAutoUpload = onSetAutoUpload,
+            onShowProUpsell = onShowProUpsell
         )
 
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -852,7 +862,6 @@ private fun GoogleAccountCard(
     email: String,
     name: String,
     avatarUrl: String,
-    exportQuota: ExportQuota,
     lastBackupAt: Long,
     syncing: Boolean,
     onSignIn: () -> Unit,
@@ -915,19 +924,18 @@ private fun GoogleAccountCard(
                 Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
                 Spacer(Modifier.height(10.dp))
 
-                // 云端额度 + 备份状态
+                // 云端备份状态（旧 appDataFolder 备份，保留沿用）
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            if (exportQuota.isPro) "导出额度：Pro 不限次数"
-                            else "导出额度：已用 ${exportQuota.used} / ${exportQuota.limit} 次",
+                            "账本备份（隐藏目录）",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Navy
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            if (lastBackupAt <= 0L) "云端备份：尚未备份"
+                            if (lastBackupAt <= 0L) "尚未备份"
                             else "最近备份：${formatBackupTime(lastBackupAt)}",
                             fontSize = 11.sp,
                             color = Slate
@@ -951,6 +959,96 @@ private fun GoogleAccountCard(
                     primary = true,
                     brandColor = Blue
                 )
+            }
+        }
+    }
+}
+
+/** Pro 权益卡片：模拟付费开关 + 导出自动上传开关 */
+@Composable
+private fun ProCloudCard(
+    proUnlocked: Boolean,
+    autoUpload: Boolean,
+    signedIn: Boolean,
+    onSetProUnlocked: (Boolean) -> Unit,
+    onSetAutoUpload: (Boolean) -> Unit,
+    onShowProUpsell: () -> Unit
+) {
+    LedgerCard {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(Color(0xFFFFF4E5))
+                        .border(1.dp, Color(0xFFFFE0B2), RoundedCornerShape(11.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("P", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE8890C))
+                }
+                Spacer(Modifier.size(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "记账本 Pro",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Navy
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        if (proUnlocked) "已解锁 · 导出后自动上传网盘" else "未解锁 · 本地导出不限次数",
+                        fontSize = 11.sp,
+                        color = Slate
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("导出后自动上传到 Google Drive", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "按「记账本导出/YYYY年/MM月/」归档，网盘里可直接打开",
+                        fontSize = 11.sp,
+                        color = Slate
+                    )
+                }
+                Switch(
+                    checked = proUnlocked && autoUpload,
+                    onCheckedChange = { enabled -> onSetAutoUpload(enabled) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Blue)
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("模拟已付费 Pro（测试开关）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        if (!signedIn) "需先登录 Google 账号并授权 Drive"
+                        else "仅本地生效，正式版接入 Google Play 一次性买断",
+                        fontSize = 11.sp,
+                        color = Slate
+                    )
+                }
+                Switch(
+                    checked = proUnlocked,
+                    onCheckedChange = { onSetProUnlocked(it) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Mint)
+                )
+            }
+
+            if (!proUnlocked) {
+                Spacer(Modifier.height(6.dp))
+                TextButton(onClick = onShowProUpsell, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    Text("查看 Pro 权益", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Blue)
+                }
             }
         }
     }

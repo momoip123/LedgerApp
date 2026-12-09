@@ -11,10 +11,9 @@ import com.ledger.app.LedgerApplication
 import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.data.BillFileIO
 import com.ledger.app.data.auth.GoogleSignInClient
-import com.ledger.app.data.drive.DriveAppDataRepository
+import com.ledger.app.data.drive.DriveRepository
 import com.ledger.app.data.drive.DriveAuthClient
 import com.ledger.app.data.drive.DriveAuthResult
-import com.ledger.app.data.model.ExportQuota
 import com.ledger.app.data.model.Category
 import com.ledger.app.data.model.CurrencyInfo
 import com.ledger.app.data.model.RateApiEndpoint
@@ -77,8 +76,10 @@ data class LedgerState(
     val googleEmail: String = "",
     val googleName: String = "",
     val googleAvatar: String = "",
-    /** Drive 云端免费导出额度，未登录/未同步时为默认值 */
-    val exportQuota: ExportQuota = ExportQuota(),
+    /** Pro 权益是否解锁（当前由本地测试开关模拟，后续接 Google Play 买断） */
+    val proUnlocked: Boolean = false,
+    /** Pro：导出成功后自动上传到 Drive 可见目录（默认开） */
+    val autoUploadExport: Boolean = true,
     /** 最近一次备份成功时间（毫秒），0 表示从未备份 */
     val lastBackupAt: Long = 0L,
     /** Drive 访问是否已就绪（拿到过访问令牌） */
@@ -105,14 +106,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val settings: SettingsRepository = container.settingsRepository
     private val currencyRepo = container.currencyRepository
 
-    // ---------- Google Drive（appDataFolder 隐藏目录） ----------
-    private val driveRepo = DriveAppDataRepository()
+    // ---------- Google Drive ----------
+    private val driveRepo = DriveRepository()
     private var hostActivity: Activity? = null
     @Volatile private var driveToken: String? = null
     @Volatile private var driveTokenAt = 0L
-    /** 额度文件在云端的 id，避免每次都要先查一次 */
-    @Volatile private var quotaFileId: String? = null
-    @Volatile private var lastBackupSnapshot: Int = -1
 
     private data class SettingsSnapshot(
         val darkCard: Boolean,
@@ -180,22 +178,23 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private data class DriveUi(
-        val quota: ExportQuota = ExportQuota(),
         val lastBackupAt: Long = 0L,
+        val proUnlocked: Boolean = false,
+        val autoUpload: Boolean = true,
         val ready: Boolean = false,
         val syncing: Boolean = false
     )
 
-    private val quotaFlow = MutableStateFlow(ExportQuota())
     private val driveReadyFlow = MutableStateFlow(false)
     private val driveSyncingFlow = MutableStateFlow(false)
 
     private val driveUiFlow = combine(
         settings.lastBackupAt,
-        quotaFlow,
+        settings.proUnlocked,
+        settings.autoUploadExport,
         driveReadyFlow,
         driveSyncingFlow
-    ) { at, quota, ready, syncing -> DriveUi(quota, at, ready, syncing) }
+    ) { at, pro, auto, ready, syncing -> DriveUi(at, pro, auto, ready, syncing) }
 
     val state: StateFlow<LedgerState> = combine(
         transactions.transactions,
@@ -273,7 +272,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             googleEmail = settings.googleEmail,
             googleName = settings.googleName,
             googleAvatar = settings.googleAvatar,
-            exportQuota = drive.quota,
+            proUnlocked = drive.proUnlocked,
+            autoUploadExport = drive.autoUpload,
             lastBackupAt = drive.lastBackupAt,
             driveReady = drive.ready,
             driveSyncing = drive.syncing
@@ -460,14 +460,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 settings.setGoogleAccount(account.email, account.displayName, account.avatarUrl)
                 withContext(Dispatchers.Main) { onDone(true, null) }
-                // 登录后静默确认 Drive 是否已授权，已授权则立即同步额度并备份一次
+                // 登录后静默确认 Drive 是否已授权，已授权则立即备份一次
                 runCatching {
                     val token = acquireToken(null)
                     if (token != null) {
-                        refreshQuota()
                         val list = transactions.transactions.first()
                         val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies)
-                        driveRepo.writeBackup(token, payload)?.let { settings.setLastBackupAt(it) }
+                        val at = driveRepo.writeBackup(token, payload)
+                        settings.setLastBackupAt(at)
                     }
                 }.onFailure {
                     android.util.Log.w("LedgerDrive", "postSignIn backup: " + describeError(it, "登录后备份"))
@@ -482,13 +482,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             driveToken = null
             driveReadyFlow.value = false
-            quotaFlow.value = ExportQuota()
             settings.clearGoogleAccount()
             withContext(Dispatchers.Main) { onDone() }
         }
     }
 
-    // ---------- Drive：额度与备份 ----------
+    // ---------- Drive：备份 / Pro 导出上传 ----------
 
     /** 记录当前 Activity，Drive 授权弹窗需要它 */
     fun attachActivity(activity: Activity) {
@@ -496,7 +495,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private val driveErrorFlow = MutableStateFlow<String?>(null)
-    /** 备份/授权链路捕获到的异常详情，界面用弹窗展示，避免闪退 */
+    /** 备份/上传链路捕获到的异常详情，界面用弹窗展示，避免闪退 */
     val driveError: StateFlow<String?> = driveErrorFlow
 
     fun clearDriveError() {
@@ -567,11 +566,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             rememberToken(token)
             viewModelScope.launch {
                 try {
-                    refreshQuota()
                     onDone(true, null)
-                } catch (t: Throwable) {
-                    driveErrorFlow.value = describeError(t, "授权后同步额度")
-                    onDone(false, describeError(t, "授权后同步额度"))
                 } finally {
                     val next = pendingAfterConsent
                     pendingAfterConsent = null
@@ -588,19 +583,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     private var pendingAfterConsent: (() -> Unit)? = null
 
-    private suspend fun refreshQuota() {
-        val token = validToken() ?: throw IllegalStateException("accessToken 已过期或为空")
-        val (quota, fileId) = driveRepo.readQuotaWithFile(token)
-        quotaFileId = fileId
-        quotaFlow.value = quota
-    }
-
-    /** 登录后静默尝试一次：已授权过则立即同步额度 */
+    /** 登录后静默尝试一次：已授权过则提前拿到 token，省得导出时再走授权 */
     fun prepareDrive(onConsent: (IntentSender) -> Unit = {}, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
         viewModelScope.launch {
             try {
                 val token = acquireToken(onConsent) ?: return@launch onDone(false, null)
-                runCatching { refreshQuota() }
                 onDone(token.isNotBlank(), null)
             } catch (t: Throwable) {
                 // 启动阶段静默处理：未授权/离线是正常情况，不弹窗打扰
@@ -610,21 +597,46 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // ---------- Pro 权益（本地测试开关，后续替换成 Google Play 买断） ----------
+
+    fun setProUnlocked(value: Boolean) {
+        viewModelScope.launch { settings.setProUnlocked(value) }
+    }
+
+    /** 开启「导出后自动上传」需要 Pro；未解锁时回调界面弹升级引导 */
+    fun setAutoUploadExport(value: Boolean, onNeedPro: () -> Unit = {}) {
+        if (value && !state.value.proUnlocked) {
+            onNeedPro()
+            return
+        }
+        viewModelScope.launch { settings.setAutoUploadExport(value) }
+    }
+
     /**
-     * 导出前检查额度：未登录 Google 或云端不可用时放行（fail-open，避免离线无法导出）；
-     * 已登录且确认超限时拦截。
+     * 导出成功后调用：Pro 且开启自动上传时，把刚导出的文件上传到
+     * Drive 可见目录「记账本导出/YYYY年/MM月/账单_YYYY-MM-DD_HHmmss.ext」。
+     * 非 Pro 或用户关闭自动上传时直接返回 true，不上传也不报错。
      */
-    fun checkExportQuota(
+    fun uploadExportedBill(
+        uri: Uri,
+        format: Int,
         onConsent: (IntentSender) -> Unit = {},
-        onResult: (allowed: Boolean, reason: String?) -> Unit
+        onDone: (Boolean, String?) -> Unit = { _, _ -> }
     ) {
+        val snapshot = state.value
+        if (!snapshot.proUnlocked || !snapshot.autoUploadExport) {
+            onDone(true, null)
+            return
+        }
         viewModelScope.launch {
+            var stage = "准备上传"
             try {
-                val email = settings.googleEmail.first()
-                if (email.isBlank()) {
-                    onResult(true, null)
-                    return@launch
+                stage = "检查 Google 账号"
+                if (settings.googleEmail.first().isBlank()) {
+                    throw IllegalStateException("请先在「我的」页登录 Google 账号，再使用 Pro 自动上传")
                 }
+
+                stage = "获取 Drive 访问令牌"
                 var consentRequested = false
                 val token = acquireToken {
                     consentRequested = true
@@ -632,58 +644,42 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 if (token == null) {
                     if (consentRequested) {
-                        pendingAfterConsent = {
-                            viewModelScope.launch {
-                                try {
-                                    checkWithToken(onResult)
-                                } catch (t: Throwable) {
-                                    driveErrorFlow.value = describeError(t, "授权后检查额度")
-                                    onResult(true, null)
-                                }
-                            }
-                        }
-                    } else {
-                        onResult(true, null)
+                        // 等用户同意后重试一次同样的上传
+                        pendingAfterConsent = { uploadExportedBill(uri, format, onConsent, onDone) }
+                        return@launch
                     }
-                    return@launch
+                    throw IllegalStateException("没有拿到 Drive 访问令牌")
                 }
-                checkWithToken(onResult)
+
+                stage = "读取刚导出的文件"
+                val bytes = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                } ?: throw IllegalStateException("无法读取刚导出的文件（uri=$uri）")
+                if (bytes.isEmpty()) throw IllegalStateException("导出的文件是空的")
+
+                val now = Calendar.getInstance()
+                val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
+                val fileName = "账单_${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.CHINA).format(Date())}.$ext"
+
+                stage = "创建 Drive 文件夹（${DriveRepository.ROOT_FOLDER}）"
+                val folderId = driveRepo.ensureExportFolder(
+                    token,
+                    now.get(Calendar.YEAR),
+                    now.get(Calendar.MONTH) + 1
+                )
+
+                stage = "上传到 Drive（$fileName）"
+                driveRepo.uploadExportFile(token, folderId, fileName, bytes)
+                onDone(true, fileName)
             } catch (t: Throwable) {
-                // 额度检查失败不阻断导出
-                onResult(true, null)
+                val detail = describeError(t, stage)
+                driveErrorFlow.value = detail
+                onDone(false, detail)
             }
         }
     }
 
-    private suspend fun checkWithToken(onResult: (Boolean, String?) -> Unit) {
-        val token = validToken()
-        if (token == null) {
-            onResult(true, null)
-            return
-        }
-        refreshQuota()
-        val quota = quotaFlow.value
-        onResult(!quota.blocked, if (quota.blocked) "免费导出 ${quota.limit} 次已用完" else null)
-    }
-
-    /** 导出成功后把云端计数 +1 回写（后台静默，失败不打扰用户） */
-    fun onExportSucceeded() {
-        viewModelScope.launch {
-            try {
-                val token = validToken() ?: return@launch
-                if (quotaFlow.value.isPro) return@launch
-                val (quota, fileId) = driveRepo.readQuotaWithFile(token)
-                quotaFileId = fileId
-                val next = quota.copy(used = quota.used + 1)
-                driveRepo.writeQuota(token, next, fileId)
-                quotaFlow.value = next
-                if (fileId.isNullOrBlank()) refreshQuota()
-            } catch (t: Throwable) {
-                // 导出已成功，额度回写失败只记录日志，不弹窗打扰
-                android.util.Log.w("LedgerDrive", "quota writeback failed: " + describeError(t, "导出后回写额度"))
-            }
-        }
-    }
+    // ---------- 账本备份（appDataFolder，旧文件沿用） ----------
 
     /** 手动立即备份（需要授权时由界面弹出）；任何异常都会被捕获并弹窗展示 */
     fun backupNow(
@@ -756,7 +752,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         driveSyncingFlow.value = true
                         val list = transactions.transactions.first()
                         val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies)
-                        val at = driveRepo.writeBackup(token, payload) ?: return@collect
+                        val at = driveRepo.writeBackup(token, payload)
                         settings.setLastBackupAt(at)
                     } catch (t: Throwable) {
                         // 自动备份失败只记录日志，不弹窗打断记账

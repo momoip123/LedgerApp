@@ -107,8 +107,10 @@ class MainActivity : ComponentActivity() {
                 var pendingExportEnd by rememberSaveable { mutableStateOf(0L) }
                 // 汇率接口保存后的刷新状态：先弹「正在刷新」，成功后提示已更新
                 var rateRefreshing by remember { mutableStateOf(false) }
-                // 免费导出额度用尽时弹出的拦截提示
-                var quotaBlockedMessage by remember { mutableStateOf<String?>(null) }
+                // 非 Pro 触发付费功能时弹出的升级引导
+                var proUpsellVisible by remember { mutableStateOf(false) }
+                // 导出后上传结果提示
+                var uploadToast by remember { mutableStateOf<String?>(null) }
                 // Drive 链路里被捕获的异常：以弹窗展示，不再闪退
                 val driveError by viewModel.driveError.collectAsStateWithLifecycle()
                 val clipboard = LocalClipboardManager.current
@@ -134,11 +136,23 @@ class MainActivity : ComponentActivity() {
                     ActivityResultContracts.CreateDocument("*/*")
                 ) { uri: Uri? ->
                     if (uri != null) {
-                        viewModel.exportBills(uri, pendingExportFormat, pendingExportStart, pendingExportEnd) { ok ->
-                            val label = when (pendingExportFormat) { 1 -> "Excel"; 2 -> "PDF"; else -> "CSV" }
+                        val exportFormat = pendingExportFormat
+                        viewModel.exportBills(uri, exportFormat, pendingExportStart, pendingExportEnd) { ok ->
+                            val label = when (exportFormat) { 1 -> "Excel"; 2 -> "PDF"; else -> "CSV" }
                             Toast.makeText(context, I18n.tr(if (ok) "账单已导出为 $label" else "导出失败"), Toast.LENGTH_SHORT).show()
-                            // 导出成功才消耗一次免费额度
-                            if (ok) viewModel.onExportSucceeded()
+                            if (ok) {
+                                // Pro 且开启自动上传：把刚导出的文件传到 Drive 可见目录
+                                viewModel.uploadExportedBill(uri, exportFormat, onConsent = requestDrive) { uploaded, name ->
+                                    if (uploaded && name != null) {
+                                        Toast.makeText(
+                                            context,
+                                            I18n.tr("已上传到网盘：%s").format(name),
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                    // 失败时由 driveError 弹窗展示完整原因，不会静默
+                                }
+                            }
                         }
                     }
                 }
@@ -225,35 +239,38 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                val blocked = quotaBlockedMessage
-                if (blocked != null) {
+                if (proUpsellVisible) {
                     AlertDialog(
-                        onDismissRequest = { quotaBlockedMessage = null },
+                        onDismissRequest = { proUpsellVisible = false },
                         containerColor = com.ledger.app.ui.theme.LedgerGlass.dialogSurface,
                         shape = RoundedCornerShape(24.dp),
                         title = {
                             Text(
-                                I18n.tr("免费导出已用完"),
+                                I18n.tr("Pro 专享功能"),
                                 color = com.ledger.app.ui.theme.Navy,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp
                             )
                         },
                         text = {
                             Text(
-                                blocked,
+                                I18n.tr("「导出后自动上传到 Google Drive」是 Pro 功能。开通后每次导出都会按「记账本导出/YYYY年/MM月/账单_日期_时间」自动存到网盘。"),
                                 fontSize = 13.sp,
                                 color = com.ledger.app.ui.theme.Slate,
                                 lineHeight = 20.sp
                             )
                         },
                         confirmButton = {
-                            TextButton(onClick = { quotaBlockedMessage = null }) {
-                                Text(I18n.tr("知道了"), color = com.ledger.app.ui.theme.Blue)
+                            TextButton(onClick = {
+                                proUpsellVisible = false
+                                Toast.makeText(context, I18n.tr("正式内购接入中，可先在「我的」开启模拟 Pro 测试"), Toast.LENGTH_LONG).show()
+                            }) {
+                                Text(I18n.tr("了解"), color = com.ledger.app.ui.theme.Blue)
                             }
                         },
                         dismissButton = {
-                            TextButton(onClick = { quotaBlockedMessage = null }) {
-                                Text(I18n.tr("稍后升级 Pro"), color = com.ledger.app.ui.theme.Slate)
+                            TextButton(onClick = { proUpsellVisible = false }) {
+                                Text(I18n.tr("关闭"), color = com.ledger.app.ui.theme.Slate)
                             }
                         }
                     )
@@ -358,18 +375,18 @@ class MainActivity : ComponentActivity() {
                                     onOpenCurrency = { tab = BottomTab.CURRENCY },
                                     onScrolledChange = { contentScrolled = it },
                                     onExport = { format, startMillis, endMillis ->
-                                        viewModel.checkExportQuota(onConsent = requestDrive) { allowed, reason ->
-                                            if (!allowed) {
-                                                quotaBlockedMessage = reason ?: I18n.tr("免费导出次数已用完，升级 Pro 可无限导出")
-                                                return@checkExportQuota
-                                            }
-                                            pendingExportFormat = format
-                                            pendingExportStart = startMillis
-                                            pendingExportEnd = endMillis
-                                            val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
-                                            exportLauncher.launch("账单-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
-                                        }
+                                        // 本地导出不再受次数限制，任何人（含未登录）都能导出
+                                        pendingExportFormat = format
+                                        pendingExportStart = startMillis
+                                        pendingExportEnd = endMillis
+                                        val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
+                                        exportLauncher.launch("账单-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
                                     },
+                                    onSetProUnlocked = viewModel::setProUnlocked,
+                                    onSetAutoUpload = { enabled ->
+                                        viewModel.setAutoUploadExport(enabled) { proUpsellVisible = true }
+                                    },
+                                    onShowProUpsell = { proUpsellVisible = true },
                                     onGoogleSignIn = {
                                         viewModel.signInWithGoogle(context) { ok, message ->
                                             val text = if (ok) "Google 账号登录成功" else (message ?: "登录失败")

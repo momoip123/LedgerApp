@@ -10,7 +10,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** 只需要 appDataFolder（应用私有隐藏目录）权限，读不到用户其他任何 Drive 文件 */
+/** 可见目录：只管理本 App 创建的文件（Pro 导出上传用） */
+const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
+/** 隐藏目录：旧账本备份继续沿用 */
 const val DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
 
 sealed interface DriveAuthResult {
@@ -29,7 +31,7 @@ class DriveAuthClient(private val activity: Activity) {
     suspend fun authorize(): DriveAuthResult = try {
         val client = Identity.getAuthorizationClient(activity)
         val request = AuthorizationRequest.builder()
-            .setRequestedScopes(listOf(Scope(DRIVE_APPDATA_SCOPE)))
+            .setRequestedScopes(listOf(Scope(DRIVE_FILE_SCOPE), Scope(DRIVE_APPDATA_SCOPE)))
             .build()
         val result = client.authorize(request).awaitTask()
         when {

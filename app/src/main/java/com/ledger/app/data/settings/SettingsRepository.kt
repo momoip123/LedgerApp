@@ -35,6 +35,8 @@ class SettingsRepository(private val context: Context) {
         val googleName = stringPreferencesKey("google_display_name")
         val googleAvatar = stringPreferencesKey("google_avatar_url")
         val lastBackupAt = longPreferencesKey("drive_last_backup_at")
+        val proUnlocked = booleanPreferencesKey("pro_unlocked")
+        val autoUploadExport = booleanPreferencesKey("auto_upload_export")
     }
 
     val darkCard: Flow<Boolean> = context.dataStore.data.map { it[Keys.darkCard] ?: true }
@@ -51,6 +53,10 @@ class SettingsRepository(private val context: Context) {
     val googleEmail: Flow<String> = context.dataStore.data.map { it[Keys.googleEmail] ?: "" }
     val googleName: Flow<String> = context.dataStore.data.map { it[Keys.googleName] ?: "" }
     val googleAvatar: Flow<String> = context.dataStore.data.map { it[Keys.googleAvatar] ?: "" }
+    /** 本地测试开关：模拟已购买 Pro（后续接 Google Play 买断时替换为真实权益校验） */
+    val proUnlocked: Flow<Boolean> = context.dataStore.data.map { it[Keys.proUnlocked] ?: false }
+    /** Pro 用户导出后是否自动上传到 Drive 可见目录，默认开启 */
+    val autoUploadExport: Flow<Boolean> = context.dataStore.data.map { it[Keys.autoUploadExport] ?: true }
     /** 最近一次成功备份到 Drive 的时间（毫秒）；0 表示从未备份 */
     val lastBackupAt: Flow<Long> = context.dataStore.data.map { it[Keys.lastBackupAt] ?: 0L }
     val rateApis: Flow<List<RateApiEndpoint>> = context.dataStore.data.map { prefs ->
@@ -77,6 +83,14 @@ class SettingsRepository(private val context: Context) {
             it[Keys.googleName] = name
             it[Keys.googleAvatar] = avatar
         }
+    }
+
+    suspend fun setProUnlocked(value: Boolean) {
+        context.dataStore.edit { it[Keys.proUnlocked] = value }
+    }
+
+    suspend fun setAutoUploadExport(value: Boolean) {
+        context.dataStore.edit { it[Keys.autoUploadExport] = value }
     }
 
     suspend fun setLastBackupAt(value: Long) {
