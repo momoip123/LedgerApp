@@ -5,10 +5,8 @@ import com.ledger.app.data.model.CurrencyInfo
 import com.ledger.app.data.model.ExportQuota
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -30,6 +28,8 @@ class DriveAppDataRepository {
         .build()
 
     private val jsonType = "application/json; charset=UTF-8".toMediaType()
+    /** 正文按二进制流提交，避免 Drive 试图把 JSON 当元数据解析 */
+    private val binaryType = "application/octet-stream".toMediaType()
 
     data class RemoteFile(val id: String, val modifiedTime: Long)
 
@@ -60,28 +60,33 @@ class DriveAppDataRepository {
     fun upload(token: String, name: String, content: String, fileId: String?): String {
         return if (fileId.isNullOrBlank()) create(token, name, content) else {
             val url = "https://www.googleapis.com/upload/drive/v3/files/$fileId?uploadType=media"
-            execute(patch(token, url, content.toRequestBody(jsonType)))
+            execute(patch(token, url, content.toRequestBody(binaryType)))
             fileId
         }
     }
 
+    /**
+     * 新建文件改成两步：
+     * 1) POST /drive/v3/files 只写元数据（名字 + parents=appDataFolder）拿到 id；
+     * 2) PATCH /upload/drive/v3/files/{id}?uploadType=media 写正文。
+     * 不用 multipart：OkHttp 4 的 MultipartBody.Part 会拒绝自带 Content-Type 的零件
+     * （IllegalArgumentException: Unexpected header: Content-Type）。
+     */
     private fun create(token: String, name: String, content: String): String {
         val metadata = JSONObject().apply {
             put("name", name)
             put("parents", JSONArray().put("appDataFolder"))
         }.toString()
-        val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
-            .addPart(Headers.headersOf("Content-Type", "application/json; charset=UTF-8"), metadata.toRequestBody(jsonType))
-            .addPart(Headers.headersOf("Content-Type", "application/json; charset=UTF-8"), content.toRequestBody(jsonType))
-            .build()
-        val request = Request.Builder()
-            .url("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name")
+        val createRequest = Request.Builder()
+            .url("https://www.googleapis.com/drive/v3/files?fields=id,name")
             .addHeader("Authorization", "Bearer ${requireToken(token)}")
-            .post(body)
+            .post(metadata.toRequestBody(jsonType))
             .build()
-        val response = execute(request)
+        val response = execute(createRequest)
         val id = JSONObject(response).optString("id")
         if (id.isBlank()) throw IllegalStateException("Drive 创建文件后未返回 file id: ${response.take(300)}")
+        val mediaUrl = "https://www.googleapis.com/upload/drive/v3/files/$id?uploadType=media"
+        execute(patch(token, mediaUrl, content.toRequestBody(binaryType)))
         return id
     }
 
