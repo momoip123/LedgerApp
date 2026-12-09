@@ -92,7 +92,6 @@ class MainActivity : ComponentActivity() {
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 val context = LocalContext.current
                 var tab by rememberSaveable { mutableStateOf(BottomTab.HOME) }
-                var pendingExcel by rememberSaveable { mutableStateOf(false) }
                 var pendingExportFormat by rememberSaveable { mutableStateOf(0) }
                 var pendingExportStart by rememberSaveable { mutableStateOf(0L) }
                 var pendingExportEnd by rememberSaveable { mutableStateOf(0L) }
@@ -116,7 +115,7 @@ class MainActivity : ComponentActivity() {
                 ) { uri: Uri? ->
                     if (uri != null) {
                         Toast.makeText(context, I18n.tr("正在导入账单，请稍候…"), Toast.LENGTH_SHORT).show()
-                        viewModel.importBills(uri, pendingExcel) { count, error ->
+                        viewModel.importBills(uri) { count, error ->
                             if (error != null) {
                                 Toast.makeText(context, I18n.tr(error), Toast.LENGTH_LONG).show()
                             } else {
@@ -242,14 +241,12 @@ class MainActivity : ComponentActivity() {
                                         val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
                                         exportLauncher.launch("账单-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
                                     },
-                                    onImport = { excel ->
-                                        pendingExcel = excel
+                                    onImport = {
                                         importLauncher.launch(
                                             arrayOf(
                                                 "text/csv",
                                                 "text/comma-separated-values",
                                                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                                "application/pdf",
                                                 "application/octet-stream",
                                                 "*/*"
                                             )

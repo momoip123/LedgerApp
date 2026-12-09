@@ -2,7 +2,6 @@ package com.ledger.app
 
 import android.app.Application
 import com.ledger.app.data.local.LedgerDatabase
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.ledger.app.data.repository.CurrencyRepository
 import com.ledger.app.data.repository.TransactionRepository
 import com.ledger.app.data.settings.SettingsRepository
@@ -17,7 +16,6 @@ class LedgerApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        PDFBoxResourceLoader.init(applicationContext)
         container = AppContainer(this)
         // 汇率缓存恢复与刷新统一由 LedgerViewModel 启动，避免 Application 与 ViewModel 并发重复请求。
     }

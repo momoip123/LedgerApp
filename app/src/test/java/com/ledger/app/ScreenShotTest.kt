@@ -571,12 +571,12 @@ class ScreenShotTest {
     }
 
     @Test
-    fun importPdfDialog() {
+    fun importBillDialog() {
         compose.setContent { LedgerTheme { Shell(BottomTab.PROFILE) { ProfileScreen(sampleState(), {}, { _, _, _ -> }, {}) } } }
         compose.waitForIdle()
         compose.onNodeWithText("导入账单").performClick()
         compose.waitForIdle()
-        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/59-import-pdf.png")
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("app/build/outputs/screenshots/59-import-bill.png")
     }
 
 

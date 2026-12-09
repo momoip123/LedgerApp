@@ -445,7 +445,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun importBills(uri: Uri, excel: Boolean, onDone: (Int, String?) -> Unit) {
+    fun importBills(uri: Uri, onDone: (Int, String?) -> Unit) {
         viewModelScope.launch {
             val result = runCatching {
                 // 文件解析、逐行转换和写入全部离开主线程，导入再大的文件也不会让界面无响应
