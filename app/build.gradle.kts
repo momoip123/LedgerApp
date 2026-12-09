@@ -22,10 +22,24 @@ android {
         checkReleaseBuilds = false
     }
 
+    // CI 可选签名：通过环境变量注入仓库外的 .jks（见 .github/workflows/build.yml）
+    // 未配置时保持原来的 debug 签名，本地与云端行为一致。
+    signingConfigs {
+        val ciStorePath = System.getenv("CI_KEYSTORE_PATH")
+        if (!ciStorePath.isNullOrBlank() && File(ciStorePath).exists()) {
+            create("ci") {
+                storeFile = File(ciStorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // 继续使用现有签名，保证旧版本可以直接覆盖安装；构建产物不再带 debuggable。
-            signingConfig = signingConfigs.getByName("debug")
+            // 优先使用 CI 注入的正式签名；没有配置就退回 debug 签名，保证旧版本可以直接覆盖安装。
+            signingConfig = signingConfigs.findByName("ci") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
