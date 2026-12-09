@@ -16,6 +16,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -53,7 +56,11 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -102,6 +109,9 @@ class MainActivity : ComponentActivity() {
                 var rateRefreshing by remember { mutableStateOf(false) }
                 // 免费导出额度用尽时弹出的拦截提示
                 var quotaBlockedMessage by remember { mutableStateOf<String?>(null) }
+                // Drive 链路里被捕获的异常：以弹窗展示，不再闪退
+                val driveError by viewModel.driveError.collectAsStateWithLifecycle()
+                val clipboard = LocalClipboardManager.current
 
                 // Google Drive 首次授权弹窗（系统账号页）
                 val driveConsentLauncher = rememberLauncherForActivityResult(
@@ -156,6 +166,62 @@ class MainActivity : ComponentActivity() {
                         title = { Text(I18n.tr("正在刷新汇率"), color = com.ledger.app.ui.theme.Navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
                         text = { Text(I18n.tr("已保存接口，正在拉取最新汇率…"), fontSize = 13.sp, color = com.ledger.app.ui.theme.Slate, lineHeight = 20.sp) },
                         confirmButton = { }
+                    )
+                }
+
+                if (driveError != null) {
+                    AlertDialog(
+                        onDismissRequest = { viewModel.clearDriveError() },
+                        containerColor = com.ledger.app.ui.theme.LedgerGlass.dialogSurface,
+                        shape = RoundedCornerShape(24.dp),
+                        title = {
+                            Text(
+                                I18n.tr("备份出错了（已拦截，未闪退）"),
+                                color = com.ledger.app.ui.theme.Navy,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp
+                            )
+                        },
+                        text = {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    I18n.tr("异常信息（可复制后发给开发者）："),
+                                    fontSize = 11.sp,
+                                    color = com.ledger.app.ui.theme.Slate
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 300.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFFF4F6FA))
+                                        .padding(12.dp)
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    Text(
+                                        driveError.orEmpty(),
+                                        fontSize = 11.sp,
+                                        lineHeight = 16.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = com.ledger.app.ui.theme.Navy
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                clipboard.setText(AnnotatedString(driveError.orEmpty()))
+                                Toast.makeText(context, I18n.tr("已复制"), Toast.LENGTH_SHORT).show()
+                            }) {
+                                Text(I18n.tr("复制"), color = com.ledger.app.ui.theme.Blue)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { viewModel.clearDriveError() }) {
+                                Text(I18n.tr("关闭"), color = com.ledger.app.ui.theme.Slate)
+                            }
+                        }
                     )
                 }
 
@@ -312,8 +378,12 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onBackupNow = {
                                         viewModel.backupNow(onConsent = requestDrive) { ok, message ->
-                                            val text = if (ok) I18n.tr("已备份到 Google Drive") else (message ?: I18n.tr("备份失败"))
-                                            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                                            if (ok) {
+                                                Toast.makeText(context, I18n.tr("已备份到 Google Drive"), Toast.LENGTH_LONG).show()
+                                            } else if (message != null && message.contains("正在备份")) {
+                                                // 重复点击的轻提示；真实错误由 driveError 弹窗展示
+                                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                            }
                                         }
                                     },
                                     onGoogleSignOut = {

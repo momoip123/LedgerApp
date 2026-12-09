@@ -14,6 +14,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -40,7 +41,7 @@ class DriveAppDataRepository {
             .addQueryParameter("fields", "files(id,name,modifiedTime)")
             .addQueryParameter("pageSize", "1")
             .build()
-        val body = execute(get(token, url.toString())) ?: return null
+        val body = execute(get(token, url.toString()))
         val files = JSONObject(body).optJSONArray("files") ?: return null
         if (files.length() == 0) return null
         val first = files.getJSONObject(0)
@@ -50,20 +51,21 @@ class DriveAppDataRepository {
         )
     }
 
-    fun download(token: String, fileId: String): String? {
+    fun download(token: String, fileId: String): String {
         val url = "https://www.googleapis.com/drive/v3/files/$fileId?alt=media"
         return execute(get(token, url))
     }
 
     /** 没有 fileId 就新建，有就原地更新，返回文件 id */
-    fun upload(token: String, name: String, content: String, fileId: String?): String? {
+    fun upload(token: String, name: String, content: String, fileId: String?): String {
         return if (fileId.isNullOrBlank()) create(token, name, content) else {
             val url = "https://www.googleapis.com/upload/drive/v3/files/$fileId?uploadType=media"
-            execute(patch(token, url, content.toRequestBody(jsonType)))?.let { fileId }
+            execute(patch(token, url, content.toRequestBody(jsonType)))
+            fileId
         }
     }
 
-    private fun create(token: String, name: String, content: String): String? {
+    private fun create(token: String, name: String, content: String): String {
         val metadata = JSONObject().apply {
             put("name", name)
             put("parents", JSONArray().put("appDataFolder"))
@@ -74,31 +76,47 @@ class DriveAppDataRepository {
             .build()
         val request = Request.Builder()
             .url("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name")
-            .addHeader("Authorization", "Bearer $token")
+            .addHeader("Authorization", "Bearer ${requireToken(token)}")
             .post(body)
             .build()
-        val response = execute(request) ?: return null
-        return JSONObject(response).optString("id").ifBlank { null }
+        val response = execute(request)
+        val id = JSONObject(response).optString("id")
+        if (id.isBlank()) throw IllegalStateException("Drive 创建文件后未返回 file id: ${response.take(300)}")
+        return id
+    }
+
+    private fun requireToken(token: String?): String {
+        if (token.isNullOrBlank()) {
+            throw IllegalStateException("Drive accessToken 为空，授权可能已失效")
+        }
+        return token
     }
 
     private fun get(token: String, url: String): Request = Request.Builder()
         .url(url)
-        .addHeader("Authorization", "Bearer $token")
+        .addHeader("Authorization", "Bearer ${requireToken(token)}")
         .get()
         .build()
 
     private fun patch(token: String, url: String, body: okhttp3.RequestBody): Request = Request.Builder()
         .url(url)
-        .addHeader("Authorization", "Bearer $token")
+        .addHeader("Authorization", "Bearer ${requireToken(token)}")
         .patch(body)
         .build()
 
-    private fun execute(request: Request): String? = runCatching {
+    /**
+     * 出错时抛出带 HTTP 状态码和响应体的 IOException，方便界面把真实原因展示出来，
+     * 不再像以前那样吞掉错误只返回 null。
+     */
+    private fun execute(request: Request): String {
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return@use null
-            response.body?.string()
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IOException("HTTP ${response.code} ${response.message} ${request.method} ${request.url}: ${body.take(600)}")
+            }
+            return body
         }
-    }.getOrNull()
+    }
 
     private fun parseTime(raw: String?): Long =
         if (raw.isNullOrBlank()) 0L else runCatching {
@@ -111,8 +129,7 @@ class DriveAppDataRepository {
 
     suspend fun readQuota(token: String): ExportQuota = withContext(Dispatchers.IO) {
         val file = findFile(token, ExportQuota.FILE_NAME) ?: return@withContext ExportQuota()
-        val raw = download(token, file.id)
-        ExportQuota.fromJson(raw)
+        ExportQuota.fromJson(download(token, file.id))
     }
 
     suspend fun readQuotaWithFile(token: String): Pair<ExportQuota, String?> = withContext(Dispatchers.IO) {
@@ -122,12 +139,13 @@ class DriveAppDataRepository {
 
     suspend fun writeQuota(token: String, quota: ExportQuota, fileId: String?): Boolean =
         withContext(Dispatchers.IO) {
-            upload(token, ExportQuota.FILE_NAME, quota.toJson(), fileId) != null
+            upload(token, ExportQuota.FILE_NAME, quota.toJson(), fileId)
+            true
         }
 
     suspend fun writeBackup(token: String, payload: String): Long? = withContext(Dispatchers.IO) {
         val file = findFile(token, BACKUP_FILE)
-        val id = upload(token, BACKUP_FILE, payload, file?.id) ?: return@withContext null
+        upload(token, BACKUP_FILE, payload, file?.id)
         val refreshed = findFile(token, BACKUP_FILE)
         refreshed?.modifiedTime?.takeIf { it > 0 } ?: System.currentTimeMillis()
     }

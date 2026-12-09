@@ -41,8 +41,9 @@ class DriveAuthClient(private val activity: Activity) {
             !result.accessToken.isNullOrBlank() -> DriveAuthResult.Success(result.accessToken!!)
             else -> DriveAuthResult.Failure("Google 未返回访问令牌")
         }
-    } catch (error: Exception) {
-        DriveAuthResult.Failure(error.message ?: error::class.java.simpleName)
+    } catch (error: Throwable) {
+        // 连 NoClassDefFoundError / NPE 都兜住，避免授权链路把 App 带崩
+        DriveAuthResult.Failure("${error.javaClass.name}: ${error.message ?: "(no message)"}")
     }
 }
 

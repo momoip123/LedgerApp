@@ -465,11 +465,17 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 settings.setGoogleAccount(account.email, account.displayName, account.avatarUrl)
                 withContext(Dispatchers.Main) { onDone(true, null) }
-                // 登录后静默确认 Drive 是否已授权，已授权则立即同步额度与备份
-                val token = acquireToken(null)
-                if (token != null) {
-                    runCatching { refreshQuota() }
-                    runCatching { runBackup(token) }
+                // 登录后静默确认 Drive 是否已授权，已授权则立即同步额度并备份一次
+                runCatching {
+                    val token = acquireToken(null)
+                    if (token != null) {
+                        refreshQuota()
+                        val list = transactions.transactions.first()
+                        val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies)
+                        driveRepo.writeBackup(token, payload)?.let { settings.setLastBackupAt(it) }
+                    }
+                }.onFailure {
+                    android.util.Log.w("LedgerDrive", "postSignIn backup: " + describeError(it, "登录后备份"))
                 }
             }.onFailure { error ->
                 withContext(Dispatchers.Main) { onDone(false, googleErrorMessage(error)) }
@@ -494,6 +500,31 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         hostActivity = activity
     }
 
+    private val driveErrorFlow = MutableStateFlow<String?>(null)
+    /** 备份/授权链路捕获到的异常详情，界面用弹窗展示，避免闪退 */
+    val driveError: StateFlow<String?> = driveErrorFlow
+
+    fun clearDriveError() {
+        driveErrorFlow.value = null
+    }
+
+    /** 把异常整理成「阶段 + 完整类名 + message + 第一行堆栈」，同时带上 cause 链 */
+    private fun describeError(t: Throwable, stage: String? = null): String {
+        val lines = mutableListOf<String>()
+        if (stage != null) lines += "阶段：$stage"
+        var current: Throwable? = t
+        var depth = 0
+        while (current != null && depth < 4) {
+            val frame = current.stackTrace.firstOrNull()
+                ?.let { "${it.className}.${it.methodName}(${it.fileName}:${it.lineNumber})" }
+                ?: "(无堆栈信息)"
+            lines += "${current.javaClass.name}: ${current.message ?: "(no message)"}\n  at $frame"
+            current = current.cause
+            depth++
+        }
+        return lines.joinToString("\n")
+    }
+
     private fun validToken(): String? =
         driveToken?.takeIf { System.currentTimeMillis() - driveTokenAt < TOKEN_TTL_MS }
 
@@ -504,13 +535,20 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * 拿访问令牌：已缓存直接返回；需要用户首次同意时把 PendingIntent 交给界面，返回 null。
+     * 拿访问令牌：只使用 AuthorizationClient 返回的 accessToken（没有用旧的
+     * GoogleSignIn.getLastSignedInAccount()，避免那里为 null 时 NPE）。
+     * 需要用户首次同意时把 PendingIntent 交给界面并返回 null。
      */
     private suspend fun acquireToken(onConsent: ((IntentSender) -> Unit)?): String? {
         validToken()?.let { return it }
-        val activity = hostActivity ?: return null
-        return when (val result = DriveAuthClient(activity).authorize()) {
+        val activity = hostActivity
+            ?: throw IllegalStateException("Drive 授权需要 Activity，但当前没有绑定（App 可能刚被系统回收）")
+        val result = DriveAuthClient(activity).authorize()
+        return when (result) {
             is DriveAuthResult.Success -> {
+                if (result.accessToken.isBlank()) {
+                    throw IllegalStateException("Google 返回的 accessToken 为空字符串")
+                }
                 rememberToken(result.accessToken)
                 result.accessToken
             }
@@ -518,39 +556,45 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 onConsent?.invoke(result.intentSender)
                 null
             }
-            is DriveAuthResult.Failure -> {
-                driveReadyFlow.value = false
-                null
-            }
+            is DriveAuthResult.Failure -> throw IllegalStateException("Drive 授权失败：${result.message}")
         }
     }
 
     /** 用户在系统弹窗点「允许」后回传结果 */
     fun onDriveConsentResult(intent: android.content.Intent?, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
-        val activity = hostActivity
-        val result = runCatching {
-            com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(activity!!)
-                .getAuthorizationResultFromIntent(intent!!)
-        }.getOrNull()
-        val token = result?.accessToken
-        if (token.isNullOrBlank()) {
+        try {
+            val activity = hostActivity ?: throw IllegalStateException("hostActivity 为空")
+            if (intent == null) throw IllegalStateException("授权结果 Intent 为空（可能被取消）")
+            val result = com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(activity)
+                .getAuthorizationResultFromIntent(intent)
+            val token = result.accessToken
+            if (token.isNullOrBlank()) throw IllegalStateException("授权结果里没有 accessToken")
+            rememberToken(token)
+            viewModelScope.launch {
+                try {
+                    refreshQuota()
+                    onDone(true, null)
+                } catch (t: Throwable) {
+                    driveErrorFlow.value = describeError(t, "授权后同步额度")
+                    onDone(false, describeError(t, "授权后同步额度"))
+                } finally {
+                    val next = pendingAfterConsent
+                    pendingAfterConsent = null
+                    next?.invoke()
+                }
+            }
+        } catch (t: Throwable) {
             pendingAfterConsent = null
-            onDone(false, "未获得 Google Drive 授权")
-            return
-        }
-        rememberToken(token)
-        viewModelScope.launch {
-            refreshQuota()
-            onDone(true, null)
-            pendingAfterConsent?.invoke()
-            pendingAfterConsent = null
+            val detail = describeError(t, "处理授权结果")
+            driveErrorFlow.value = detail
+            onDone(false, detail)
         }
     }
 
     private var pendingAfterConsent: (() -> Unit)? = null
 
     private suspend fun refreshQuota() {
-        val token = validToken() ?: return
+        val token = validToken() ?: throw IllegalStateException("accessToken 已过期或为空")
         val (quota, fileId) = driveRepo.readQuotaWithFile(token)
         quotaFileId = fileId
         quotaFlow.value = quota
@@ -559,9 +603,15 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     /** 登录后静默尝试一次：已授权过则立即同步额度 */
     fun prepareDrive(onConsent: (IntentSender) -> Unit = {}, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
         viewModelScope.launch {
-            val token = acquireToken(onConsent) ?: return@launch onDone(false, null)
-            runCatching { refreshQuota() }
-            onDone(true, null)
+            try {
+                val token = acquireToken(onConsent) ?: return@launch onDone(false, null)
+                runCatching { refreshQuota() }
+                onDone(token.isNotBlank(), null)
+            } catch (t: Throwable) {
+                // 启动阶段静默处理：未授权/离线是正常情况，不弹窗打扰
+                android.util.Log.w("LedgerDrive", "prepareDrive: " + describeError(t, "启动时准备 Drive"))
+                onDone(false, null)
+            }
         }
     }
 
@@ -574,27 +624,39 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         onResult: (allowed: Boolean, reason: String?) -> Unit
     ) {
         viewModelScope.launch {
-            val email = settings.googleEmail.first()
-            if (email.isBlank()) {
-                onResult(true, null)
-                return@launch
-            }
-            var consentRequested = false
-            val token = acquireToken {
-                consentRequested = true
-                onConsent(it)
-            }
-            if (token == null) {
-                if (consentRequested) {
-                    // 等用户在系统弹窗同意后继续检查
-                    pendingAfterConsent = { viewModelScope.launch { checkWithToken(onResult) } }
-                } else {
-                    // 云端不可用（离线/令牌失效）：放行，保证本地导出不被卡死
+            try {
+                val email = settings.googleEmail.first()
+                if (email.isBlank()) {
                     onResult(true, null)
+                    return@launch
                 }
-                return@launch
+                var consentRequested = false
+                val token = acquireToken {
+                    consentRequested = true
+                    onConsent(it)
+                }
+                if (token == null) {
+                    if (consentRequested) {
+                        pendingAfterConsent = {
+                            viewModelScope.launch {
+                                try {
+                                    checkWithToken(onResult)
+                                } catch (t: Throwable) {
+                                    driveErrorFlow.value = describeError(t, "授权后检查额度")
+                                    onResult(true, null)
+                                }
+                            }
+                        }
+                    } else {
+                        onResult(true, null)
+                    }
+                    return@launch
+                }
+                checkWithToken(onResult)
+            } catch (t: Throwable) {
+                // 额度检查失败不阻断导出
+                onResult(true, null)
             }
-            checkWithToken(onResult)
         }
     }
 
@@ -604,39 +666,31 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             onResult(true, null)
             return
         }
-        val quota = runCatching { refreshQuota() }.let { quotaFlow.value }
+        refreshQuota()
+        val quota = quotaFlow.value
         onResult(!quota.blocked, if (quota.blocked) "免费导出 ${quota.limit} 次已用完" else null)
     }
 
-    /** 导出成功后把云端计数 +1 回写 */
+    /** 导出成功后把云端计数 +1 回写（后台静默，失败不打扰用户） */
     fun onExportSucceeded() {
         viewModelScope.launch {
-            val token = validToken() ?: return@launch
-            val current = quotaFlow.value
-            if (current.isPro) return@launch
-            val (_, fileId) = runCatching { driveRepo.readQuotaWithFile(token) }.getOrElse { return@launch }
-            quotaFileId = fileId
-            val latest = refreshQuotaValue()
-            val next = latest.copy(used = latest.used + 1)
-            if (driveRepo.writeQuota(token, next, fileId)) {
+            try {
+                val token = validToken() ?: return@launch
+                if (quotaFlow.value.isPro) return@launch
+                val (quota, fileId) = driveRepo.readQuotaWithFile(token)
+                quotaFileId = fileId
+                val next = quota.copy(used = quota.used + 1)
+                driveRepo.writeQuota(token, next, fileId)
                 quotaFlow.value = next
-                // 写回后重新查一次 id（首次创建时原先没有文件）
-                if (fileId.isNullOrBlank()) {
-                    runCatching { refreshQuota() }
-                }
+                if (fileId.isNullOrBlank()) refreshQuota()
+            } catch (t: Throwable) {
+                // 记账成功但额度回写失败：不弹窗，只记录
+                driveErrorFlow.value = describeError(t, "导出后回写额度")
             }
         }
     }
 
-    private suspend fun refreshQuotaValue(): ExportQuota {
-        val token = validToken() ?: return quotaFlow.value
-        val (quota, fileId) = runCatching { driveRepo.readQuotaWithFile(token) }.getOrElse { return quotaFlow.value }
-        quotaFileId = fileId
-        quotaFlow.value = quota
-        return quota
-    }
-
-    /** 手动立即备份（需要授权时由界面弹出） */
+    /** 手动立即备份（需要授权时由界面弹出）；任何异常都会被捕获并弹窗展示 */
     fun backupNow(
         onConsent: (IntentSender) -> Unit = {},
         onDone: (Boolean, String?) -> Unit = { _, _ -> }
@@ -645,35 +699,52 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             onDone(false, "正在备份，请稍候")
             return
         }
+        driveSyncingFlow.value = true
         viewModelScope.launch {
-            driveSyncingFlow.value = true
-            var consentRequested = false
-            val token = acquireToken {
-                consentRequested = true
-                onConsent(it)
-            }
-            if (token == null) {
-                driveSyncingFlow.value = false
-                if (consentRequested) {
-                    pendingAfterConsent = { backupNow(onConsent, onDone) }
-                } else {
-                    onDone(false, "需要先登录 Google 账号并授权 Drive")
+            var stage = "准备开始"
+            try {
+                stage = "获取 Drive 访问令牌"
+                var consentRequested = false
+                val token = acquireToken {
+                    consentRequested = true
+                    onConsent(it)
                 }
-                return@launch
-            }
-            val (ok, message) = runBackup(token)
-            driveSyncingFlow.value = false
-            onDone(ok, message)
-        }
-    }
+                if (token == null) {
+                    driveSyncingFlow.value = false
+                    if (consentRequested) {
+                        pendingAfterConsent = { backupNow(onConsent, onDone) }
+                    } else {
+                        driveErrorFlow.value = "需要先登录 Google 账号并授权 Drive"
+                        onDone(false, "需要先登录 Google 账号并授权 Drive")
+                    }
+                    return@launch
+                }
 
-    private suspend fun runBackup(token: String): Pair<Boolean, String?> {
-        // 直接读数据库，避免界面没订阅时 state 还是空快照
-        val list = transactions.transactions.first()
-        val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies)
-        val at = driveRepo.writeBackup(token, payload) ?: return false to "备份失败，请检查网络或重新授权"
-        settings.setLastBackupAt(at)
-        return true to null
+                stage = "校验 accessToken"
+                if (token.isBlank()) throw IllegalStateException("accessToken 为空")
+
+                stage = "读取本地账本"
+                val list = transactions.transactions.first()
+
+                stage = "生成备份 JSON（${list.size} 条账目）"
+                val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies)
+
+                stage = "上传到 Drive appDataFolder"
+                val at = driveRepo.writeBackup(token, payload)
+                    ?: throw IllegalStateException("上传成功但没有返回文件信息")
+
+                stage = "保存最近备份时间"
+                settings.setLastBackupAt(at)
+
+                driveSyncingFlow.value = false
+                onDone(true, null)
+            } catch (t: Throwable) {
+                driveSyncingFlow.value = false
+                val detail = describeError(t, stage)
+                driveErrorFlow.value = detail
+                onDone(false, detail)
+            }
+        }
     }
 
     /** 账本变动后自动备份：登录且已授权时生效，6 秒内的连续改动合并为一次 */
@@ -683,12 +754,21 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 .drop(1)
                 .debounce(6_000)
                 .collect {
-                    if (driveSyncingFlow.value) return@collect
-                    if (settings.googleEmail.first().isBlank()) return@collect
-                    val token = validToken() ?: return@collect
-                    driveSyncingFlow.value = true
-                    runCatching { runBackup(token) }
-                    driveSyncingFlow.value = false
+                    try {
+                        if (driveSyncingFlow.value) return@collect
+                        if (settings.googleEmail.first().isBlank()) return@collect
+                        val token = validToken() ?: return@collect
+                        driveSyncingFlow.value = true
+                        val list = transactions.transactions.first()
+                        val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies)
+                        val at = driveRepo.writeBackup(token, payload) ?: return@collect
+                        settings.setLastBackupAt(at)
+                    } catch (t: Throwable) {
+                        // 自动备份失败只记录日志，不弹窗打断记账
+                        android.util.Log.w("LedgerDrive", "autoBackup: " + describeError(t, "自动备份"))
+                    } finally {
+                        driveSyncingFlow.value = false
+                    }
                 }
         }
     }
