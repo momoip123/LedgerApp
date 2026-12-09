@@ -673,13 +673,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** 本地导出成功后调用：未买断才计数，并同步回云端计数池 */
     fun noteLocalExportSuccess() {
-        val snapshot = state.value
-        if (snapshot.proUnlocked) return
-        val next = (snapshot.localExportUsed + 1).coerceAtMost(LOCAL_EXPORT_LIMIT)
-        if (next == snapshot.localExportUsed) return
+        if (state.value.proUnlocked) return
         viewModelScope.launch {
+            // 以磁盘上的最新值为准，避免连续导出时用界面里稍旧的状态重复计数
+            val current = settings.localExportUsed.first()
+            val next = (current + 1).coerceAtMost(LOCAL_EXPORT_LIMIT)
+            if (next == current) return@launch
             settings.setLocalExportUsed(next)
-            pushQuotaToCloud(next, snapshot.driveUploadUsed)
+            pushQuotaToCloud(next, settings.driveUploadUsed.first())
         }
     }
 
@@ -720,7 +721,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
      * 记录刚导出的文件：拷一份到缓存目录，等自动上传或用户手动点「上传到网盘」。
      * @param label 时间维度描述，如「月度」「年度」「自定义」
      */
-    fun rememberExportedFile(uri: Uri, format: Int, label: String = "") {
+    fun rememberExportedFile(uri: Uri, format: Int, label: String = "", onReady: () -> Unit = {}) {
         viewModelScope.launch {
             val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
             val name = "账单_${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.CHINA).format(Date())}.$ext"
@@ -735,6 +736,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 } ?: 0L
                 if (size <= 0L) throw IllegalStateException("导出文件为空")
                 pendingExportFlow.value = PendingExport(name, size, System.currentTimeMillis(), label, ext)
+                withContext(Dispatchers.Main) { onReady() }
             } catch (t: Throwable) {
                 // 缓存失败不影响本地导出结果，只是暂时不能上传
                 android.util.Log.w("LedgerDrive", "cache export failed: " + describeError(t, "缓存导出文件"))
@@ -754,18 +756,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         onNeedPro: () -> Unit = {},
         onDone: (Boolean, String?) -> Unit = { _, _ -> }
     ) {
-        val snapshot = state.value
-        val pending = pendingExportFlow.value
-        if (pending == null) {
-            if (!auto) onDone(false, "还没有导出过账单，请先导出一次")
-            return
-        }
-        if (!snapshot.proUnlocked && snapshot.driveUploadUsed >= DRIVE_UPLOAD_LIMIT) {
-            // 免费额度用完：本地导出已经完成，这里只引导买断，不静默上传
-            onNeedPro()
-            onDone(false, null)
-            return
-        }
         if (driveSyncingFlow.value) {
             if (!auto) onDone(false, "正在上传，请稍候")
             return
@@ -774,6 +764,31 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             var stage = "准备上传"
             try {
+                // 刚导出的文件是异步缓存到本地的，自动上传时最多等 3 秒
+                var pending = pendingExportFlow.value
+                var waited = 0
+                while (pending == null && auto && waited < 30) {
+                    delay(100)
+                    waited++
+                    pending = pendingExportFlow.value
+                }
+                if (pending == null) {
+                    driveSyncingFlow.value = false
+                    if (!auto) onDone(false, "还没有导出过账单，请先导出一次")
+                    return@launch
+                }
+
+                stage = "检查免费额度"
+                val pro = state.value.proUnlocked
+                val used = settings.driveUploadUsed.first()
+                if (!pro && used >= DRIVE_UPLOAD_LIMIT) {
+                    // 免费额度用完：本地导出已经完成，这里只引导买断，不静默上传
+                    driveSyncingFlow.value = false
+                    onNeedPro()
+                    onDone(false, null)
+                    return@launch
+                }
+
                 stage = "检查 Google 账号"
                 if (settings.googleEmail.first().isBlank()) {
                     throw IllegalStateException("请先在「我的」页登录 Google 账号，再上传到网盘")
