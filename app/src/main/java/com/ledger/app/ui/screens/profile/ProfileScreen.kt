@@ -118,7 +118,7 @@ fun ProfileScreen(
     onGoogleSignOut: () -> Unit = {},
     onBackupNow: () -> Unit = {},
     onSetProUnlocked: (Boolean) -> Unit = {},
-    onSetAutoUpload: (Boolean) -> Unit = {},
+    onUploadLastExport: () -> Unit = {},
     onShowProUpsell: () -> Unit = {},
     onClearAll: () -> Unit = {},
     onSaveRateApis: (List<RateApiEndpoint>) -> Unit = {},
@@ -130,6 +130,7 @@ fun ProfileScreen(
     var languageDialog by remember { mutableStateOf(false) }
     var rateApiDialog by remember { mutableStateOf(false) }
     var clearDialog by remember { mutableStateOf(false) }
+    var signOutDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     val screenHaze = remember { HazeState() }
@@ -154,21 +155,21 @@ fun ProfileScreen(
             email = state.googleEmail,
             name = state.googleName,
             avatarUrl = state.googleAvatar,
-            lastBackupAt = state.lastBackupAt,
-            syncing = state.driveSyncing,
             onSignIn = onGoogleSignIn,
-            onSignOut = onGoogleSignOut,
-            onBackupNow = onBackupNow
+            onSignOut = { signOutDialog = true }
         )
 
         ProCloudCard(
             proUnlocked = state.proUnlocked,
-            autoUpload = state.autoUploadExport,
             trialUsed = state.proTrialUsed,
             trialLimit = PRO_TRIAL_LIMIT,
             signedIn = state.googleEmail.isNotBlank(),
+            exportName = state.lastExportName,
+            exportSize = state.lastExportSize,
+            exportAt = state.lastExportAt,
+            uploading = state.driveSyncing,
+            onUploadLastExport = onUploadLastExport,
             onSetProUnlocked = onSetProUnlocked,
-            onSetAutoUpload = onSetAutoUpload,
             onShowProUpsell = onShowProUpsell
         )
 
@@ -186,6 +187,16 @@ fun ProfileScreen(
             SettingRow(icon = Icons.Filled.UploadFile, tint = Mint, title = "导入账单", trailing = "CSV / Excel", onClick = { importDialog = true })
             Spacer(Modifier.height(8.dp))
             SettingRow(icon = Icons.Filled.Language, tint = Purple, title = "界面语言", trailing = I18n.language.native, onClick = { languageDialog = true })
+            Spacer(Modifier.height(8.dp))
+            SettingRow(
+                icon = Icons.Filled.Cloud,
+                tint = Blue,
+                title = "账本备份",
+                trailing = if (state.driveSyncing) "备份中…"
+                else if (state.lastBackupAt <= 0L) "未备份"
+                else formatBackupTime(state.lastBackupAt),
+                onClick = onBackupNow
+            )
         }
 
         SettingRow(
@@ -213,7 +224,7 @@ fun ProfileScreen(
                 containerColor = LedgerGlass.dialogSurface,
                 shape = RoundedCornerShape(24.dp),
                 title = { Text(I18n.tr("清空全部数据"), color = Navy, fontWeight = FontWeight.Bold) },
-                text = { Text(I18n.tr("将删除全部账单、自定义货币、汇率接口、个人资料和语言设置，删除后无法恢复。确定要清空吗？"), fontSize = 13.sp, color = Slate, lineHeight = 20.sp) },
+                text = { Text(I18n.tr("将删除全部账单、自定义货币、汇率接口、本地设置和语言偏好，删除后无法恢复。确定要清空吗？"), fontSize = 13.sp, color = Slate, lineHeight = 20.sp) },
                 confirmButton = {
                     DialogActionPills(
                         cancelText = I18n.tr("取消"),
@@ -230,6 +241,33 @@ fun ProfileScreen(
             )
         }
 
+        if (signOutDialog) {
+            AlertDialog(
+                onDismissRequest = { signOutDialog = false },
+                containerColor = LedgerGlass.dialogSurface,
+                shape = RoundedCornerShape(24.dp),
+                title = { Text("退出 Google 账号", color = Navy, fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "退出后将无法使用账单上传网盘与云端备份，已上传的文件仍保留在 Google Drive 里。确定退出登录吗？",
+                        fontSize = 13.sp, color = Slate, lineHeight = 20.sp
+                    )
+                },
+                confirmButton = {
+                    DialogActionPills(
+                        cancelText = "取消",
+                        confirmText = "确认退出",
+                        onCancel = { signOutDialog = false },
+                        onConfirm = {
+                            signOutDialog = false
+                            onGoogleSignOut()
+                        },
+                        confirmColor = Color(0xFFE86A6A)
+                    )
+                },
+                dismissButton = {}
+            )
+        }
 
         if (rateApiDialog) {
             RateApiDialog(
@@ -269,41 +307,6 @@ fun ProfileScreen(
         }
     }
 }
-
-@Composable
-private fun ProfileAvatar(
-    name: String,
-    avatarIndex: Int,
-    imagePath: String,
-    size: androidx.compose.ui.unit.Dp
-) {
-    val color = profileAvatarColors[avatarIndex.coerceIn(0, 3)]
-    val bitmap = remember(imagePath) {
-        if (imagePath.isBlank()) null else runCatching { decodeSampledAvatar(imagePath) }.getOrNull()
-    }
-    Box(
-        modifier = Modifier.size(size).clip(CircleShape).background(color),
-        contentAlignment = Alignment.Center
-    ) {
-        if (bitmap != null) {
-            androidx.compose.foundation.Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            androidx.compose.material3.Text(
-                name.take(1).ifBlank { "记" },
-                fontSize = (size.value * 0.42f).sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-        }
-    }
-}
-
-private val profileAvatarColors = listOf(Navy, Mint, Blue, Purple)
 
 @Composable
 internal fun RateApiDialog(
@@ -865,11 +868,8 @@ private fun GoogleAccountCard(
     email: String,
     name: String,
     avatarUrl: String,
-    lastBackupAt: Long,
-    syncing: Boolean,
     onSignIn: () -> Unit,
-    onSignOut: () -> Unit,
-    onBackupNow: () -> Unit
+    onSignOut: () -> Unit
 ) {
     val signedIn = email.isNotBlank()
     LedgerCard {
@@ -923,36 +923,6 @@ private fun GoogleAccountCard(
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
-                Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
-                Spacer(Modifier.height(10.dp))
-
-                // 云端备份状态（旧 appDataFolder 备份，保留沿用）
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "账本备份（隐藏目录）",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Navy
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            if (lastBackupAt <= 0L) "尚未备份"
-                            else "最近备份：${formatBackupTime(lastBackupAt)}",
-                            fontSize = 11.sp,
-                            color = Slate
-                        )
-                    }
-                    TextButton(onClick = onBackupNow, enabled = !syncing) {
-                        Text(
-                            if (syncing) "备份中…" else "立即备份",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Blue
-                        )
-                    }
-                }
             } else {
                 Spacer(Modifier.height(14.dp))
                 GlassPillButton(
@@ -967,18 +937,22 @@ private fun GoogleAccountCard(
     }
 }
 
-/** Pro 权益卡片：模拟付费开关 + 导出自动上传开关 */
+/** Pro 权益卡片：手动上传到网盘 + 模拟付费开关 */
 @Composable
 private fun ProCloudCard(
     proUnlocked: Boolean,
-    autoUpload: Boolean,
     trialUsed: Int,
     trialLimit: Int,
     signedIn: Boolean,
+    exportName: String?,
+    exportSize: Long,
+    exportAt: Long,
+    uploading: Boolean,
+    onUploadLastExport: () -> Unit,
     onSetProUnlocked: (Boolean) -> Unit,
-    onSetAutoUpload: (Boolean) -> Unit,
     onShowProUpsell: () -> Unit
 ) {
+    val trialsLeft = (trialLimit - trialUsed).coerceAtLeast(0)
     LedgerCard {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1003,8 +977,8 @@ private fun ProCloudCard(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         when {
-                            proUnlocked -> "已解锁 · 导出后自动上传网盘"
-                            trialUsed < trialLimit -> "试用中 · 自动上传还剩 ${trialLimit - trialUsed} 次"
+                            proUnlocked -> "已解锁 · 可手动上传账单到网盘"
+                            trialsLeft > 0 -> "试用中 · 上传网盘还剩 $trialsLeft 次"
                             else -> "试用已结束 · 本地导出不限次数"
                         },
                         fontSize = 11.sp,
@@ -1018,7 +992,16 @@ private fun ProCloudCard(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("导出后自动上传到 Google Drive", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
+                    Text("上传账单到 Google Drive", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        when {
+                            exportName == null -> "还没有导出账单，先在「导出账单」里导出一次"
+                            else -> "最近导出：$exportName · ${formatFileSize(exportSize)} · ${formatClock(exportAt)}"
+                        },
+                        fontSize = 11.sp,
+                        color = Slate
+                    )
                     Spacer(Modifier.height(2.dp))
                     Text(
                         "按「记账本导出/YYYY年/MM月/」归档，网盘里可直接打开",
@@ -1026,14 +1009,15 @@ private fun ProCloudCard(
                         color = Slate
                     )
                 }
-                Switch(
-                    checked = autoUpload,
-                    onCheckedChange = { enabled -> onSetAutoUpload(enabled) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = Blue)
+                Spacer(Modifier.size(8.dp))
+                GlassPillButton(
+                    text = if (uploading) "上传中…" else "上传",
+                    onClick = onUploadLastExport,
+                    enabled = !uploading && exportName != null
                 )
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -1056,14 +1040,14 @@ private fun ProCloudCard(
             if (!proUnlocked) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Pro 自动上传可免费试用 $trialLimit 次，已用 $trialUsed 次",
+                    "上传网盘可免费试用 $trialLimit 次，已用 $trialUsed 次",
                     fontSize = 11.sp,
                     color = Slate
                 )
                 Spacer(Modifier.height(2.dp))
                 TextButton(onClick = onShowProUpsell, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                     Text(
-                        if (trialUsed >= trialLimit) "试用已用完，升级 Pro 继续自动上传" else "查看 Pro 权益",
+                        if (trialsLeft == 0) "试用已用完，升级 Pro 继续上传" else "查看 Pro 权益",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Blue
@@ -1073,6 +1057,16 @@ private fun ProCloudCard(
         }
     }
 }
+
+private fun formatFileSize(bytes: Long): String = when {
+    bytes <= 0L -> "大小未知"
+    bytes < 1024L -> "$bytes B"
+    bytes < 1024L * 1024L -> String.format(Locale.CHINA, "%.1f KB", bytes / 1024.0)
+    else -> String.format(Locale.CHINA, "%.1f MB", bytes / (1024.0 * 1024.0))
+}
+
+private fun formatClock(at: Long): String =
+    if (at <= 0L) "" else SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(at))
 
 @Composable
 private fun GoogleAvatar(avatarUrl: String, fallback: String) {
@@ -1204,20 +1198,6 @@ private fun exportDateLabel(millis: Long): String {
     val pattern = if (com.ledger.app.ui.i18n.I18n.isChinese) "yyyy年M月d日" else "MMM d, yyyy"
     return SimpleDateFormat(pattern, locale).format(Date(millis))
 }
-
-/** 头像只按显示需要采样解码，避免大图直接占用几十 MB 内存。 */
-private fun decodeSampledAvatar(path: String): android.graphics.Bitmap? {
-    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    android.graphics.BitmapFactory.decodeFile(path, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-    var sample = 1
-    while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2
-    return android.graphics.BitmapFactory.decodeFile(
-        path,
-        android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
-    )
-}
-
 
 /** 备份时间显示成「今天 18:02 / 12-08 18:02」这种轻量格式 */
 private fun formatBackupTime(millis: Long): String {

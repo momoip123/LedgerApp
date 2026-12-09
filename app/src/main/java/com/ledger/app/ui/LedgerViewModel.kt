@@ -69,17 +69,16 @@ data class LedgerState(
     val converterCurrency: String = "USD",
     val rateApiUrl: String = "",
     val rateApiKey: String = "",
-    val profileAvatar: Int = 0,
-    val profileAvatarImage: String = "",
-    val profileAvatarScale: Float = 1.0f,
     val rateApis: List<RateApiEndpoint> = emptyList(),
     val googleEmail: String = "",
     val googleName: String = "",
     val googleAvatar: String = "",
     /** Pro 权益是否解锁（当前由本地测试开关模拟，后续接 Google Play 买断） */
     val proUnlocked: Boolean = false,
-    /** Pro：导出成功后自动上传到 Drive 可见目录（默认开） */
-    val autoUploadExport: Boolean = true,
+    /** 最近一次本地导出的文件名（用于手动上传到网盘），null 表示还没导出过 */
+    val lastExportName: String? = null,
+    val lastExportSize: Long = 0L,
+    val lastExportAt: Long = 0L,
     /** 未付费用户已用掉的试用次数 */
     val proTrialUsed: Int = 0,
     /** 最近一次备份成功时间（毫秒），0 表示从未备份 */
@@ -122,9 +121,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val converter: String,
         val rateApiUrl: String,
         val rateApiKey: String,
-        val profileAvatar: Int = 0,
-        val profileAvatarImage: String = "",
-        val profileAvatarScale: Float = 1.0f,
         val rateApis: List<RateApiEndpoint> = emptyList(),
         val googleEmail: String = "",
         val googleName: String = "",
@@ -139,13 +135,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     ) { dark, converter, url, key ->
         SettingsSnapshot(dark, converter, url, key)
     }
-    private val profileFlow = combine(
-        settings.profileAvatar,
-        settings.profileAvatarImage,
-        settings.profileAvatarScale
-    ) { avatar, image, scale ->
-        listOf(avatar, image, scale.toString())
-    }
     private val googleFlow = combine(
         settings.googleEmail,
         settings.googleName,
@@ -155,14 +144,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
     private val settingsFlow = combine(
         coreSettingsFlow,
-        profileFlow,
         googleFlow,
         settings.rateApis
-    ) { snapshot, profile, google, apis ->
+    ) { snapshot, google, apis ->
         snapshot.copy(
-            profileAvatar = profile[0].toIntOrNull() ?: 0,
-            profileAvatarImage = profile[1],
-            profileAvatarScale = profile[2].toFloatOrNull() ?: 1.0f,
             googleEmail = google[0],
             googleName = google[1],
             googleAvatar = google[2],
@@ -185,10 +170,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private data class DriveUi(
         val lastBackupAt: Long = 0L,
         val proUnlocked: Boolean = false,
-        val autoUpload: Boolean = true,
         val trialUsed: Int = 0,
         val ready: Boolean = false,
-        val syncing: Boolean = false
+        val syncing: Boolean = false,
+        val exportName: String? = null,
+        val exportSize: Long = 0L,
+        val exportAt: Long = 0L
     )
 
     private val driveReadyFlow = MutableStateFlow(false)
@@ -196,17 +183,30 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val proFlow = combine(
         settings.proUnlocked,
-        settings.autoUploadExport,
         settings.proTrialUsed
-    ) { pro, auto, trial -> Triple(pro, auto, trial) }
+    ) { pro, trial -> pro to trial }
+
+    /** 最近一次本地导出的文件信息（用于手动上传），名称/大小/时间 + 缓存文件 */
+    private data class PendingExport(val name: String, val size: Long, val at: Long)
+    private val pendingExportFlow = MutableStateFlow<PendingExport?>(null)
 
     private val driveUiFlow = combine(
         settings.lastBackupAt,
         proFlow,
+        pendingExportFlow,
         driveReadyFlow,
         driveSyncingFlow
-    ) { at, pro, ready, syncing ->
-        DriveUi(at, pro.first, pro.second, pro.third, ready, syncing)
+    ) { at, pro, pending, ready, syncing ->
+        DriveUi(
+            lastBackupAt = at,
+            proUnlocked = pro.first,
+            trialUsed = pro.second,
+            ready = ready,
+            syncing = syncing,
+            exportName = pending?.name,
+            exportSize = pending?.size ?: 0L,
+            exportAt = pending?.at ?: 0L
+        )
     }
 
     val state: StateFlow<LedgerState> = combine(
@@ -278,16 +278,15 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             converterCurrency = settings.converter,
             rateApiUrl = settings.rateApiUrl,
             rateApiKey = settings.rateApiKey,
-            profileAvatar = settings.profileAvatar,
-            profileAvatarImage = settings.profileAvatarImage,
-            profileAvatarScale = settings.profileAvatarScale,
             rateApis = settings.rateApis,
             googleEmail = settings.googleEmail,
             googleName = settings.googleName,
             googleAvatar = settings.googleAvatar,
             proUnlocked = drive.proUnlocked,
-            autoUploadExport = drive.autoUpload,
             proTrialUsed = drive.trialUsed,
+            lastExportName = drive.exportName,
+            lastExportSize = drive.exportSize,
+            lastExportAt = drive.exportAt,
             lastBackupAt = drive.lastBackupAt,
             driveReady = drive.ready,
             driveSyncing = drive.syncing
@@ -617,48 +616,61 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { settings.setProUnlocked(value) }
     }
 
-    /**
-     * 开启「导出后自动上传」：未付费用户有 5 次试用，试用用完后再开启会触发升级引导。
-     */
-    fun setAutoUploadExport(value: Boolean, onNeedPro: () -> Unit = {}) {
-        val snapshot = state.value
-        val trialsLeft = (PRO_TRIAL_LIMIT - snapshot.proTrialUsed).coerceAtLeast(0)
-        if (value && !snapshot.proUnlocked && trialsLeft <= 0) {
-            onNeedPro()
-            return
+    /** 记录刚导出的文件：拷一份到缓存目录，等用户手动点「上传到网盘」 */
+    fun rememberExportedFile(uri: Uri, format: Int) {
+        viewModelScope.launch {
+            val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
+            val name = "账单_${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.CHINA).format(Date())}.$ext"
+            val cacheDir = getApplication<Application>().cacheDir
+            val target = java.io.File(cacheDir, "last_export.$ext")
+            try {
+                val size = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                        target.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    target.length()
+                } ?: 0L
+                if (size <= 0L) throw IllegalStateException("导出文件为空")
+                pendingExportFlow.value = PendingExport(name, size, System.currentTimeMillis())
+            } catch (t: Throwable) {
+                // 缓存失败不影响本地导出结果，只是暂时不能手动上传
+                android.util.Log.w("LedgerDrive", "cache export failed: " + describeError(t, "缓存导出文件"))
+            }
         }
-        viewModelScope.launch { settings.setAutoUploadExport(value) }
     }
 
     /**
-     * 导出成功后调用：Pro 且开启自动上传时，把刚导出的文件上传到
-     * Drive 可见目录「记账本导出/YYYY年/MM月/账单_YYYY-MM-DD_HHmmss.ext」。
-     * 非 Pro 或用户关闭自动上传时直接返回 true，不上传也不报错。
+     * 手动上传最近一次导出的账单到 Drive 可见目录
+     * 「账本导出/YYYY年/MM月/账单_yyyy-MM-dd_HHmmss.ext」。
+     * 未付费用户消耗一次试用（共 5 次），用完则回调 onNeedPro 弹升级引导。
      */
-    fun uploadExportedBill(
-        uri: Uri,
-        format: Int,
+    fun uploadLastExport(
         onConsent: (IntentSender) -> Unit = {},
         onNeedPro: () -> Unit = {},
         onDone: (Boolean, String?) -> Unit = { _, _ -> }
     ) {
         val snapshot = state.value
-        if (!snapshot.autoUploadExport) {
-            onDone(true, null)
+        val pending = pendingExportFlow.value
+        if (pending == null) {
+            onDone(false, "还没有导出过账单，请先在「导出账单」里导出一次")
             return
         }
         if (!snapshot.proUnlocked && snapshot.proTrialUsed >= PRO_TRIAL_LIMIT) {
-            // 试用次数用完：本地导出已完成，这里只引导升级，不上传也不假装成功
             onNeedPro()
             onDone(false, null)
             return
         }
+        if (driveSyncingFlow.value) {
+            onDone(false, "正在上传，请稍候")
+            return
+        }
+        driveSyncingFlow.value = true
         viewModelScope.launch {
             var stage = "准备上传"
             try {
                 stage = "检查 Google 账号"
                 if (settings.googleEmail.first().isBlank()) {
-                    throw IllegalStateException("请先在「我的」页登录 Google 账号，再使用 Pro 自动上传")
+                    throw IllegalStateException("请先在「我的」页登录 Google 账号，再上传到网盘")
                 }
 
                 stage = "获取 Drive 访问令牌"
@@ -668,23 +680,24 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     onConsent(it)
                 }
                 if (token == null) {
+                    driveSyncingFlow.value = false
                     if (consentRequested) {
-                        // 等用户同意后重试一次同样的上传
-                        pendingAfterConsent = { uploadExportedBill(uri, format, onConsent, onNeedPro, onDone) }
-                        return@launch
+                        pendingAfterConsent = { uploadLastExport(onConsent, onNeedPro, onDone) }
+                    } else {
+                        throw IllegalStateException("没有拿到 Drive 访问令牌")
                     }
-                    throw IllegalStateException("没有拿到 Drive 访问令牌")
+                    return@launch
                 }
 
-                stage = "读取刚导出的文件"
+                stage = "读取缓存的导出文件（${pending.name}）"
                 val bytes = withContext(Dispatchers.IO) {
-                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                } ?: throw IllegalStateException("无法读取刚导出的文件（uri=$uri）")
-                if (bytes.isEmpty()) throw IllegalStateException("导出的文件是空的")
+                    val ext = pending.name.substringAfterLast('.', "csv")
+                    val file = java.io.File(getApplication<Application>().cacheDir, "last_export.$ext")
+                    if (file.exists()) file.readBytes() else null
+                } ?: throw IllegalStateException("找不到刚导出的文件，请重新导出后再上传")
 
                 val now = Calendar.getInstance()
-                val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
-                val fileName = "账单_${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.CHINA).format(Date())}.$ext"
+                val fileName = "账单_${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.CHINA).format(Date())}.${pending.name.substringAfterLast('.', "csv")}"
 
                 stage = "创建 Drive 文件夹（${DriveRepository.ROOT_FOLDER}）"
                 val folderId = driveRepo.ensureExportFolder(
@@ -700,8 +713,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 if (!snapshot.proUnlocked) {
                     settings.setProTrialUsed(snapshot.proTrialUsed + 1)
                 }
+                driveSyncingFlow.value = false
                 onDone(true, fileName)
             } catch (t: Throwable) {
+                driveSyncingFlow.value = false
                 val detail = describeError(t, stage)
                 driveErrorFlow.value = detail
                 onDone(false, detail)
@@ -799,10 +814,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         is androidx.credentials.exceptions.NoCredentialException -> "设备上没有可用的 Google 账号，请先在系统设置里添加"
         is androidx.credentials.exceptions.GetCredentialProviderConfigurationException -> "设备缺少 Google Play 服务，无法使用 Google 登录"
         else -> "登录失败：${error.message ?: error::class.java.simpleName}"
-    }
-
-    fun saveProfile(name: String, avatar: Int, imagePath: String, scale: Float) {
-        viewModelScope.launch { settings.setProfile(name, avatar, imagePath, scale) }
     }
 
     fun convert(amountCny: Double, code: String, custom: List<CurrencyInfo>): Double {

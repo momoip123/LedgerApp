@@ -141,22 +141,13 @@ class MainActivity : ComponentActivity() {
                             val label = when (exportFormat) { 1 -> "Excel"; 2 -> "PDF"; else -> "CSV" }
                             Toast.makeText(context, I18n.tr(if (ok) "账单已导出为 $label" else "导出失败"), Toast.LENGTH_SHORT).show()
                             if (ok) {
-                                // Pro 且开启自动上传：把刚导出的文件传到 Drive 可见目录
-                                viewModel.uploadExportedBill(
-                                    uri = uri,
-                                    format = exportFormat,
-                                    onConsent = requestDrive,
-                                    onNeedPro = { proUpsellVisible = true }
-                                ) { uploaded, name ->
-                                    if (uploaded && name != null) {
-                                        Toast.makeText(
-                                            context,
-                                            I18n.tr("已上传到网盘：%s").format(name),
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    }
-                                    // 失败时由 driveError 弹窗展示完整原因，不会静默
-                                }
+                                // 记住这次导出的文件；想上云时到「我的 → 记账本 Pro」点「上传」
+                                viewModel.rememberExportedFile(uri, exportFormat)
+                                Toast.makeText(
+                                    context,
+                                    I18n.tr("已导出，可在「我的 → 记账本 Pro」手动上传到网盘"),
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
                         }
                     }
@@ -388,8 +379,20 @@ class MainActivity : ComponentActivity() {
                                         exportLauncher.launch("账单-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
                                     },
                                     onSetProUnlocked = viewModel::setProUnlocked,
-                                    onSetAutoUpload = { enabled ->
-                                        viewModel.setAutoUploadExport(enabled) { proUpsellVisible = true }
+                                    onUploadLastExport = {
+                                        viewModel.uploadLastExport(
+                                            onConsent = requestDrive,
+                                            onNeedPro = { proUpsellVisible = true }
+                                        ) { uploaded, name ->
+                                            if (uploaded && name != null) {
+                                                Toast.makeText(
+                                                    context,
+                                                    I18n.tr("已上传到网盘：%s").format(name),
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                            // 失败时由 driveError 弹窗展示完整原因，不会静默
+                                        }
                                     },
                                     onShowProUpsell = { proUpsellVisible = true },
                                     onGoogleSignIn = {
