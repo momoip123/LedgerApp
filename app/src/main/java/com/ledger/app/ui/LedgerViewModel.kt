@@ -81,12 +81,6 @@ data class LedgerState(
     val driveUploadUsed: Int = 0,
     /** 导出后自动上传网盘开关 */
     val autoUploadExport: Boolean = false,
-    /** 最近一次导出的时间范围描述，如「月度」 */
-    val lastExportLabel: String = "",
-    /** 最近一次本地导出的文件名（用于手动上传到网盘），null 表示还没导出过 */
-    val lastExportName: String? = null,
-    val lastExportSize: Long = 0L,
-    val lastExportAt: Long = 0L,
     /** 最近一次备份成功时间（毫秒），0 表示从未备份 */
     val lastBackupAt: Long = 0L,
     /** Drive 访问是否已就绪（拿到过访问令牌） */
@@ -191,11 +185,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val driveUploadUsed: Int = 0,
         val autoUpload: Boolean = false,
         val ready: Boolean = false,
-        val syncing: Boolean = false,
-        val exportName: String? = null,
-        val exportSize: Long = 0L,
-        val exportAt: Long = 0L,
-        val exportLabel: String = ""
+        val syncing: Boolean = false
     )
 
     private val driveReadyFlow = MutableStateFlow(false)
@@ -222,10 +212,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val driveUiFlow = combine(
         settings.lastBackupAt,
         proFlow,
-        pendingExportFlow,
         driveReadyFlow,
         driveSyncingFlow
-    ) { at, pro, pending, ready, syncing ->
+    ) { at, pro, ready, syncing ->
         DriveUi(
             lastBackupAt = at,
             proUnlocked = pro.pro,
@@ -233,11 +222,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             driveUploadUsed = pro.uploadUsed,
             autoUpload = pro.autoUpload,
             ready = ready,
-            syncing = syncing,
-            exportName = pending?.name,
-            exportSize = pending?.size ?: 0L,
-            exportAt = pending?.at ?: 0L,
-            exportLabel = pending?.label ?: ""
+            syncing = syncing
         )
     }
 
@@ -318,10 +303,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             localExportUsed = drive.localExportUsed,
             driveUploadUsed = drive.driveUploadUsed,
             autoUploadExport = drive.autoUpload,
-            lastExportLabel = drive.exportLabel,
-            lastExportName = drive.exportName,
-            lastExportSize = drive.exportSize,
-            lastExportAt = drive.exportAt,
             lastBackupAt = drive.lastBackupAt,
             driveReady = drive.ready,
             driveSyncing = drive.syncing
@@ -750,7 +731,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
      * - 买断后不限次数；
      * - 成功才计数，取消/失败都不扣次。
      */
-    fun uploadPendingExport(
+    private fun uploadPendingExport(
         auto: Boolean,
         onConsent: (IntentSender) -> Unit = {},
         onNeedPro: () -> Unit = {},
@@ -841,12 +822,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** 手动补传入口（导出历史 / Pro 卡上的按钮） */
-    fun uploadLastExport(
+    /** 导出成功后自动上传（只有这一条上传通道） */
+    fun autoUploadLastExport(
         onConsent: (IntentSender) -> Unit = {},
         onNeedPro: () -> Unit = {},
         onDone: (Boolean, String?) -> Unit = { _, _ -> }
-    ) = uploadPendingExport(false, onConsent, onNeedPro, onDone)
+    ) = uploadPendingExport(true, onConsent, onNeedPro, onDone)
 
     // ---------- Pro：从 Google Drive 恢复 ----------
 

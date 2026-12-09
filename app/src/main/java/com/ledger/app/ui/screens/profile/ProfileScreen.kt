@@ -120,7 +120,6 @@ fun ProfileScreen(
     onBackupNow: () -> Unit = {},
     onSetProUnlocked: (Boolean) -> Unit = {},
     onSetAutoUpload: (Boolean) -> Unit = {},
-    onUploadLastExport: () -> Unit = {},
     onRestoreFromDrive: () -> Unit = {},
     onShowProUpsell: () -> Unit = {},
     onClearAll: () -> Unit = {},
@@ -168,12 +167,7 @@ fun ProfileScreen(
             driveUploadUsed = state.driveUploadUsed,
             autoUpload = state.autoUploadExport,
             signedIn = state.googleEmail.isNotBlank(),
-            exportName = state.lastExportName,
-            exportSize = state.lastExportSize,
-            exportAt = state.lastExportAt,
-            exportLabel = state.lastExportLabel,
             uploading = state.driveSyncing,
-            onUploadLastExport = onUploadLastExport,
             onSetAutoUpload = onSetAutoUpload,
             onSetProUnlocked = onSetProUnlocked,
             onShowProUpsell = onShowProUpsell,
@@ -961,12 +955,7 @@ private fun ProCloudCard(
     driveUploadUsed: Int,
     autoUpload: Boolean,
     signedIn: Boolean,
-    exportName: String?,
-    exportSize: Long,
-    exportAt: Long,
-    exportLabel: String,
     uploading: Boolean,
-    onUploadLastExport: () -> Unit,
     onSetAutoUpload: (Boolean) -> Unit,
     onSetProUnlocked: (Boolean) -> Unit,
     onShowProUpsell: () -> Unit,
@@ -1047,31 +1036,6 @@ private fun ProCloudCard(
             Spacer(Modifier.height(8.dp))
             Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
 
-            // 手动补传
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("手动上传最近一次导出", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        when {
-                            exportName == null -> "还没有导出账单，先在「导出账单」里导一次"
-                            else -> "最近导出：${exportLabel.ifBlank { "账单" }} · ${formatFileSize(exportSize)} · ${formatClock(exportAt)}"
-                        },
-                        fontSize = 11.sp,
-                        color = Slate
-                    )
-                }
-                Spacer(Modifier.size(8.dp))
-                GlassPillButton(
-                    text = if (uploading) "上传中…" else "上传",
-                    onClick = onUploadLastExport,
-                    enabled = !uploading && exportName != null
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
-
             // 从网盘恢复
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -1110,16 +1074,6 @@ private fun ProCloudCard(
         }
     }
 }
-
-private fun formatFileSize(bytes: Long): String = when {
-    bytes <= 0L -> "大小未知"
-    bytes < 1024L -> "$bytes B"
-    bytes < 1024L * 1024L -> String.format(Locale.CHINA, "%.1f KB", bytes / 1024.0)
-    else -> String.format(Locale.CHINA, "%.1f MB", bytes / (1024.0 * 1024.0))
-}
-
-private fun formatClock(at: Long): String =
-    if (at <= 0L) "" else SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(at))
 
 @Composable
 private fun GoogleAvatar(avatarUrl: String, fallback: String) {

@@ -152,8 +152,7 @@ class MainActivity : ComponentActivity() {
                                 viewModel.rememberExportedFile(uri, exportFormat, exportLabel)
                                 viewModel.noteLocalExportSuccess()
                                 if (viewModel.state.value.autoUploadExport) {
-                                    viewModel.uploadPendingExport(
-                                        auto = true,
+                                    viewModel.autoUploadLastExport(
                                         onConsent = requestDrive,
                                         onNeedPro = { proUpsellVisible = true }
                                     ) { uploaded, name ->
@@ -165,12 +164,6 @@ class MainActivity : ComponentActivity() {
                                             ).show()
                                         }
                                     }
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        I18n.tr("已导出，可在「我的 → 记账本 Pro」手动上传到网盘"),
-                                        Toast.LENGTH_LONG
-                                    ).show()
                                 }
                             }
                         }
@@ -490,21 +483,6 @@ class MainActivity : ComponentActivity() {
                                             else if (error != null) {
                                                 Toast.makeText(context, I18n.tr("读取云端备份失败，详情见弹窗"), Toast.LENGTH_SHORT).show()
                                             }
-                                        }
-                                    },
-                                    onUploadLastExport = {
-                                        viewModel.uploadLastExport(
-                                            onConsent = requestDrive,
-                                            onNeedPro = { proUpsellVisible = true }
-                                        ) { uploaded, name ->
-                                            if (uploaded && name != null) {
-                                                Toast.makeText(
-                                                    context,
-                                                    I18n.tr("已上传到网盘：%s").format(name),
-                                                    Toast.LENGTH_LONG
-                                                ).show()
-                                            }
-                                            // 失败时由 driveError 弹窗展示完整原因，不会静默
                                         }
                                     },
                                     onShowProUpsell = { proUpsellVisible = true },
