@@ -3,6 +3,7 @@ package com.ledger.app.data.settings
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.ledger.app.data.model.RateApiEndpoint
@@ -37,6 +38,7 @@ class SettingsRepository(private val context: Context) {
         val lastBackupAt = longPreferencesKey("drive_last_backup_at")
         val proUnlocked = booleanPreferencesKey("pro_unlocked")
         val autoUploadExport = booleanPreferencesKey("auto_upload_export")
+        val proTrialUsed = intPreferencesKey("pro_trial_used")
     }
 
     val darkCard: Flow<Boolean> = context.dataStore.data.map { it[Keys.darkCard] ?: true }
@@ -57,6 +59,8 @@ class SettingsRepository(private val context: Context) {
     val proUnlocked: Flow<Boolean> = context.dataStore.data.map { it[Keys.proUnlocked] ?: false }
     /** Pro 用户导出后是否自动上传到 Drive 可见目录，默认开启 */
     val autoUploadExport: Flow<Boolean> = context.dataStore.data.map { it[Keys.autoUploadExport] ?: true }
+    /** Pro 自动上传的试用次数（未付费用户最多 5 次） */
+    val proTrialUsed: Flow<Int> = context.dataStore.data.map { it[Keys.proTrialUsed] ?: 0 }
     /** 最近一次成功备份到 Drive 的时间（毫秒）；0 表示从未备份 */
     val lastBackupAt: Flow<Long> = context.dataStore.data.map { it[Keys.lastBackupAt] ?: 0L }
     val rateApis: Flow<List<RateApiEndpoint>> = context.dataStore.data.map { prefs ->
@@ -87,6 +91,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setProUnlocked(value: Boolean) {
         context.dataStore.edit { it[Keys.proUnlocked] = value }
+    }
+
+    suspend fun setProTrialUsed(value: Int) {
+        context.dataStore.edit { it[Keys.proTrialUsed] = value.coerceAtLeast(0) }
     }
 
     suspend fun setAutoUploadExport(value: Boolean) {

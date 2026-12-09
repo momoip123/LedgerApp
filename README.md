@@ -36,7 +36,7 @@
 - 自定义货币管理、汇率 API、导出/导入账单、界面语言、记账提醒。
 - Google 账号登录（Credential Manager）：登录后展示 Google 头像与邮箱，支持退出登录。
 - Google Drive 云端备份（隐藏目录 appDataFolder）：显示最近备份时间，支持「立即备份」；备份文件字段 `app` 固定为「记账本」。
-- Pro 专享：导出成功后自动把账单文件上传到 Drive 可见目录「记账本导出/YYYY年/MM月/账单_日期_时间.扩展名」；未解锁时触发会弹升级引导，本地导出始终不限次数。
+- Pro 专享：导出成功后自动把账单文件上传到 Drive 可见目录「记账本导出/YYYY年/MM月/账单_日期_时间.扩展名」；未付费用户可试用 5 次，用完后触发升级引导，本地导出始终不限次数。
 - 「我的」页保留「模拟已付费 Pro」本地测试开关，便于验证未付费拦截与付费自动上传两条流程。
 - 导出 CSV / Excel；导入 CSV / Excel。
 - 每日 20:00 记账提醒（需通知权限）。
@@ -340,6 +340,7 @@ JAVA_HOME=/home/user/buildenv/jdk-17.0.12+7 \
 | v1.45.35 | 2026-12-09 | 修复 Drive 上传 `IllegalArgumentException: Unexpected header: Content-Type`：新建文件改为「元数据 POST + 正文 PATCH media」两步，不再用 multipart |
 | v1.45.34 | 2026-12-09 | 备份链路全量 try-catch：捕获异常时弹窗显示类名 / message / 第一行堆栈（可复制）；Drive 仓库改为抛出 HTTP 状态与响应体而不是吞错；补齐 proguard keep 规则 |
 | v1.45.33 | 2026-12-09 | 接入 Google Drive `drive.appdata`：云端 `export_quota.json` 免费导出额度（默认 5 次、预留 isPro）、`ledger_backup.json` 自动备份 / 立即备份 / 最近备份时间 |
+| v1.45.39 | 2026-12-09 | Pro 自动上传支持试用 5 次：未付费用户可试用，成功后计数（本地 DataStore），用完再触发升级引导；Pro 卡显示剩余试用次数 |
 | v1.45.38 | 2026-12-09 | 移除导出次数限制（删除额度 UI、云端计数、超限拦截与 export_quota.json 读写）；新增 Pro 专享「导出后自动按年月上传到 Drive 可见目录 记账本导出/YYYY年/MM月/」；新增本地「模拟已付费 Pro」测试开关与升级引导弹窗；Drive 授权改为 drive.file + drive.appdata 双作用域 |
 | v1.45.37 | 2026-12-09 | 统一 App 身份标识：备份 JSON 改为 `"app":"记账本"` 并新增 `appPackage`，上传前后校验文件归属（同名文件不属于记账本时拒绝覆盖）；清理已删除资料卡残留的 `profileName` 死代码 |
 | v1.45.32 | 2026-12-09 | Google 登录改用 Web 应用类型的客户端 ID（原误用桌面设备类型导致 DEVELOPER_ERROR 10） |

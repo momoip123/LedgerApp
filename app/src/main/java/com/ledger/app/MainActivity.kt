@@ -142,7 +142,12 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(context, I18n.tr(if (ok) "账单已导出为 $label" else "导出失败"), Toast.LENGTH_SHORT).show()
                             if (ok) {
                                 // Pro 且开启自动上传：把刚导出的文件传到 Drive 可见目录
-                                viewModel.uploadExportedBill(uri, exportFormat, onConsent = requestDrive) { uploaded, name ->
+                                viewModel.uploadExportedBill(
+                                    uri = uri,
+                                    format = exportFormat,
+                                    onConsent = requestDrive,
+                                    onNeedPro = { proUpsellVisible = true }
+                                ) { uploaded, name ->
                                     if (uploaded && name != null) {
                                         Toast.makeText(
                                             context,

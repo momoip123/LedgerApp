@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledger.app.ui.LedgerState
+import com.ledger.app.ui.PRO_TRIAL_LIMIT
 import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.ui.components.LedgerCard
 import com.ledger.app.ui.components.LedgerDatePickerDialog
@@ -163,6 +164,8 @@ fun ProfileScreen(
         ProCloudCard(
             proUnlocked = state.proUnlocked,
             autoUpload = state.autoUploadExport,
+            trialUsed = state.proTrialUsed,
+            trialLimit = PRO_TRIAL_LIMIT,
             signedIn = state.googleEmail.isNotBlank(),
             onSetProUnlocked = onSetProUnlocked,
             onSetAutoUpload = onSetAutoUpload,
@@ -969,6 +972,8 @@ private fun GoogleAccountCard(
 private fun ProCloudCard(
     proUnlocked: Boolean,
     autoUpload: Boolean,
+    trialUsed: Int,
+    trialLimit: Int,
     signedIn: Boolean,
     onSetProUnlocked: (Boolean) -> Unit,
     onSetAutoUpload: (Boolean) -> Unit,
@@ -997,7 +1002,11 @@ private fun ProCloudCard(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        if (proUnlocked) "已解锁 · 导出后自动上传网盘" else "未解锁 · 本地导出不限次数",
+                        when {
+                            proUnlocked -> "已解锁 · 导出后自动上传网盘"
+                            trialUsed < trialLimit -> "试用中 · 自动上传还剩 ${trialLimit - trialUsed} 次"
+                            else -> "试用已结束 · 本地导出不限次数"
+                        },
                         fontSize = 11.sp,
                         color = Slate
                     )
@@ -1018,7 +1027,7 @@ private fun ProCloudCard(
                     )
                 }
                 Switch(
-                    checked = proUnlocked && autoUpload,
+                    checked = autoUpload,
                     onCheckedChange = { enabled -> onSetAutoUpload(enabled) },
                     colors = SwitchDefaults.colors(checkedTrackColor = Blue)
                 )
@@ -1045,9 +1054,20 @@ private fun ProCloudCard(
             }
 
             if (!proUnlocked) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Pro 自动上传可免费试用 $trialLimit 次，已用 $trialUsed 次",
+                    fontSize = 11.sp,
+                    color = Slate
+                )
+                Spacer(Modifier.height(2.dp))
                 TextButton(onClick = onShowProUpsell, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("查看 Pro 权益", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Blue)
+                    Text(
+                        if (trialUsed >= trialLimit) "试用已用完，升级 Pro 继续自动上传" else "查看 Pro 权益",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Blue
+                    )
                 }
             }
         }

@@ -80,6 +80,8 @@ data class LedgerState(
     val proUnlocked: Boolean = false,
     /** Pro：导出成功后自动上传到 Drive 可见目录（默认开） */
     val autoUploadExport: Boolean = true,
+    /** 未付费用户已用掉的试用次数 */
+    val proTrialUsed: Int = 0,
     /** 最近一次备份成功时间（毫秒），0 表示从未备份 */
     val lastBackupAt: Long = 0L,
     /** Drive 访问是否已就绪（拿到过访问令牌） */
@@ -98,6 +100,9 @@ data class LedgerState(
 }
 
 private const val TOKEN_TTL_MS = 50 * 60 * 1000L
+
+/** 未付费用户可试用「自动上传网盘」的次数 */
+const val PRO_TRIAL_LIMIT = 5
 
 class LedgerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -181,6 +186,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val lastBackupAt: Long = 0L,
         val proUnlocked: Boolean = false,
         val autoUpload: Boolean = true,
+        val trialUsed: Int = 0,
         val ready: Boolean = false,
         val syncing: Boolean = false
     )
@@ -188,13 +194,20 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val driveReadyFlow = MutableStateFlow(false)
     private val driveSyncingFlow = MutableStateFlow(false)
 
-    private val driveUiFlow = combine(
-        settings.lastBackupAt,
+    private val proFlow = combine(
         settings.proUnlocked,
         settings.autoUploadExport,
+        settings.proTrialUsed
+    ) { pro, auto, trial -> Triple(pro, auto, trial) }
+
+    private val driveUiFlow = combine(
+        settings.lastBackupAt,
+        proFlow,
         driveReadyFlow,
         driveSyncingFlow
-    ) { at, pro, auto, ready, syncing -> DriveUi(at, pro, auto, ready, syncing) }
+    ) { at, pro, ready, syncing ->
+        DriveUi(at, pro.first, pro.second, pro.third, ready, syncing)
+    }
 
     val state: StateFlow<LedgerState> = combine(
         transactions.transactions,
@@ -274,6 +287,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             googleAvatar = settings.googleAvatar,
             proUnlocked = drive.proUnlocked,
             autoUploadExport = drive.autoUpload,
+            proTrialUsed = drive.trialUsed,
             lastBackupAt = drive.lastBackupAt,
             driveReady = drive.ready,
             driveSyncing = drive.syncing
@@ -603,9 +617,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { settings.setProUnlocked(value) }
     }
 
-    /** 开启「导出后自动上传」需要 Pro；未解锁时回调界面弹升级引导 */
+    /**
+     * 开启「导出后自动上传」：未付费用户有 5 次试用，试用用完后再开启会触发升级引导。
+     */
     fun setAutoUploadExport(value: Boolean, onNeedPro: () -> Unit = {}) {
-        if (value && !state.value.proUnlocked) {
+        val snapshot = state.value
+        val trialsLeft = (PRO_TRIAL_LIMIT - snapshot.proTrialUsed).coerceAtLeast(0)
+        if (value && !snapshot.proUnlocked && trialsLeft <= 0) {
             onNeedPro()
             return
         }
@@ -621,11 +639,18 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         uri: Uri,
         format: Int,
         onConsent: (IntentSender) -> Unit = {},
+        onNeedPro: () -> Unit = {},
         onDone: (Boolean, String?) -> Unit = { _, _ -> }
     ) {
         val snapshot = state.value
-        if (!snapshot.proUnlocked || !snapshot.autoUploadExport) {
+        if (!snapshot.autoUploadExport) {
             onDone(true, null)
+            return
+        }
+        if (!snapshot.proUnlocked && snapshot.proTrialUsed >= PRO_TRIAL_LIMIT) {
+            // 试用次数用完：本地导出已完成，这里只引导升级，不上传也不假装成功
+            onNeedPro()
+            onDone(false, null)
             return
         }
         viewModelScope.launch {
@@ -645,7 +670,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 if (token == null) {
                     if (consentRequested) {
                         // 等用户同意后重试一次同样的上传
-                        pendingAfterConsent = { uploadExportedBill(uri, format, onConsent, onDone) }
+                        pendingAfterConsent = { uploadExportedBill(uri, format, onConsent, onNeedPro, onDone) }
                         return@launch
                     }
                     throw IllegalStateException("没有拿到 Drive 访问令牌")
@@ -670,6 +695,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
                 stage = "上传到 Drive（$fileName）"
                 driveRepo.uploadExportFile(token, folderId, fileName, bytes)
+
+                // 未付费用户：成功一次消耗一次试用额度
+                if (!snapshot.proUnlocked) {
+                    settings.setProTrialUsed(snapshot.proTrialUsed + 1)
+                }
                 onDone(true, fileName)
             } catch (t: Throwable) {
                 val detail = describeError(t, stage)
