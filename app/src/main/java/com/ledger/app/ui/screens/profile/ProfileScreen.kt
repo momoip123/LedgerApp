@@ -900,31 +900,6 @@ private fun GoogleAccountCard(
                 )
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(Color.White)
-                            .border(1.dp, Color(0xFFE3E8EF), RoundedCornerShape(11.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "G",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF4285F4)
-                        )
-                    }
-                    Spacer(Modifier.size(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Google 账号", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Navy)
-                        Spacer(Modifier.height(2.dp))
-                        Text("已登录", fontSize = 11.sp, color = Slate)
-                    }
-                }
-
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
                     GoogleAvatar(avatarUrl = avatarUrl, fallback = name.ifBlank { email })
                     Spacer(Modifier.size(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
