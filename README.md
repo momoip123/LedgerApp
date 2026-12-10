@@ -2,7 +2,7 @@
 
 一款原生 Android 记账应用：Kotlin + Jetpack Compose + Room，采用悬浮玻璃拟态（Glassmorphism）设计，数据保存在本地，不依赖网页套壳。
 
-当前版本：**v1.45.47**（versionCode 121）
+当前版本：**v1.45.48**（versionCode 122）
 
 > 版本规则：从 v1.5.0 起建立版本基线。每新增一个功能，`versionName` 递增次版本号、`versionCode` +1，并同步更新本文档的「版本记录」和 `releases/` 目录。
 
@@ -347,6 +347,7 @@ JAVA_HOME=/home/user/buildenv/jdk-17.0.12+7 \
 | v1.45.39 | 2026-12-09 | Pro 自动上传支持试用 5 次：未付费用户可试用，成功后计数（本地 DataStore），用完再触发升级引导；Pro 卡显示剩余试用次数 |
 | v1.45.38 | 2026-12-09 | 移除导出次数限制（删除额度 UI、云端计数、超限拦截与 export_quota.json 读写）；新增 Pro 专享「导出后自动按年月上传到 Drive 可见目录 记账本导出/YYYY年/MM月/」；新增本地「模拟已付费 Pro」测试开关与升级引导弹窗；Drive 授权改为 drive.file + drive.appdata 双作用域 |
 | v1.45.37 | 2026-12-09 | 统一 App 身份标识：备份 JSON 改为 `"app":"记账本"` 并新增 `appPackage`，上传前后校验文件归属（同名文件不属于记账本时拒绝覆盖）；清理已删除资料卡残留的 `profileName` 死代码 |
+| v1.45.48 | 2026-12-10 | 修复恢复/上传被「请先登录 Google 账号」误拦：去掉用本地邮箱做的前置判断（邮箱可能为空或已被清理），改为直接走 AuthorizationClient 授权，由 Google 账号选择器决定 |
 | v1.45.47 | 2026-12-10 | 改为「免费 + 广告 + Pro 去广告」：移除全部导出/上传额度与计数（含 export_quota.json 与备份镜像），接入 AdMob 横幅（底栏上方，未开通 Pro 时显示）与 UMP 同意流程，Pro 权益改为去广告；保留「模拟已开通 Pro」本地测试开关 |
 | v1.45.46 | 2026-12-10 | 额度计数加第三份镜像：`ledger_backup.json` 顶层写入 `quota{localExportUsed,driveUploadUsed}`，每次计数变化同步刷新；启动、上传、恢复时三处（本地 / export_quota.json / 备份镜像）取 max，删掉 export_quota.json 不再重置额度 |
 | v1.45.45 | 2026-12-10 | Google 账号卡去掉「Google 账号 / 已登录」标题行，登录后只保留头像、昵称、邮箱与退出登录 |

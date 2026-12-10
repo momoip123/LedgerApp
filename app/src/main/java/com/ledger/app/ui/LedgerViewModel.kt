@@ -676,11 +676,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
 
-                stage = "检查 Google 账号"
-                if (settings.googleEmail.first().isBlank()) {
-                    throw IllegalStateException("请先在「我的」页登录 Google 账号，再上传到网盘")
-                }
-
                 stage = "获取 Drive 访问令牌"
                 var consentRequested = false
                 val token = acquireToken {
@@ -745,10 +740,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             var stage = "准备恢复"
             try {
-                stage = "检查 Google 账号"
-                if (settings.googleEmail.first().isBlank()) {
-                    throw IllegalStateException("请先登录 Google 账号")
-                }
                 stage = "获取 Drive 访问令牌"
                 var consentRequested = false
                 val token = acquireToken {
