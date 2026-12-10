@@ -62,7 +62,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.SolidColor
@@ -112,26 +111,17 @@ import com.ledger.app.ui.glass.GlassPerformance
 fun ProfileScreen(
     state: LedgerState,
     onOpenCurrency: () -> Unit,
-    onExport: (Int, Long, Long, String, Boolean) -> Unit,
+    onExport: (Int, Long, Long, String) -> Unit,
     onImport: () -> Unit,
-    onImportFromDrive: () -> Unit = {},
-    onGoogleSignIn: () -> Unit = {},
-    onGoogleSignOut: () -> Unit = {},
-    onBackupNow: () -> Unit = {},
-    onOpenTips: () -> Unit = {},
-    onSetAutoUpload: (Boolean) -> Unit = {},
-    onRestoreFromDrive: () -> Unit = {},
     onClearAll: () -> Unit = {},
     onSaveRateApis: (List<RateApiEndpoint>) -> Unit = {},
     onTestRateApi: (RateApiEndpoint, (Long?, String?) -> Unit) -> Unit = { _, _ -> },
     onScrolledChange: (Boolean) -> Unit = {}
 ) {
     var exportDialog by remember { mutableStateOf(false) }
-    var importDialog by remember { mutableStateOf(false) }
     var languageDialog by remember { mutableStateOf(false) }
     var rateApiDialog by remember { mutableStateOf(false) }
     var clearDialog by remember { mutableStateOf(false) }
-    var signOutDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     val screenHaze = remember { HazeState() }
@@ -152,22 +142,6 @@ fun ProfileScreen(
     ) {
         Spacer(Modifier.height(88.dp))
 
-        GoogleAccountCard(
-            email = state.googleEmail,
-            name = state.googleName,
-            avatarUrl = state.googleAvatar,
-            onSignIn = onGoogleSignIn,
-            onSignOut = { signOutDialog = true }
-        )
-
-        CloudCard(
-            autoUpload = state.autoUploadExport,
-            signedIn = state.googleEmail.isNotBlank(),
-            uploading = state.driveSyncing,
-            onSetAutoUpload = onSetAutoUpload,
-            onRestoreFromDrive = onRestoreFromDrive
-        )
-
         Column(modifier = Modifier.fillMaxWidth()) {
             SettingRow(
                 icon = Icons.Filled.Cloud,
@@ -179,28 +153,10 @@ fun ProfileScreen(
             Spacer(Modifier.height(8.dp))
             SettingRow(icon = Icons.Filled.Download, tint = Blue, title = "导出账单", trailing = "CSV / Excel / PDF", onClick = { exportDialog = true })
             Spacer(Modifier.height(8.dp))
-            SettingRow(icon = Icons.Filled.UploadFile, tint = Mint, title = "导入账单", trailing = "本地 / Google 云盘", onClick = { importDialog = true })
+            SettingRow(icon = Icons.Filled.UploadFile, tint = Mint, title = "导入账单", trailing = "CSV / Excel", onClick = onImport)
             Spacer(Modifier.height(8.dp))
             SettingRow(icon = Icons.Filled.Language, tint = Purple, title = "界面语言", trailing = I18n.language.native, onClick = { languageDialog = true })
-            Spacer(Modifier.height(8.dp))
-            SettingRow(
-                icon = Icons.Filled.Cloud,
-                tint = Blue,
-                title = "账本备份",
-                trailing = if (state.driveSyncing) "备份中…"
-                else if (state.lastBackupAt <= 0L) "未备份"
-                else formatBackupTime(state.lastBackupAt),
-                onClick = onBackupNow
-            )
         }
-
-        SettingRow(
-            icon = Icons.Filled.Favorite,
-            tint = Color(0xFFF2994A),
-            title = "支持开发者",
-            trailing = if (state.supporter) "💙 支持者" else "☕ 自愿打赏",
-            onClick = onOpenTips
-        )
 
         SettingRow(
             icon = Icons.Filled.Delete,
@@ -214,9 +170,9 @@ fun ProfileScreen(
             ExportBillDialog(
                 transactions = state.transactions,
                 quotaNote = "本地导出不限次数",
-                onPick = { format, startMillis, endMillis, label, toDrive ->
+                onPick = { format, startMillis, endMillis, label ->
                     exportDialog = false
-                    onExport(format, startMillis, endMillis, label, toDrive)
+                    onExport(format, startMillis, endMillis, label)
                 },
                 onDismiss = { exportDialog = false }
             )
@@ -245,34 +201,6 @@ fun ProfileScreen(
             )
         }
 
-        if (signOutDialog) {
-            AlertDialog(
-                onDismissRequest = { signOutDialog = false },
-                containerColor = LedgerGlass.dialogSurface,
-                shape = RoundedCornerShape(24.dp),
-                title = { Text("退出 Google 账号", color = Navy, fontWeight = FontWeight.Bold) },
-                text = {
-                    Text(
-                        "退出后将无法使用账单上传网盘与云端备份，已上传的文件仍保留在 Google Drive 里。确定退出登录吗？",
-                        fontSize = 13.sp, color = Slate, lineHeight = 20.sp
-                    )
-                },
-                confirmButton = {
-                    DialogActionPills(
-                        cancelText = "取消",
-                        confirmText = "确认退出",
-                        onCancel = { signOutDialog = false },
-                        onConfirm = {
-                            signOutDialog = false
-                            onGoogleSignOut()
-                        },
-                        confirmColor = Color(0xFFE86A6A)
-                    )
-                },
-                dismissButton = {}
-            )
-        }
-
         if (rateApiDialog) {
             RateApiDialog(
                 initialApis = state.rateApis,
@@ -289,35 +217,6 @@ fun ProfileScreen(
             LanguageDialog(context = context, onDismiss = { languageDialog = false })
         }
 
-        if (importDialog) {
-            AlertDialog(
-                onDismissRequest = { importDialog = false },
-                containerColor = LedgerGlass.dialogSurface,
-                shape = RoundedCornerShape(24.dp),
-                title = { Text("导入账单", color = Navy, fontWeight = FontWeight.Bold) },
-                text = {
-                    Column {
-                        Text(
-                            "支持 CSV / Excel，微信、支付宝与本应用导出的账单均可直接导入",
-                            fontSize = 12.sp,
-                            color = Slate,
-                            lineHeight = 18.sp
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        FormatOption("从本地文件导入", "手机存储 / 下载目录里的 .csv、.xlsx 文件") {
-                            importDialog = false
-                            onImport()
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        FormatOption("从 Google 云盘导入", "读取「记账本导出/年/月」里历史导出的账单") {
-                            importDialog = false
-                            onImportFromDrive()
-                        }
-                    }
-                },
-                confirmButton = { DialogSinglePill(text = "取消", onClick = { importDialog = false }) }
-            )
-        }
     }
         if (GlassPerformance.blurEnabled) {
             Box(
@@ -634,7 +533,7 @@ private enum class ExportPeriod(val label: String) { WEEK("周报"), MONTH("月�
 private fun ExportBillDialog(
     transactions: List<TransactionEntity>,
     quotaNote: String,
-    onPick: (Int, Long, Long, String, Boolean) -> Unit,
+    onPick: (Int, Long, Long, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val calendar = remember { Calendar.getInstance() }
@@ -652,8 +551,6 @@ private fun ExportBillDialog(
     var customEnd by remember { mutableLongStateOf(0L) }
     var editingField by remember { mutableStateOf<Int?>(null) }
     var showPeriodPicker by remember { mutableStateOf(false) }
-    // 导出位置：false = 保存到手机，true = 直接保存到 Google 云盘
-    var toDrive by remember { mutableStateOf(false) }
 
     val earliestMonthIndex = (earliestCal ?: latestCal ?: calendar).let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
     val latestMonthIndex = (latestCal ?: calendar).let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
@@ -798,49 +695,14 @@ private fun ExportBillDialog(
                 Spacer(Modifier.height(6.dp))
                 Text(quotaNote, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Blue)
                 Spacer(Modifier.height(14.dp))
-                Text("保存位置", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(false to "保存到手机", true to "Google 云盘").forEach { (drive, label) ->
-                        val active = drive == toDrive
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (active) Blue else AppBg)
-                                .clickable { toDrive = drive }
-                                .padding(vertical = 7.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                label,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (active) Color.White else Slate
-                            )
-                        }
-                    }
-                }
-                if (toDrive) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "归档到「记账本导出/年/月」，可在这里再次「从 Google 云盘导入」，PDF 仅支持保存到手机",
-                        fontSize = 10.sp,
-                        color = Slate,
-                        lineHeight = 15.sp
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
                 Text("文件格式", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
                 Spacer(Modifier.height(8.dp))
-                FormatOption("CSV 表格", "纯文本 .csv · 体积小，兼容各种表格软件") { onPick(0, range.first, range.second, periodLabel, toDrive) }
+                FormatOption("CSV 表格", "纯文本 .csv · 体积小，兼容各种表格软件") { onPick(0, range.first, range.second, periodLabel) }
                 Spacer(Modifier.height(8.dp))
-                FormatOption("Excel 工作簿", "标准 .xlsx · 已按内容自动加宽列宽") { onPick(1, range.first, range.second, periodLabel, toDrive) }
-                if (!toDrive) {
-                    Spacer(Modifier.height(8.dp))
-                    FormatOption("PDF 文档", "适合打印和分享的 .pdf · 标题和内容自动换行") {
-                        onPick(2, range.first, range.second, periodLabel, false)
-                    }
+                FormatOption("Excel 工作簿", "标准 .xlsx · 已按内容自动加宽列宽") { onPick(1, range.first, range.second, periodLabel) }
+                Spacer(Modifier.height(8.dp))
+                FormatOption("PDF 文档", "适合打印和分享的 .pdf · 标题和内容自动换行") {
+                    onPick(2, range.first, range.second, periodLabel)
                 }
             }
         },
@@ -933,188 +795,41 @@ private fun ExportDateField(label: String, millis: Long, onClick: () -> Unit) {
     }
 }
 
-/** 设置页的 Google 账号卡片：未登录显示登录按钮，已登录显示头像、昵称与邮箱 */
 @Composable
-private fun GoogleAccountCard(
-    email: String,
+private fun ProfileAvatar(
     name: String,
-    avatarUrl: String,
-    onSignIn: () -> Unit,
-    onSignOut: () -> Unit
+    avatarIndex: Int,
+    imagePath: String,
+    size: androidx.compose.ui.unit.Dp
 ) {
-    val signedIn = email.isNotBlank()
-    LedgerCard {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (!signedIn) {
-                // 未登录：只留一个登录按钮，不显示标题与说明文字
-                GlassPillButton(
-                    text = "使用 Google 账号登录",
-                    onClick = onSignIn,
-                    modifier = Modifier.fillMaxWidth(),
-                    primary = true,
-                    brandColor = Blue
-                )
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    GoogleAvatar(avatarUrl = avatarUrl, fallback = name.ifBlank { email })
-                    Spacer(Modifier.size(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            name.ifBlank { email.substringBefore("@") },
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Navy,
-                            maxLines = 1
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(email, fontSize = 11.sp, color = Slate, maxLines = 1)
-                    }
-                    TextButton(onClick = onSignOut) {
-                        Text("退出登录", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFE86A6A))
-                    }
-                }
-            }
-        }
+    val color = profileAvatarColors[avatarIndex.coerceIn(0, 3)]
+    val bitmap = remember(imagePath) {
+        if (imagePath.isBlank()) null else runCatching { decodeSampledAvatar(imagePath) }.getOrNull()
     }
-}
-
-/** 云端功能卡片：自动上传开关 + 从网盘恢复（全部免费） */
-@Composable
-private fun CloudCard(
-    autoUpload: Boolean,
-    signedIn: Boolean,
-    uploading: Boolean,
-    onSetAutoUpload: (Boolean) -> Unit,
-    onRestoreFromDrive: () -> Unit
-) {
-    LedgerCard {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(Color(0xFFEAF3FF))
-                        .border(1.dp, Color(0xFFD5E6FB), RoundedCornerShape(11.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Filled.Cloud,
-                        contentDescription = null,
-                        tint = Blue,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Spacer(Modifier.size(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Google Drive", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Navy)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        if (signedIn) "自动归档与云端恢复，全部免费" else "登录 Google 账号后可用",
-                        fontSize = 11.sp,
-                        color = Slate
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
-
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("导出后自动上传到 Google Drive", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "按「记账本导出/YYYY年/MM月/账单_维度_日期_时间」归档",
-                        fontSize = 11.sp,
-                        color = Slate
-                    )
-                }
-                Switch(
-                    checked = autoUpload,
-                    onCheckedChange = onSetAutoUpload,
-                    colors = SwitchDefaults.colors(checkedTrackColor = Blue)
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("从 Google Drive 恢复数据", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        if (!signedIn) "需先登录 Google 账号"
-                        else "换机 / 重装时下载云端最新备份，下载后需确认才写入",
-                        fontSize = 11.sp,
-                        color = Slate
-                    )
-                }
-                Spacer(Modifier.size(8.dp))
-                GlassPillButton(text = if (uploading) "处理中…" else "恢复", onClick = onRestoreFromDrive)
-            }
-        }
-    }
-}
-
-@Composable
-private fun GoogleAvatar(avatarUrl: String, fallback: String) {
-    val shape = CircleShape
-    if (avatarUrl.isBlank()) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(shape)
-                .background(Blue.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                fallback.take(1).uppercase(),
-                fontSize = 16.sp,
+    Box(
+        modifier = Modifier.size(size).clip(CircleShape).background(color),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            androidx.compose.foundation.Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            androidx.compose.material3.Text(
+                name.take(1).ifBlank { "记" },
+                fontSize = (size.value * 0.42f).sp,
                 fontWeight = FontWeight.Bold,
-                color = Blue
+                color = Color.White
             )
         }
-    } else {
-        AsyncImage(
-            model = avatarUrl,
-            contentDescription = "Google 头像",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(shape)
-                .background(AppBg)
-        )
     }
 }
 
-@Composable
-private fun BillFormatDialog(
-    title: String,
-    hint: String,
-    onPick: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = LedgerGlass.dialogSurface,
-        title = { Text(title, color = Navy, fontWeight = FontWeight.Bold) },
-        text = {
-            Column {
-                Text(hint, fontSize = 12.sp, color = Slate, lineHeight = 18.sp)
-                Spacer(Modifier.height(12.dp))
-                FormatOption("CSV 表格", "纯文本 .csv · 体积小，兼容各种表格软件") { onPick() }
-                Spacer(Modifier.height(8.dp))
-                FormatOption("Excel 工作簿", "标准 .xlsx · 双击即可用 Excel / WPS 打开") { onPick() }
-            }
-        },
-        confirmButton = {
-            DialogSinglePill(text = "取消", onClick = onDismiss)
-        }
-    )
-}
+private val profileAvatarColors = listOf(Navy, Mint, Blue, Purple)
+
 
 @Composable
 private fun FormatOption(name: String, desc: String, onClick: () -> Unit) {
@@ -1190,14 +905,15 @@ private fun exportDateLabel(millis: Long): String {
     return SimpleDateFormat(pattern, locale).format(Date(millis))
 }
 
-/** 备份时间显示成「今天 18:02 / 12-08 18:02」这种轻量格式 */
-private fun formatBackupTime(millis: Long): String {
-    val now = Calendar.getInstance()
-    val then = Calendar.getInstance().apply { timeInMillis = millis }
-    val sameDay = now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
-        now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
-    val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.CHINA).format(Date(millis))
-    if (sameDay) return "今天 $clock"
-    val date = java.text.SimpleDateFormat("MM-dd", java.util.Locale.CHINA).format(Date(millis))
-    return "$date $clock"
+/** 头像只按显示需要采样解码，避免大图直接占用几十 MB 内存。 */
+private fun decodeSampledAvatar(path: String): android.graphics.Bitmap? {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2
+    return android.graphics.BitmapFactory.decodeFile(
+        path,
+        android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+    )
 }

@@ -13,8 +13,8 @@ android {
         applicationId = "com.ledger.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 127
-        versionName = "1.45.53"
+        versionCode = 128
+        versionName = "1.45.54"
     }
 
     lint {
@@ -92,18 +92,8 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // Google Play Billing：自愿打赏（消耗型一次性商品，可重复购买）
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
 
 
-    // Google 登录：Credential Manager 是官方推荐方案（旧的 GoogleSignInClient 已废弃）
-    implementation("androidx.credentials:credentials:1.3.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
-    // 加载 Google 头像
-    implementation("io.coil-kt:coil-compose:2.6.0")
-    // Drive appDataFolder 授权（AuthorizationClient，Google 官方当前推荐）
-    implementation("com.google.android.gms:play-services-auth:21.2.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
