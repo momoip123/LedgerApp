@@ -111,8 +111,9 @@ import com.ledger.app.ui.glass.GlassPerformance
 fun ProfileScreen(
     state: LedgerState,
     onOpenCurrency: () -> Unit,
-    onExport: (Int, Long, Long, String) -> Unit,
+    onExport: (Int, Long, Long, String, Boolean) -> Unit,
     onImport: () -> Unit,
+    onImportFromDrive: () -> Unit = {},
     onGoogleSignIn: () -> Unit = {},
     onGoogleSignOut: () -> Unit = {},
     onBackupNow: () -> Unit = {},
@@ -176,7 +177,7 @@ fun ProfileScreen(
             Spacer(Modifier.height(8.dp))
             SettingRow(icon = Icons.Filled.Download, tint = Blue, title = "导出账单", trailing = "CSV / Excel / PDF", onClick = { exportDialog = true })
             Spacer(Modifier.height(8.dp))
-            SettingRow(icon = Icons.Filled.UploadFile, tint = Mint, title = "导入账单", trailing = "CSV / Excel", onClick = { importDialog = true })
+            SettingRow(icon = Icons.Filled.UploadFile, tint = Mint, title = "导入账单", trailing = "本地 / Google 云盘", onClick = { importDialog = true })
             Spacer(Modifier.height(8.dp))
             SettingRow(icon = Icons.Filled.Language, tint = Purple, title = "界面语言", trailing = I18n.language.native, onClick = { languageDialog = true })
             Spacer(Modifier.height(8.dp))
@@ -203,9 +204,9 @@ fun ProfileScreen(
             ExportBillDialog(
                 transactions = state.transactions,
                 quotaNote = "本地导出不限次数",
-                onPick = { format, startMillis, endMillis, label ->
+                onPick = { format, startMillis, endMillis, label, toDrive ->
                     exportDialog = false
-                    onExport(format, startMillis, endMillis, label)
+                    onExport(format, startMillis, endMillis, label, toDrive)
                 },
                 onDismiss = { exportDialog = false }
             )
@@ -279,14 +280,32 @@ fun ProfileScreen(
         }
 
         if (importDialog) {
-            BillFormatDialog(
-                title = "导入账单",
-                hint = "支持 CSV / Excel，微信、支付宝与本应用导出的账单均可直接导入",
-                onPick = {
-                    importDialog = false
-                    onImport()
+            AlertDialog(
+                onDismissRequest = { importDialog = false },
+                containerColor = LedgerGlass.dialogSurface,
+                shape = RoundedCornerShape(24.dp),
+                title = { Text("导入账单", color = Navy, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column {
+                        Text(
+                            "支持 CSV / Excel，微信、支付宝与本应用导出的账单均可直接导入",
+                            fontSize = 12.sp,
+                            color = Slate,
+                            lineHeight = 18.sp
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        FormatOption("从本地文件导入", "手机存储 / 下载目录里的 .csv、.xlsx 文件") {
+                            importDialog = false
+                            onImport()
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        FormatOption("从 Google 云盘导入", "读取「记账本导出/年/月」里历史导出的账单") {
+                            importDialog = false
+                            onImportFromDrive()
+                        }
+                    }
                 },
-                onDismiss = { importDialog = false }
+                confirmButton = { DialogSinglePill(text = "取消", onClick = { importDialog = false }) }
             )
         }
     }
@@ -605,7 +624,7 @@ private enum class ExportPeriod(val label: String) { WEEK("周报"), MONTH("月�
 private fun ExportBillDialog(
     transactions: List<TransactionEntity>,
     quotaNote: String,
-    onPick: (Int, Long, Long, String) -> Unit,
+    onPick: (Int, Long, Long, String, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val calendar = remember { Calendar.getInstance() }
@@ -623,6 +642,8 @@ private fun ExportBillDialog(
     var customEnd by remember { mutableLongStateOf(0L) }
     var editingField by remember { mutableStateOf<Int?>(null) }
     var showPeriodPicker by remember { mutableStateOf(false) }
+    // 导出位置：false = 保存到手机，true = 直接保存到 Google 云盘
+    var toDrive by remember { mutableStateOf(false) }
 
     val earliestMonthIndex = (earliestCal ?: latestCal ?: calendar).let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
     val latestMonthIndex = (latestCal ?: calendar).let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
@@ -767,13 +788,50 @@ private fun ExportBillDialog(
                 Spacer(Modifier.height(6.dp))
                 Text(quotaNote, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Blue)
                 Spacer(Modifier.height(14.dp))
+                Text("保存位置", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(false to "保存到手机", true to "Google 云盘").forEach { (drive, label) ->
+                        val active = drive == toDrive
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (active) Blue else AppBg)
+                                .clickable { toDrive = drive }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                label,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) Color.White else Slate
+                            )
+                        }
+                    }
+                }
+                if (toDrive) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "归档到「记账本导出/年/月」，可在这里再次「从 Google 云盘导入」，PDF 仅支持保存到手机",
+                        fontSize = 10.sp,
+                        color = Slate,
+                        lineHeight = 15.sp
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
                 Text("文件格式", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Slate)
                 Spacer(Modifier.height(8.dp))
-                FormatOption("CSV 表格", "纯文本 .csv · 体积小，兼容各种表格软件") { onPick(0, range.first, range.second, periodLabel) }
+                FormatOption("CSV 表格", "纯文本 .csv · 体积小，兼容各种表格软件") { onPick(0, range.first, range.second, periodLabel, toDrive) }
                 Spacer(Modifier.height(8.dp))
-                FormatOption("Excel 工作簿", "标准 .xlsx · 已按内容自动加宽列宽") { onPick(1, range.first, range.second, periodLabel) }
-                Spacer(Modifier.height(8.dp))
-                FormatOption("PDF 文档", "适合打印和分享的 .pdf · 标题和内容自动换行") { onPick(2, range.first, range.second, periodLabel) }
+                FormatOption("Excel 工作簿", "标准 .xlsx · 已按内容自动加宽列宽") { onPick(1, range.first, range.second, periodLabel, toDrive) }
+                if (!toDrive) {
+                    Spacer(Modifier.height(8.dp))
+                    FormatOption("PDF 文档", "适合打印和分享的 .pdf · 标题和内容自动换行") {
+                        onPick(2, range.first, range.second, periodLabel, false)
+                    }
+                }
             }
         },
         confirmButton = { DialogSinglePill(text = "取消", onClick = onDismiss) }

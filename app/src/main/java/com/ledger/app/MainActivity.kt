@@ -16,6 +16,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -121,6 +123,9 @@ class MainActivity : ComponentActivity() {
                 // 非 Pro 触发付费功能时弹出的升级引导
                 // 导出后上传结果提示
                 var uploadToast by remember { mutableStateOf<String?>(null) }
+                // 「从 Google 云盘导入」文件列表
+                var driveImportLoading by remember { mutableStateOf(false) }
+                var driveImportFiles by remember { mutableStateOf<List<com.ledger.app.data.drive.DriveRepository.DriveExportFile>?>(null) }
                 // Drive 链路里被捕获的异常：以弹窗展示，不再闪退
                 val driveError by viewModel.driveError.collectAsStateWithLifecycle()
                 val clipboard = LocalClipboardManager.current
@@ -185,6 +190,86 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
+
+                if (driveImportLoading) {
+                    AlertDialog(
+                        onDismissRequest = { },
+                        containerColor = com.ledger.app.ui.theme.LedgerGlass.dialogSurface,
+                        shape = RoundedCornerShape(24.dp),
+                        title = { Text(I18n.tr("正在读取云盘目录"), color = com.ledger.app.ui.theme.Navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+                        text = { Text(I18n.tr("正在列出「记账本导出」里的账单文件…"), fontSize = 13.sp, color = com.ledger.app.ui.theme.Slate) },
+                        confirmButton = { }
+                    )
+                }
+
+                driveImportFiles?.let { files ->
+                    AlertDialog(
+                        onDismissRequest = { driveImportFiles = null },
+                        containerColor = com.ledger.app.ui.theme.LedgerGlass.dialogSurface,
+                        shape = RoundedCornerShape(24.dp),
+                        title = { Text(I18n.tr("从 Google 云盘导入"), color = com.ledger.app.ui.theme.Navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+                        text = {
+                            Column(
+                                modifier = Modifier
+                                    .heightIn(max = 420.dp)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                Text(
+                                    I18n.tr("选择要导入的账单文件（按时间从新到旧）"),
+                                    fontSize = 12.sp,
+                                    color = com.ledger.app.ui.theme.Slate,
+                                    lineHeight = 18.sp
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                files.forEach { file ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(com.ledger.app.ui.theme.AppBg)
+                                            .clickable {
+                                                driveImportFiles = null
+                                                Toast.makeText(context, I18n.tr("正在从云盘导入，请稍候…"), Toast.LENGTH_SHORT).show()
+                                                viewModel.importBillsFromDrive(file, onConsent = requestDrive) { count, error ->
+                                                    if (error != null) {
+                                                        Toast.makeText(context, I18n.tr(error), Toast.LENGTH_LONG).show()
+                                                    } else {
+                                                        Toast.makeText(context, I18n.tr("已导入 $count 笔账单"), Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                file.name,
+                                                fontSize = 12.sp,
+                                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                                color = com.ledger.app.ui.theme.Navy,
+                                                maxLines = 2
+                                            )
+                                            Spacer(Modifier.height(2.dp))
+                                            val whenText = if (file.modifiedTime > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(file.modifiedTime)) else ""
+                                            val sizeText = if (file.size > 0L) " · ${String.format(Locale.CHINA, "%.1f KB", file.size / 1024.0)}" else ""
+                                            Text(
+                                                whenText + sizeText,
+                                                fontSize = 10.sp,
+                                                color = com.ledger.app.ui.theme.Slate
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { driveImportFiles = null }) {
+                                Text(I18n.tr("取消"), color = com.ledger.app.ui.theme.Blue, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            }
+                        }
+                    )
                 }
 
                 if (rateRefreshing) {
@@ -424,14 +509,35 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     onOpenCurrency = { tab = BottomTab.CURRENCY },
                                     onScrolledChange = { contentScrolled = it },
-                                    onExport = { format, startMillis, endMillis, label ->
-                                        // 导出不限次数（免费版与 Pro 一致）
-                                        pendingExportFormat = format
-                                        pendingExportLabel = label
-                                        pendingExportStart = startMillis
-                                        pendingExportEnd = endMillis
-                                        val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
-                                        exportLauncher.launch("账单_${label}-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
+                                    onExport = { format, startMillis, endMillis, label, toDrive ->
+                                        if (toDrive) {
+                                            // 直接生成并上传到「记账本导出/年/月」，不经过系统文件选择器
+                                            Toast.makeText(context, I18n.tr("正在导出到 Google 云盘…"), Toast.LENGTH_SHORT).show()
+                                            viewModel.exportBillsToDrive(
+                                                format = format,
+                                                startMillis = startMillis,
+                                                endMillis = endMillis,
+                                                label = label,
+                                                onConsent = requestDrive
+                                            ) { ok, name ->
+                                                if (ok && name != null) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        I18n.tr("已保存到 Google 云盘：%s").format(name),
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                } else if (!ok && name != null && !name.contains("Drive 请求")) {
+                                                    Toast.makeText(context, name, Toast.LENGTH_LONG).show()
+                                                }
+                                            }
+                                        } else {
+                                            pendingExportFormat = format
+                                            pendingExportLabel = label
+                                            pendingExportStart = startMillis
+                                            pendingExportEnd = endMillis
+                                            val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
+                                            exportLauncher.launch("账单_${label}-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
+                                        }
                                     },
                                     onSetAutoUpload = { enabled -> viewModel.setAutoUploadExport(enabled) },
                                     onRestoreFromDrive = {
@@ -465,6 +571,24 @@ class MainActivity : ComponentActivity() {
                                     onGoogleSignOut = {
                                         viewModel.signOutGoogle {
                                             Toast.makeText(context, "已退出 Google 账号", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onImportFromDrive = {
+                                        driveImportLoading = true
+                                        viewModel.listDriveExports(onConsent = requestDrive) { files, error ->
+                                            driveImportLoading = false
+                                            if (files != null) {
+                                                driveImportFiles = files
+                                                if (files.isEmpty()) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        I18n.tr("云盘里还没有导出的账单，先导出一次并选择保存到云盘"),
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
+                                            } else if (error != null) {
+                                                Toast.makeText(context, I18n.tr("读取云盘目录失败，详情见弹窗"), Toast.LENGTH_SHORT).show()
+                                            }
                                         }
                                     },
                                     onImport = {

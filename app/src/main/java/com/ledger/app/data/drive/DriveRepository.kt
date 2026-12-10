@@ -36,6 +36,17 @@ class DriveRepository {
 
     data class RemoteFile(val id: String, val modifiedTime: Long)
 
+    /** 云盘里的一个账单文件（「记账本导出/YYYY年/MM月」下） */
+    data class DriveExportFile(
+        val id: String,
+        val name: String,
+        val modifiedTime: Long,
+        val size: Long
+    ) {
+        val importable: Boolean
+            get() = name.endsWith(".csv", true) || name.endsWith(".xlsx", true)
+    }
+
     // ---------- 基础请求 ----------
 
     private fun requireToken(token: String?): String {
@@ -120,6 +131,35 @@ class DriveRepository {
     fun download(token: String, fileId: String): String {
         val url = "https://www.googleapis.com/drive/v3/files/$fileId?alt=media"
         return execute(get(token, url))
+    }
+
+    /** 下载二进制文件（xlsx 是 zip，不能按字符串读），网络异常同样重试最多 2 次 */
+    fun downloadBytes(token: String, fileId: String): ByteArray {
+        val url = "https://www.googleapis.com/drive/v3/files/$fileId?alt=media"
+        var lastError: IOException? = null
+        for (attempt in 0 until MAX_ATTEMPTS) {
+            try {
+                client.newCall(get(token, url)).execute().use { response ->
+                    val bytes = response.body?.bytes() ?: ByteArray(0)
+                    if (!response.isSuccessful) {
+                        throw DriveHttpException(
+                            "HTTP ${response.code} ${response.message} 下载文件: " +
+                                bytes.toString(Charsets.UTF_8).take(400)
+                        )
+                    }
+                    return bytes
+                }
+            } catch (e: DriveHttpException) {
+                throw e
+            } catch (e: IOException) {
+                lastError = e
+            }
+            if (attempt < MAX_ATTEMPTS - 1) {
+                client.connectionPool.evictAll()
+                runCatching { Thread.sleep(500L * (attempt + 1)) }
+            }
+        }
+        throw lastError ?: IOException("Drive 下载失败：未知网络错误")
     }
 
     /** appDataFolder 里新建/更新文件（旧备份仍写这里） */
@@ -301,6 +341,64 @@ class DriveRepository {
         )
         id
     }
+
+    // ---------- 可见目录：列出历史导出，供「从 Google 云盘导入」 ----------
+
+    /** 只查找不创建：返回名为 name 的子文件夹 id */
+    private fun findChildFolder(token: String, name: String, parentId: String): String? {
+        val url = "https://www.googleapis.com/drive/v3/files".toHttpUrl().newBuilder()
+            .addQueryParameter("q", "name='$name' and mimeType='$folderMime' and trashed=false and '$parentId' in parents")
+            .addQueryParameter("fields", "files(id,name)")
+            .addQueryParameter("spaces", "drive")
+            .addQueryParameter("pageSize", "10")
+            .build()
+        val files = JSONObject(execute(get(token, url.toString()))).optJSONArray("files") ?: return null
+        if (files.length() == 0) return null
+        return files.getJSONObject(0).optString("id").takeIf { it.isNotBlank() }
+    }
+
+    private fun listChildren(token: String, parentId: String, mimeTypeFilter: String?): List<JSONObject> {
+        val url = "https://www.googleapis.com/drive/v3/files".toHttpUrl().newBuilder()
+            .addQueryParameter("q", "'$parentId' in parents and trashed=false" +
+                if (mimeTypeFilter != null) " and mimeType='$mimeTypeFilter'" else "")
+            .addQueryParameter("fields", "files(id,name,mimeType,size,modifiedTime)")
+            .addQueryParameter("spaces", "drive")
+            .addQueryParameter("pageSize", "200")
+            .addQueryParameter("orderBy", "modifiedTime desc")
+            .build()
+        val files = JSONObject(execute(get(token, url.toString()))).optJSONArray("files") ?: return emptyList()
+        return (0 until files.length()).map { files.getJSONObject(it) }
+    }
+
+    /**
+     * 汇总「记账本导出/YYYY年/MM月」下的所有账单文件，按修改时间倒序。
+     * 目录层级不深（根 -> 年 -> 月），逐层查询即可，不做递归。
+     */
+    suspend fun listExportFiles(token: String, limit: Int = 120): List<DriveExportFile> =
+        withContext(Dispatchers.IO) {
+            val rootId = findChildFolder(token, ROOT_FOLDER, "root") ?: return@withContext emptyList()
+            val result = mutableListOf<DriveExportFile>()
+            for (yearFolder in listChildren(token, rootId, folderMime)) {
+                val yearId = yearFolder.optString("id")
+                if (yearId.isBlank()) continue
+                for (monthFolder in listChildren(token, yearId, folderMime)) {
+                    val monthId = monthFolder.optString("id")
+                    if (monthId.isBlank()) continue
+                    for (file in listChildren(token, monthId, null)) {
+                        if (file.optString("mimeType") == folderMime) continue
+                        val name = file.optString("name")
+                        if (name.isBlank()) continue
+                        result += DriveExportFile(
+                            id = file.optString("id"),
+                            name = name,
+                            modifiedTime = parseTime(file.optString("modifiedTime")),
+                            size = file.optString("size").toLongOrNull() ?: 0L
+                        )
+                    }
+                }
+            }
+            result.sortedByDescending { it.modifiedTime }.take(limit)
+        }
 
     companion object {
         const val BACKUP_FILE = "ledger_backup.json"

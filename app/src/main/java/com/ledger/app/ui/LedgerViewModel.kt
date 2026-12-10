@@ -924,47 +924,66 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun symbolFor(code: String, custom: List<CurrencyInfo>): String =
         currencyRepo.symbolFor(code, custom)
 
+    /**
+     * 把某个时间范围的账单渲染成文件字节。
+     * 本地导出与「导出到 Google 云盘」共用同一份内容，避免两条路径格式不一致。
+     */
+    private suspend fun buildExportBytes(format: Int, startMillis: Long, endMillis: Long): ByteArray =
+        withContext(Dispatchers.IO) {
+            val data = buildExportRowsSuspend(format, startMillis, endMillis)
+            java.io.ByteArrayOutputStream().use { stream ->
+                when (format) {
+                    1 -> BillFileIO.writeXlsx(data, stream)
+                    2 -> BillFileIO.writePdf(data, stream)
+                    else -> BillFileIO.writeCsv(data, stream)
+                }
+                stream.toByteArray()
+            }
+        }
+
+    private suspend fun buildExportRowsSuspend(format: Int, startMillis: Long, endMillis: Long): List<List<String>> {
+        var rows = transactions.getInRange(startMillis, endMillis)
+        // PDF 会把所有页面都留在内存里，行数过多会直接 OOM：超过 5000 行按时间截断并注明。
+        var truncatedForPdf = false
+        if (format == 2 && rows.size > 5000) {
+            rows = rows.take(5000)
+            truncatedForPdf = true
+        }
+        val data = mutableListOf<List<String>>()
+        data.add(BillFileIO.HEADER)
+        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+        val amountFmt = java.text.DecimalFormat("0.00")
+        rows.forEach { item ->
+            data.add(
+                listOf(
+                    sdf.format(Date(item.occurredAt)),
+                    if (item.type == TransactionType.INCOME.name) "收入" else "支出",
+                    item.category,
+                    item.title,
+                    amountFmt.format(item.amountMinor / 100.0),
+                    item.currency,
+                    item.quoteCurrency,
+                    if (item.quoteAmountMinor > 0) amountFmt.format(item.quoteAmountMinor / 100.0) else "",
+                    amountFmt.format(item.cnyCents / 100.0),
+                    item.note
+                )
+            )
+        }
+        if (truncatedForPdf) {
+            data.add(listOf("提示", "", "", "数据超过 5000 行，PDF 已截断", "", "", "", "", "", "请缩短导出时间范围后重试"))
+        }
+        return data
+    }
+
     fun exportBills(uri: Uri, format: Int, startMillis: Long, endMillis: Long, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
             val ok = runCatching {
+                val bytes = buildExportBytes(format, startMillis, endMillis)
                 withContext(Dispatchers.IO) {
-                    var rows = transactions.getInRange(startMillis, endMillis)
-                    // PDF 会把所有页面都留在内存里，行数过多会直接 OOM：超过 5000 行按时间截断并注明。
-                    var truncatedForPdf = false
-                    if (format == 2 && rows.size > 5000) {
-                        rows = rows.take(5000)
-                        truncatedForPdf = true
-                    }
-                    val data = mutableListOf<List<String>>()
-                    data.add(BillFileIO.HEADER)
-                    val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
-                    val amountFmt = java.text.DecimalFormat("0.00")
-                    rows.forEach { item ->
-                        data.add(
-                            listOf(
-                                sdf.format(Date(item.occurredAt)),
-                                if (item.type == TransactionType.INCOME.name) "收入" else "支出",
-                                item.category,
-                                item.title,
-                                amountFmt.format(item.amountMinor / 100.0),
-                                item.currency,
-                                item.quoteCurrency,
-                                if (item.quoteAmountMinor > 0) amountFmt.format(item.quoteAmountMinor / 100.0) else "",
-                                amountFmt.format(item.cnyCents / 100.0),
-                                item.note
-                            )
-                        )
-                    }
-                    if (truncatedForPdf) {
-                        data.add(listOf("提示", "", "", "数据超过 5000 行，PDF 已截断", "", "", "", "", "", "请缩短导出时间范围后重试"))
-                    }
                     getApplication<Application>().contentResolver.openOutputStream(uri)?.use { stream ->
-                        when (format) {
-                            1 -> BillFileIO.writeXlsx(data, stream)
-                            2 -> BillFileIO.writePdf(data, stream)
-                            else -> BillFileIO.writeCsv(data, stream)
-                        }
-                    }
+                        stream.write(bytes)
+                        stream.flush()
+                    } ?: throw IllegalStateException("无法写入所选文件")
                 }
                 true
             }.getOrElse { false }
@@ -972,16 +991,163 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /**
+     * 直接导出到 Google 云盘：「记账本导出/YYYY年/MM月/账单_维度_yyyy-MM-dd_HHmmss.ext」。
+     * 归档文件统一为可再次导入的格式（CSV / Excel），PDF 只允许保存在本地。
+     */
+    fun exportBillsToDrive(
+        format: Int,
+        startMillis: Long,
+        endMillis: Long,
+        label: String = "",
+        onConsent: (IntentSender) -> Unit = {},
+        onDone: (Boolean, String?) -> Unit = { _, _ -> }
+    ) {
+        if (format == 2) {
+            onDone(false, "PDF 只能保存到本地，网盘归档请选 Excel 或 CSV")
+            return
+        }
+        if (driveSyncingFlow.value) {
+            onDone(false, "正在上传，请稍候")
+            return
+        }
+        driveSyncingFlow.value = true
+        viewModelScope.launch {
+            var stage = "准备导出到云盘"
+            try {
+                stage = "获取 Drive 访问令牌"
+                var consentRequested = false
+                val token = acquireToken {
+                    consentRequested = true
+                    onConsent(it)
+                }
+                if (token == null) {
+                    driveSyncingFlow.value = false
+                    if (consentRequested) {
+                        pendingAfterConsent = {
+                            exportBillsToDrive(format, startMillis, endMillis, label, onConsent, onDone)
+                        }
+                    }
+                    return@launch
+                }
+
+                stage = "生成账单文件"
+                val bytes = buildExportBytes(format, startMillis, endMillis)
+                if (bytes.isEmpty()) throw IllegalStateException("导出的文件是空的")
+
+                val ext = if (format == 1) "xlsx" else "csv"
+                val now = Calendar.getInstance()
+                val dimension = label.takeIf { it.isNotBlank() }?.let { "_$it" } ?: ""
+                // 文件名带维度与日期：账单_月度_2026-12-09_230700.xlsx
+                val fileName = "账单$dimension" +
+                    "_${SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.CHINA).format(Date())}.$ext"
+
+                stage = "创建 Drive 文件夹（${DriveRepository.ROOT_FOLDER}）"
+                val folderId = driveRepo.ensureExportFolder(
+                    token,
+                    now.get(Calendar.YEAR),
+                    now.get(Calendar.MONTH) + 1
+                )
+
+                stage = "上传到 Drive（$fileName）"
+                driveRepo.uploadExportFile(token, folderId, fileName, bytes)
+
+                driveSyncingFlow.value = false
+                onDone(true, fileName)
+            } catch (t: Throwable) {
+                driveSyncingFlow.value = false
+                val detail = describeError(t, stage)
+                driveErrorFlow.value = detail
+                onDone(false, detail)
+            }
+        }
+    }
+
     fun importBills(uri: Uri, onDone: (Int, String?) -> Unit) {
         viewModelScope.launch {
             val result = runCatching {
-                // 文件解析、逐行转换和写入全部离开主线程，导入再大的文件也不会让界面无响应
-                withContext(Dispatchers.Default) {
-                    val rows = withContext(Dispatchers.IO) {
-                        val bytes = getApplication<Application>().contentResolver.openInputStream(uri)
-                            ?.use { it.readBytes() } ?: ByteArray(0)
-                        BillFileIO.readRows(bytes)
+                val bytes = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?.use { it.readBytes() } ?: ByteArray(0)
+                }
+                importFromBytes(bytes)
+            }.getOrElse { 0 to "读取失败：${it.message ?: "未知错误"}" }
+            withContext(Dispatchers.Main) { onDone(result.first, result.second) }
+        }
+    }
+
+    /** 从 Google 云盘「记账本导出/YYYY年/MM月」下载账单并导入 */
+    fun importBillsFromDrive(
+        file: DriveRepository.DriveExportFile,
+        onConsent: (IntentSender) -> Unit = {},
+        onDone: (Int, String?) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            var stage = "准备从云盘导入"
+            try {
+                if (!file.importable) throw IllegalStateException("这个文件不是可导入的账单格式（只支持 .xlsx / .csv）")
+                stage = "获取 Drive 访问令牌"
+                var consentRequested = false
+                val token = acquireToken {
+                    consentRequested = true
+                    onConsent(it)
+                }
+                if (token == null) {
+                    if (consentRequested) {
+                        pendingAfterConsent = { importBillsFromDrive(file, onConsent, onDone) }
                     }
+                    return@launch
+                }
+                stage = "下载云盘文件（${file.name}）"
+                val bytes = driveRepo.downloadBytes(token, file.id)
+                if (bytes.isEmpty()) throw IllegalStateException("下载到的文件是空的")
+                stage = "解析并写入账单"
+                val result = importFromBytes(bytes)
+                withContext(Dispatchers.Main) { onDone(result.first, result.second) }
+            } catch (t: Throwable) {
+                val detail = describeError(t, stage)
+                driveErrorFlow.value = detail
+                withContext(Dispatchers.Main) { onDone(0, detail) }
+            }
+        }
+    }
+
+    /** 列出云盘里可导入的账单文件（.xlsx / .csv），按时间倒序 */
+    fun listDriveExports(
+        onConsent: (IntentSender) -> Unit = {},
+        onResult: (List<DriveRepository.DriveExportFile>?, String?) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            var stage = "读取云盘目录"
+            try {
+                stage = "获取 Drive 访问令牌"
+                var consentRequested = false
+                val token = acquireToken {
+                    consentRequested = true
+                    onConsent(it)
+                }
+                if (token == null) {
+                    if (consentRequested) {
+                        pendingAfterConsent = { listDriveExports(onConsent, onResult) }
+                    }
+                    return@launch
+                }
+                stage = "列出 ${DriveRepository.ROOT_FOLDER} 目录"
+                // 只列出可再次导入的账单（.xlsx / .csv），PDF 的归档文件不展示
+                val files = driveRepo.listExportFiles(token).filter { it.importable }
+                withContext(Dispatchers.Main) { onResult(files, null) }
+            } catch (t: Throwable) {
+                val detail = describeError(t, stage)
+                driveErrorFlow.value = detail
+                withContext(Dispatchers.Main) { onResult(null, detail) }
+            }
+        }
+    }
+
+    /** 解析并写入账单字节（本地文件与云盘文件共用同一条解析链路） */
+    private suspend fun importFromBytes(bytes: ByteArray): Pair<Int, String?> =
+        withContext(Dispatchers.Default) {
+                    val rows = withContext(Dispatchers.IO) { BillFileIO.readRows(bytes) }
                     if (rows.isEmpty()) return@withContext 0 to "文件是空的，或者没有读取权限"
                     // 兼容微信 / 支付宝 / 本应用三种导出：表头不一定在第一行
                     val headerIndex = rows.indexOfFirst { row ->
@@ -1095,11 +1261,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         fresh.size
                     }
                     inserted to null
-                }
-            }.getOrElse { 0 to "读取失败：${it.message ?: "未知错误"}" }
-            withContext(Dispatchers.Main) { onDone(result.first, result.second) }
         }
-    }
 
     private fun TransactionEntity.dedupeKey(): String =
         "$occurredAt|$amountMinor|$cnyCents|$type|$title|$currency|$quoteCurrency|$quoteAmountMinor|$note"
