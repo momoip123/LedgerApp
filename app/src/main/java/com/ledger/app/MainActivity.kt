@@ -89,9 +89,6 @@ import com.ledger.app.ui.screens.profile.ProfileScreen
 import com.ledger.app.ui.screens.bills.BillsStatsScreen
 import com.ledger.app.ui.theme.AppBg
 import com.ledger.app.ui.theme.ledgerBackdrop
-import com.ledger.app.ui.ads.ProBannerAd
-import com.ledger.app.ui.ads.initAds
-import com.ledger.app.ui.ads.requestAdConsent
 import com.ledger.app.ui.theme.LedgerTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -101,8 +98,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         I18n.init(applicationContext)
-        initAds(applicationContext)
-        requestAdConsent(this)
         enableEdgeToEdge()
         setContent {
             LedgerTheme {
@@ -665,9 +660,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // 免费版在底栏上方显示一条横幅广告；开通 Pro 后整块不占位
-                    // 全部功能免费，广告常显（记账全屏页除外）
-                    val showBannerAd = tab != BottomTab.ADD
                     // 底部渐进模糊：覆盖底部导航与手势条（登录弹层打开时隐藏）
                     if (!signingIn) {
                         // 底部渐进模糊：覆盖底部导航与手势条，越靠屏幕下沿越强
@@ -675,7 +667,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(if (showBannerAd) 144.dp else 88.dp)
+                                .height(88.dp)
                                 .hazeBottomBar(hazeState)
                         ) {
                             // 底部白色渐隐层：导航栏下方不再透出列表文字，边缘柔和过渡
@@ -694,7 +686,6 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Bottom
                             ) {
-                                ProBannerAd(visible = showBannerAd)
                                 BottomBar(
                                     selected = tab,
                                     onSelect = { tab = it },

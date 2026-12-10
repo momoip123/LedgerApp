@@ -26,10 +26,5 @@
             </intent-filter>
         </activity>
 
-        <!-- AdMob 应用 ID（当前为 Google 官方测试 ID，上架前替换成自己的） -->
-        <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
-
     </application>
 </manifest>
