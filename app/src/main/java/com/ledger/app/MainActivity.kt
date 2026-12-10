@@ -654,7 +654,8 @@ class MainActivity : ComponentActivity() {
 
                     // 顶部渐进模糊：铺满整条屏幕宽度，从屏幕顶端 22dp 逐渐过渡到 0
                     // 统计页自带固定顶栏与周期筛选，不再叠加全局标题层
-                    if (tab != BottomTab.STATS) {
+                    // 打赏页自带返回栏，隐藏全局大标题，避免压住返回按钮
+                    if (tab != BottomTab.STATS && !tipsOpen) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)

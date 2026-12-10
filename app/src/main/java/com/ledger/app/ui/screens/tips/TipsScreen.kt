@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,8 +63,9 @@ fun TipsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .verticalScroll(scroll)
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 40.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 150.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
