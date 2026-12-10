@@ -494,7 +494,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     val token = acquireToken(null)
                     if (token != null) {
                         val list = transactions.transactions.first()
-                        val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies)
+                        val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies, currentQuota())
                         val at = driveRepo.writeBackup(token, payload)
                         settings.setLastBackupAt(at)
                     }
@@ -674,6 +674,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         pushQuotaToCloud(snapshot.localExportUsed, next)
     }
 
+    /** 当前本地计数，用于写备份镜像 */
+    private suspend fun currentQuota(): DriveRepository.ExportQuota = DriveRepository.ExportQuota(
+        localExportUsed = settings.localExportUsed.first(),
+        driveUploadUsed = settings.driveUploadUsed.first()
+    )
+
     /**
      * 计数同步：本地与云端各存一份，取 max 作为真实值，再回写两边。
      * 云端读失败按「云端没有计数」处理，写失败只记日志（下次再补），不打断导出/上传。
@@ -681,8 +687,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun mergeQuotaWithCloud(token: String) {
         val local = state.value
         val cloud = runCatching { driveRepo.readQuota(token) }.getOrNull()
-        val mergedLocal = maxOf(local.localExportUsed, cloud?.localExportUsed ?: 0)
-        val mergedUpload = maxOf(local.driveUploadUsed, cloud?.driveUploadUsed ?: 0)
+        // 第三份镜像在账本备份 JSON 里，防止用户把 export_quota.json 删掉就把次数清零
+        val mirror = runCatching { driveRepo.readBackupQuota(token) }.getOrNull()
+        val mergedLocal = maxOf(local.localExportUsed, cloud?.localExportUsed ?: 0, mirror?.localExportUsed ?: 0)
+        val mergedUpload = maxOf(local.driveUploadUsed, cloud?.driveUploadUsed ?: 0, mirror?.driveUploadUsed ?: 0)
         if (mergedLocal != local.localExportUsed) settings.setLocalExportUsed(mergedLocal)
         if (mergedUpload != local.driveUploadUsed) settings.setDriveUploadUsed(mergedUpload)
         if (cloud == null || mergedLocal != cloud.localExportUsed || mergedUpload != cloud.driveUploadUsed) {
@@ -693,9 +701,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun pushQuotaToCloud(localUsed: Int, uploadUsed: Int) {
         val token = validToken() ?: return
-        runCatching {
-            driveRepo.writeQuota(token, DriveRepository.ExportQuota(localUsed, uploadUsed))
-        }.onFailure { android.util.Log.w("LedgerDrive", "quota write failed: " + it.message) }
+        val quota = DriveRepository.ExportQuota(localUsed, uploadUsed)
+        runCatching { driveRepo.writeQuota(token, quota) }
+            .onFailure { android.util.Log.w("LedgerDrive", "quota write failed: " + it.message) }
+        // 顺手把备份 JSON 里的镜像也刷新，防止只删 export_quota.json 就把次数清零
+        runCatching { driveRepo.updateBackupQuota(token, quota) }
+            .onFailure { android.util.Log.w("LedgerDrive", "quota mirror failed: " + it.message) }
     }
 
     /**
@@ -931,6 +942,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
 
+                stage = "同步计数镜像"
+                runCatching { driveRepo.parseQuotaFromBackup(preview.payload) }.getOrNull()?.let { q ->
+                    val mergedLocal = maxOf(settings.localExportUsed.first(), q.localExportUsed)
+                    val mergedUpload = maxOf(settings.driveUploadUsed.first(), q.driveUploadUsed)
+                    settings.setLocalExportUsed(mergedLocal)
+                    settings.setDriveUploadUsed(mergedUpload)
+                }
+
                 stage = "刷新备份状态"
                 settings.setLastBackupAt(preview.backupAt)
                 withContext(Dispatchers.Main) { onDone(true, items.size, null) }
@@ -981,7 +1000,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 val list = transactions.transactions.first()
 
                 stage = "生成备份 JSON（${list.size} 条账目）"
-                val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies)
+                val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies, currentQuota())
 
                 stage = "上传到 Drive appDataFolder"
                 val at = driveRepo.writeBackup(token, payload)
@@ -1014,7 +1033,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         val token = validToken() ?: return@collect
                         driveSyncingFlow.value = true
                         val list = transactions.transactions.first()
-                        val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies)
+                        val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies, currentQuota())
                         val at = driveRepo.writeBackup(token, payload)
                         settings.setLastBackupAt(at)
                     } catch (t: Throwable) {

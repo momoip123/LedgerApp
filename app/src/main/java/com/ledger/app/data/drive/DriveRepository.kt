@@ -203,7 +203,8 @@ class DriveRepository {
 
     fun buildBackupPayload(
         transactions: List<TransactionEntity>,
-        customCurrencies: List<CurrencyInfo>
+        customCurrencies: List<CurrencyInfo>,
+        quota: ExportQuota = ExportQuota()
     ): String {
         val items = JSONArray()
         transactions.forEach { item ->
@@ -238,6 +239,11 @@ class DriveRepository {
             put("appPackage", APP_PACKAGE)
             put("exportedAt", System.currentTimeMillis())
             put("count", transactions.size)
+            // 计数镜像：即便用户删掉 export_quota.json，也能从这里把次数找回来
+            put("quota", JSONObject().apply {
+                put("localExportUsed", quota.localExportUsed)
+                put("driveUploadUsed", quota.driveUploadUsed)
+            })
             put("transactions", items)
             put("customCurrencies", currencies)
         }.toString()
@@ -273,6 +279,36 @@ class DriveRepository {
         }.toString()
         val file = findFile(token, QUOTA_FILE)
         uploadToAppData(token, QUOTA_FILE, payload, file?.id)
+        Unit
+    }
+
+    /** 从备份 JSON 顶层的 quota 字段读计数（老备份没有这个字段就返回 null） */
+    fun parseQuotaFromBackup(raw: String): ExportQuota? = runCatching {
+        val obj = JSONObject(raw).optJSONObject("quota") ?: return null
+        ExportQuota(
+            localExportUsed = obj.optInt("localExportUsed", 0).coerceAtLeast(0),
+            driveUploadUsed = obj.optInt("driveUploadUsed", 0).coerceAtLeast(0)
+        )
+    }.getOrNull()
+
+    /** 读云端备份里的计数镜像，用于三处取 max */
+    suspend fun readBackupQuota(token: String): ExportQuota? = withContext(Dispatchers.IO) {
+        val file = findFile(token, BACKUP_FILE) ?: return@withContext null
+        val raw = runCatching { download(token, file.id) }.getOrNull() ?: return@withContext null
+        parseQuotaFromBackup(raw)
+    }
+
+    /** 只更新备份 JSON 里的 quota 字段，避免计数变化后镜像落后（没有备份就跳过） */
+    suspend fun updateBackupQuota(token: String, quota: ExportQuota) = withContext(Dispatchers.IO) {
+        val file = findFile(token, BACKUP_FILE) ?: return@withContext
+        val raw = runCatching { download(token, file.id) }.getOrNull() ?: return@withContext
+        if (!isOwnBackup(raw)) return@withContext
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext
+        json.put("quota", JSONObject().apply {
+            put("localExportUsed", quota.localExportUsed)
+            put("driveUploadUsed", quota.driveUploadUsed)
+        })
+        uploadToAppData(token, BACKUP_FILE, json.toString(), file.id)
         Unit
     }
 
