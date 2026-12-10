@@ -2,7 +2,7 @@
 
 一款原生 Android 记账应用：Kotlin + Jetpack Compose + Room，采用悬浮玻璃拟态（Glassmorphism）设计，数据保存在本地，不依赖网页套壳。
 
-当前版本：**v1.45.51**（versionCode 125）
+当前版本：**v1.45.52**（versionCode 126）
 
 > 版本规则：从 v1.5.0 起建立版本基线。每新增一个功能，`versionName` 递增次版本号、`versionCode` +1，并同步更新本文档的「版本记录」和 `releases/` 目录。
 
@@ -347,6 +347,7 @@ JAVA_HOME=/home/user/buildenv/jdk-17.0.12+7 \
 | v1.45.39 | 2026-12-09 | Pro 自动上传支持试用 5 次：未付费用户可试用，成功后计数（本地 DataStore），用完再触发升级引导；Pro 卡显示剩余试用次数 |
 | v1.45.38 | 2026-12-09 | 移除导出次数限制（删除额度 UI、云端计数、超限拦截与 export_quota.json 读写）；新增 Pro 专享「导出后自动按年月上传到 Drive 可见目录 记账本导出/YYYY年/MM月/」；新增本地「模拟已付费 Pro」测试开关与升级引导弹窗；Drive 授权改为 drive.file + drive.appdata 双作用域 |
 | v1.45.37 | 2026-12-09 | 统一 App 身份标识：备份 JSON 改为 `"app":"记账本"` 并新增 `appPackage`，上传前后校验文件归属（同名文件不属于记账本时拒绝覆盖）；清理已删除资料卡残留的 `profileName` 死代码 |
+| v1.45.52 | 2026-12-10 | 新增「支持开发者」自愿打赏：`tip_coffee`/`tip_meal`/`tip_super` 三个 Play 消耗型商品、Billing 查询与购买、购买后 consume 可重复打赏、支持者徽章本地持久化、本地模拟打赏按钮、导出/恢复成功后的温和引导条 |
 | v1.45.51 | 2026-12-10 | 移除全部广告：删除 AdMob/UMP 依赖、`ui/ads/AdBanner.kt`、Manifest 应用 ID 与初始化调用，底栏高度恢复 88dp；确认无任何收费与次数限制 |
 | v1.45.50 | 2026-12-10 | 导出支持直接保存到 Google 云盘（归档文件统一为可再导入的 xlsx/csv）；导入新增「从 Google 云盘导入」并可选择历史账单文件；云盘文件列表按时间倒序 |
 | v1.45.49 | 2026-12-10 | 删除全部付费功能：移除 Pro 卡、模拟开通开关、买断引导弹窗与 `pro_unlocked` 状态；云端卡片只保留「自动上传」与「从 Drive 恢复」；广告对所有用户常显（记账页除外） |

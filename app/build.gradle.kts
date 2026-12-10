@@ -13,8 +13,8 @@ android {
         applicationId = "com.ledger.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 125
-        versionName = "1.45.51"
+        versionCode = 126
+        versionName = "1.45.52"
     }
 
     lint {
@@ -92,7 +92,9 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // AdMob 横幅广告 + 欧盟/英国同意管理（UMP）
+    // Google Play Billing：自愿打赏（消耗型一次性商品，可重复购买）
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
+
 
     // Google 登录：Credential Manager 是官方推荐方案（旧的 GoogleSignInClient 已废弃）
     implementation("androidx.credentials:credentials:1.3.0")

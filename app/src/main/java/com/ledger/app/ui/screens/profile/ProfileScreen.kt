@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -117,6 +118,7 @@ fun ProfileScreen(
     onGoogleSignIn: () -> Unit = {},
     onGoogleSignOut: () -> Unit = {},
     onBackupNow: () -> Unit = {},
+    onOpenTips: () -> Unit = {},
     onSetAutoUpload: (Boolean) -> Unit = {},
     onRestoreFromDrive: () -> Unit = {},
     onClearAll: () -> Unit = {},
@@ -191,6 +193,14 @@ fun ProfileScreen(
                 onClick = onBackupNow
             )
         }
+
+        SettingRow(
+            icon = Icons.Filled.Favorite,
+            tint = Color(0xFFF2994A),
+            title = "支持开发者",
+            trailing = if (state.supporter) "💙 支持者" else "☕ 自愿打赏",
+            onClick = onOpenTips
+        )
 
         SettingRow(
             icon = Icons.Filled.Delete,

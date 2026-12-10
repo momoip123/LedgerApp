@@ -87,6 +87,7 @@ import com.ledger.app.ui.screens.currency.CurrencyScreen
 import com.ledger.app.ui.screens.home.HomeScreen
 import com.ledger.app.ui.screens.profile.ProfileScreen
 import com.ledger.app.ui.screens.bills.BillsStatsScreen
+import com.ledger.app.ui.screens.tips.TipsScreen
 import com.ledger.app.ui.theme.AppBg
 import com.ledger.app.ui.theme.ledgerBackdrop
 import com.ledger.app.ui.theme.LedgerTheme
@@ -118,6 +119,16 @@ class MainActivity : ComponentActivity() {
                 // 非 Pro 触发付费功能时弹出的升级引导
                 // 导出后上传结果提示
                 var uploadToast by remember { mutableStateOf<String?>(null) }
+                // 打赏页（覆盖「我的」页），以及导出/恢复成功后的温和引导条
+                var tipsOpen by remember { mutableStateOf(false) }
+                var showTipHint by remember { mutableStateOf(false) }
+                val tipState by viewModel.tipState.collectAsStateWithLifecycle()
+                LaunchedEffect(showTipHint) {
+                    if (showTipHint) {
+                        kotlinx.coroutines.delay(6000)
+                        showTipHint = false
+                    }
+                }
                 // 「从 Google 云盘导入」文件列表
                 var driveImportLoading by remember { mutableStateOf(false) }
                 var driveImportFiles by remember { mutableStateOf<List<com.ledger.app.data.drive.DriveRepository.DriveExportFile>?>(null) }
@@ -151,6 +162,7 @@ class MainActivity : ComponentActivity() {
                         viewModel.exportBills(uri, exportFormat, pendingExportStart, pendingExportEnd) { ok ->
                             val label = when (exportFormat) { 1 -> "Excel"; 2 -> "PDF"; else -> "CSV" }
                             Toast.makeText(context, I18n.tr(if (ok) "账单已导出为 $label" else "导出失败"), Toast.LENGTH_SHORT).show()
+                            if (ok) showTipHint = true
                             if (ok) {
                                 // 本地导出成功才扣 1 次；记下文件供自动/手动上传
                                 viewModel.rememberExportedFile(uri, exportFormat, exportLabel)
@@ -381,6 +393,7 @@ class MainActivity : ComponentActivity() {
                                 restorePreview = null
                                 viewModel.applyRestore(target) { ok, count, message ->
                                     if (ok) {
+                                        showTipHint = true
                                         Toast.makeText(
                                             context,
                                             I18n.tr("已恢复 %d 笔账单").format(count),
@@ -500,7 +513,15 @@ class MainActivity : ComponentActivity() {
                                     onScrolledChange = { contentScrolled = it },
                                     onSelectCurrency = viewModel::setConverterCurrency,
                                 )
-                                BottomTab.PROFILE -> ProfileScreen(
+                                BottomTab.PROFILE -> if (tipsOpen) TipsScreen(
+                                    state = state,
+                                    tip = tipState,
+                                    onBack = { tipsOpen = false },
+                                    onBuy = { productId -> viewModel.buyTip(productId) },
+                                    onSimulate = { viewModel.simulateTip() },
+                                    onDismissThanks = { viewModel.dismissTipThanks() },
+                                    onDismissError = { viewModel.dismissTipError() }
+                                ) else ProfileScreen(
                                     state = state,
                                     onOpenCurrency = { tab = BottomTab.CURRENCY },
                                     onScrolledChange = { contentScrolled = it },
@@ -552,6 +573,10 @@ class MainActivity : ComponentActivity() {
                                             val text = if (ok) "Google 账号登录成功" else (message ?: "登录失败")
                                             Toast.makeText(context, text, Toast.LENGTH_LONG).show()
                                         }
+                                    },
+                                    onOpenTips = {
+                                        tipsOpen = true
+                                        viewModel.loadTips()
                                     },
                                     onBackupNow = {
                                         viewModel.backupNow(onConsent = requestDrive) { ok, message ->
@@ -694,6 +719,31 @@ class MainActivity : ComponentActivity() {
                                 )
                                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                             }
+                        }
+                    }
+
+                    // 导出 / 恢复成功后的一条温和引导，6 秒自动消失，点击进入打赏页
+                    if (showTipHint && !tipsOpen && !signingIn && tab != BottomTab.ADD) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(start = 28.dp, end = 28.dp, bottom = 104.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xE60F2A44))
+                                .clickable {
+                                    showTipHint = false
+                                    tab = BottomTab.PROFILE
+                                    tipsOpen = true
+                                    viewModel.loadTips()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 9.dp)
+                        ) {
+                            Text(
+                                "觉得好用？欢迎请开发者喝杯咖啡 ☕",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                     }
 

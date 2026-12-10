@@ -11,6 +11,9 @@ import com.ledger.app.LedgerApplication
 import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.data.BillFileIO
 import com.ledger.app.data.auth.GoogleSignInClient
+import com.ledger.app.data.billing.TipBilling
+import com.ledger.app.data.billing.TipProduct
+import com.ledger.app.data.billing.TipProducts
 import com.ledger.app.data.drive.DriveRepository
 import com.ledger.app.data.drive.DriveAuthClient
 import com.ledger.app.data.drive.DriveAuthResult
@@ -27,6 +30,7 @@ import com.ledger.app.ui.i18n.I18n
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -80,7 +84,9 @@ data class LedgerState(
     /** Drive 访问是否已就绪（拿到过访问令牌） */
     val driveReady: Boolean = false,
     /** 正在备份/同步 */
-    val driveSyncing: Boolean = false
+    val driveSyncing: Boolean = false,
+    /** 是否已支持过开发者（本地持久化的纪念徽章） */
+    val supporter: Boolean = false
 ) {
     val monthCount: Int
         get() {
@@ -93,6 +99,15 @@ data class LedgerState(
 }
 
 private const val TOKEN_TTL_MS = 50 * 60 * 1000L
+
+/** 打赏页状态 */
+data class TipUi(
+    val products: List<TipProduct> = emptyList(),
+    val loading: Boolean = false,
+    val buying: Boolean = false,
+    val error: String? = null,
+    val justThanked: Boolean = false
+)
 
 /** 从云端恢复备份后交给界面确认的预览信息 */
 data class RestorePreview(
@@ -123,7 +138,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val rateApis: List<RateApiEndpoint> = emptyList(),
         val googleEmail: String = "",
         val googleName: String = "",
-        val googleAvatar: String = ""
+        val googleAvatar: String = "",
+        val supporter: Boolean = false
     )
 
     private val coreSettingsFlow = combine(
@@ -144,13 +160,15 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val settingsFlow = combine(
         coreSettingsFlow,
         googleFlow,
-        settings.rateApis
-    ) { snapshot, google, apis ->
+        settings.rateApis,
+        settings.supporter
+    ) { snapshot, google, apis, supporter ->
         snapshot.copy(
             googleEmail = google[0],
             googleName = google[1],
             googleAvatar = google[2],
-            rateApis = apis
+            rateApis = apis,
+            supporter = supporter
         )
     }
 
@@ -272,7 +290,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             autoUploadExport = drive.autoUpload,
             lastBackupAt = drive.lastBackupAt,
             driveReady = drive.ready,
-            driveSyncing = drive.syncing
+            driveSyncing = drive.syncing,
+            supporter = settings.supporter
         )
     }
 
@@ -714,6 +733,77 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         onNeedPro: () -> Unit = {},
         onDone: (Boolean, String?) -> Unit = { _, _ -> }
     ) = uploadPendingExport(true, onConsent, onNeedPro, onDone)
+
+    // ---------- 自愿打赏（Google Play 消耗型一次性商品） ----------
+
+    private val tipStateFlow = MutableStateFlow(
+        TipUi(
+            products = TipProducts.ALL.map { id ->
+                TipProduct(
+                    id = id,
+                    title = TipProducts.title[id].orEmpty(),
+                    blurb = TipProducts.blurb[id].orEmpty(),
+                    price = TipProducts.fallbackPrice[id].orEmpty(),
+                    available = false
+                )
+            }
+        )
+    )
+
+    /** 打赏页状态：商品价格、加载中、购买中、错误文案、刚打赏成功的感谢标记 */
+    val tipState: StateFlow<TipUi> = tipStateFlow
+
+    private val tipBilling: TipBilling by lazy {
+        TipBilling(
+            context = getApplication(),
+            onProducts = { list ->
+                tipStateFlow.update { it.copy(products = list, loading = false) }
+            },
+            onPurchaseSuccess = { productId ->
+                tipStateFlow.update { it.copy(buying = false, error = null, justThanked = true) }
+                viewModelScope.launch { settings.setSupporter(true) }
+                android.util.Log.i("LedgerTip", "打赏成功并已消耗：$productId")
+            },
+            onCanceled = {
+                tipStateFlow.update { it.copy(buying = false) }
+            },
+            onError = { message ->
+                tipStateFlow.update { it.copy(buying = false, loading = false, error = message) }
+            }
+        )
+    }
+
+    /** 打开打赏页时调用：连接商店并刷新商品价格（已连接则直接复用） */
+    fun loadTips() {
+        tipStateFlow.update { it.copy(loading = true) }
+        tipBilling.connect()
+        tipBilling.queryProducts()
+    }
+
+    /** iOS/无 GMS 设备或商品未上架时也能预览流程：本地直接点亮支持者徽章 */
+    fun simulateTip() {
+        viewModelScope.launch {
+            settings.setSupporter(true)
+            tipStateFlow.update { it.copy(buying = false, error = null, justThanked = true) }
+        }
+    }
+
+    fun buyTip(productId: String) {
+        val activity = hostActivity ?: run {
+            tipStateFlow.update { it.copy(error = "页面还没准备好，请稍后再试") }
+            return
+        }
+        tipStateFlow.update { it.copy(buying = true, error = null) }
+        tipBilling.purchase(activity, productId)
+    }
+
+    fun dismissTipError() {
+        tipStateFlow.update { it.copy(error = null) }
+    }
+
+    fun dismissTipThanks() {
+        tipStateFlow.update { it.copy(justThanked = false) }
+    }
 
     // ---------- Pro：从 Google Drive 恢复 ----------
 

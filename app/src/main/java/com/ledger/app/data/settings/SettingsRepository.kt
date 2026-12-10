@@ -38,6 +38,8 @@ class SettingsRepository(private val context: Context) {
         val lastBackupAt = longPreferencesKey("drive_last_backup_at")
         /** 导出后是否自动按年月日上传到 Google Drive */
         val autoUploadExport = booleanPreferencesKey("auto_upload_export")
+        /** 是否已支持过开发者（打赏成功一次即点亮「支持者」徽章，永久保留） */
+        val supporter = booleanPreferencesKey("supporter")
     }
 
     val darkCard: Flow<Boolean> = context.dataStore.data.map { it[Keys.darkCard] ?: true }
@@ -56,6 +58,8 @@ class SettingsRepository(private val context: Context) {
     val googleAvatar: Flow<String> = context.dataStore.data.map { it[Keys.googleAvatar] ?: "" }
     /** 导出后自动上传网盘开关（默认关，需手动打开） */
     val autoUploadExport: Flow<Boolean> = context.dataStore.data.map { it[Keys.autoUploadExport] ?: false }
+    /** 支持者徽章：打赏成功过任意档位即为 true，本地持久化 */
+    val supporter: Flow<Boolean> = context.dataStore.data.map { it[Keys.supporter] ?: false }
     /** 最近一次成功备份到 Drive 的时间（毫秒）；0 表示从未备份 */
     val lastBackupAt: Flow<Long> = context.dataStore.data.map { it[Keys.lastBackupAt] ?: 0L }
     val rateApis: Flow<List<RateApiEndpoint>> = context.dataStore.data.map { prefs ->
@@ -82,6 +86,10 @@ class SettingsRepository(private val context: Context) {
             it[Keys.googleName] = name
             it[Keys.googleAvatar] = avatar
         }
+    }
+
+    suspend fun setSupporter(value: Boolean) {
+        context.dataStore.edit { it[Keys.supporter] = value }
     }
 
     suspend fun setAutoUploadExport(value: Boolean) {
