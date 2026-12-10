@@ -119,7 +119,6 @@ class MainActivity : ComponentActivity() {
                 // 汇率接口保存后的刷新状态：先弹「正在刷新」，成功后提示已更新
                 var rateRefreshing by remember { mutableStateOf(false) }
                 // 非 Pro 触发付费功能时弹出的升级引导
-                var proUpsellVisible by remember { mutableStateOf(false) }
                 // 导出后上传结果提示
                 var uploadToast by remember { mutableStateOf<String?>(null) }
                 // Drive 链路里被捕获的异常：以弹窗展示，不再闪退
@@ -158,7 +157,6 @@ class MainActivity : ComponentActivity() {
                                 if (viewModel.state.value.autoUploadExport) {
                                     viewModel.autoUploadLastExport(
                                         onConsent = requestDrive,
-                                        onNeedPro = { proUpsellVisible = true }
                                     ) { uploaded, name ->
                                         if (uploaded && name != null) {
                                             Toast.makeText(
@@ -250,43 +248,6 @@ class MainActivity : ComponentActivity() {
                         },
                         dismissButton = {
                             TextButton(onClick = { viewModel.clearDriveError() }) {
-                                Text(I18n.tr("关闭"), color = com.ledger.app.ui.theme.Slate)
-                            }
-                        }
-                    )
-                }
-
-                if (proUpsellVisible) {
-                    AlertDialog(
-                        onDismissRequest = { proUpsellVisible = false },
-                        containerColor = com.ledger.app.ui.theme.LedgerGlass.dialogSurface,
-                        shape = RoundedCornerShape(24.dp),
-                        title = {
-                            Text(
-                                I18n.tr("开通 Pro 去除广告"),
-                                color = com.ledger.app.ui.theme.Navy,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp
-                            )
-                        },
-                        text = {
-                            Text(
-                                I18n.tr("记账本所有功能免费使用：导出、上传网盘、从网盘恢复都不限次数。免费版界面带横幅广告，开通 Pro 即可去除广告。"),
-                                fontSize = 13.sp,
-                                color = com.ledger.app.ui.theme.Slate,
-                                lineHeight = 20.sp
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                proUpsellVisible = false
-                                Toast.makeText(context, I18n.tr("正式内购接入中，可先在「我的」开启模拟 Pro 测试"), Toast.LENGTH_LONG).show()
-                            }) {
-                                Text(I18n.tr("了解"), color = com.ledger.app.ui.theme.Blue)
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { proUpsellVisible = false }) {
                                 Text(I18n.tr("关闭"), color = com.ledger.app.ui.theme.Slate)
                             }
                         }
@@ -472,7 +433,6 @@ class MainActivity : ComponentActivity() {
                                         val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
                                         exportLauncher.launch("账单_${label}-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
                                     },
-                                    onSetProUnlocked = viewModel::setProUnlocked,
                                     onSetAutoUpload = { enabled -> viewModel.setAutoUploadExport(enabled) },
                                     onRestoreFromDrive = {
                                         viewModel.fetchBackupForRestore(
@@ -484,7 +444,6 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     },
-                                    onShowProUpsell = { proUpsellVisible = true },
                                     onGoogleSignIn = {
                                         signingIn = true
                                         viewModel.signInWithGoogle(context) { ok, message ->
@@ -583,7 +542,8 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // 免费版在底栏上方显示一条横幅广告；开通 Pro 后整块不占位
-                    val showBannerAd = !state.proUnlocked && tab != BottomTab.ADD
+                    // 全部功能免费，广告常显（记账全屏页除外）
+                    val showBannerAd = tab != BottomTab.ADD
                     // 底部渐进模糊：覆盖底部导航与手势条（登录弹层打开时隐藏）
                     if (!signingIn) {
                         // 底部渐进模糊：覆盖底部导航与手势条，越靠屏幕下沿越强

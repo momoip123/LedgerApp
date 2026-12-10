@@ -116,10 +116,8 @@ fun ProfileScreen(
     onGoogleSignIn: () -> Unit = {},
     onGoogleSignOut: () -> Unit = {},
     onBackupNow: () -> Unit = {},
-    onSetProUnlocked: (Boolean) -> Unit = {},
     onSetAutoUpload: (Boolean) -> Unit = {},
     onRestoreFromDrive: () -> Unit = {},
-    onShowProUpsell: () -> Unit = {},
     onClearAll: () -> Unit = {},
     onSaveRateApis: (List<RateApiEndpoint>) -> Unit = {},
     onTestRateApi: (RateApiEndpoint, (Long?, String?) -> Unit) -> Unit = { _, _ -> },
@@ -159,14 +157,11 @@ fun ProfileScreen(
             onSignOut = { signOutDialog = true }
         )
 
-        ProCloudCard(
-            proUnlocked = state.proUnlocked,
+        CloudCard(
             autoUpload = state.autoUploadExport,
             signedIn = state.googleEmail.isNotBlank(),
             uploading = state.driveSyncing,
             onSetAutoUpload = onSetAutoUpload,
-            onSetProUnlocked = onSetProUnlocked,
-            onShowProUpsell = onShowProUpsell,
             onRestoreFromDrive = onRestoreFromDrive
         )
 
@@ -915,16 +910,13 @@ private fun GoogleAccountCard(
     }
 }
 
-/** Pro 卡片：额度、自动/手动上传、云端恢复、模拟买断开关 */
+/** 云端功能卡片：自动上传开关 + 从网盘恢复（全部免费） */
 @Composable
-private fun ProCloudCard(
-    proUnlocked: Boolean,
+private fun CloudCard(
     autoUpload: Boolean,
     signedIn: Boolean,
     uploading: Boolean,
     onSetAutoUpload: (Boolean) -> Unit,
-    onSetProUnlocked: (Boolean) -> Unit,
-    onShowProUpsell: () -> Unit,
     onRestoreFromDrive: () -> Unit
 ) {
     LedgerCard {
@@ -934,19 +926,23 @@ private fun ProCloudCard(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(11.dp))
-                        .background(Color(0xFFFFF4E5))
-                        .border(1.dp, Color(0xFFFFE0B2), RoundedCornerShape(11.dp)),
+                        .background(Color(0xFFEAF3FF))
+                        .border(1.dp, Color(0xFFD5E6FB), RoundedCornerShape(11.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("P", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE8890C))
+                    Icon(
+                        Icons.Filled.Cloud,
+                        contentDescription = null,
+                        tint = Blue,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 Spacer(Modifier.size(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("记账本 Pro · 去广告", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Navy)
+                    Text("Google Drive", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Navy)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        if (proUnlocked) "已开通 · 界面无广告，导出/上传/恢复不限次数"
-                        else "免费版带横幅广告；开通 Pro 去除广告，其余功能不限次数",
+                        if (signedIn) "自动归档与云端恢复，全部免费" else "登录 Google 账号后可用",
                         fontSize = 11.sp,
                         color = Slate
                     )
@@ -956,21 +952,6 @@ private fun ProCloudCard(
             Spacer(Modifier.height(10.dp))
             Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
 
-            if (!proUnlocked) {
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = onShowProUpsell, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text(
-                        "开通 Pro 去除广告",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Blue
-                    )
-                }
-                Spacer(Modifier.height(2.dp))
-                Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
-            }
-
-            // 自动上传开关
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -984,7 +965,7 @@ private fun ProCloudCard(
                 }
                 Switch(
                     checked = autoUpload,
-                    onCheckedChange = { enabled -> onSetAutoUpload(enabled) },
+                    onCheckedChange = onSetAutoUpload,
                     colors = SwitchDefaults.colors(checkedTrackColor = Blue)
                 )
             }
@@ -992,7 +973,6 @@ private fun ProCloudCard(
             Spacer(Modifier.height(8.dp))
             Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
 
-            // 从网盘恢复
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("从 Google Drive 恢复数据", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
@@ -1005,27 +985,7 @@ private fun ProCloudCard(
                     )
                 }
                 Spacer(Modifier.size(8.dp))
-                GlassPillButton(text = "恢复", onClick = onRestoreFromDrive)
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Divider(color = Color(0xFFEDF0F5), thickness = 1.dp)
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("模拟已开通 Pro（去广告）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "仅本地生效，正式版接入 Google Play 应用内购买",
-                        fontSize = 11.sp,
-                        color = Slate
-                    )
-                }
-                Switch(
-                    checked = proUnlocked,
-                    onCheckedChange = { onSetProUnlocked(it) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = Mint)
-                )
+                GlassPillButton(text = if (uploading) "处理中…" else "恢复", onClick = onRestoreFromDrive)
             }
         }
     }

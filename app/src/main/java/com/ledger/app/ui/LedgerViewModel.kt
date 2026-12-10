@@ -73,8 +73,6 @@ data class LedgerState(
     val googleEmail: String = "",
     val googleName: String = "",
     val googleAvatar: String = "",
-    /** 买断（终身版）是否已解锁（当前由本地测试开关模拟，后续接 Google Play 买断） */
-    val proUnlocked: Boolean = false,
     /** 导出后自动上传网盘开关 */
     val autoUploadExport: Boolean = false,
     /** 最近一次备份成功时间（毫秒），0 表示从未备份 */
@@ -170,7 +168,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     private data class DriveUi(
         val lastBackupAt: Long = 0L,
-        val proUnlocked: Boolean = false,
         val autoUpload: Boolean = false,
         val ready: Boolean = false,
         val syncing: Boolean = false
@@ -179,12 +176,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val driveReadyFlow = MutableStateFlow(false)
     private val driveSyncingFlow = MutableStateFlow(false)
 
-    private data class ProUi(val pro: Boolean, val autoUpload: Boolean)
-
-    private val proFlow = combine(
-        settings.proUnlocked,
-        settings.autoUploadExport
-    ) { pro, auto -> ProUi(pro, auto) }
+    private val autoUploadFlow = settings.autoUploadExport
 
     /** 最近一次本地导出的文件信息（用于手动上传），名称/大小/时间 + 缓存文件 */
     private data class PendingExport(val name: String, val size: Long, val at: Long, val label: String, val ext: String)
@@ -192,14 +184,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val driveUiFlow = combine(
         settings.lastBackupAt,
-        proFlow,
+        autoUploadFlow,
         driveReadyFlow,
         driveSyncingFlow
-    ) { at, pro, ready, syncing ->
+    ) { at, auto, ready, syncing ->
         DriveUi(
             lastBackupAt = at,
-            proUnlocked = pro.pro,
-            autoUpload = pro.autoUpload,
+            autoUpload = auto,
             ready = ready,
             syncing = syncing
         )
@@ -278,7 +269,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             googleEmail = settings.googleEmail,
             googleName = settings.googleName,
             googleAvatar = settings.googleAvatar,
-            proUnlocked = drive.proUnlocked,
             autoUploadExport = drive.autoUpload,
             lastBackupAt = drive.lastBackupAt,
             driveReady = drive.ready,
@@ -604,10 +594,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // ---------- 买断权益 / 免费额度（本地测试开关，后续替换成 Google Play 买断） ----------
-
-    fun setProUnlocked(value: Boolean) {
-        viewModelScope.launch { settings.setProUnlocked(value) }
-    }
 
     /** 自动上传开关：现在免费开放，只保存偏好 */
     fun setAutoUploadExport(value: Boolean) {

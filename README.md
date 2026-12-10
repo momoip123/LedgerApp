@@ -2,7 +2,7 @@
 
 一款原生 Android 记账应用：Kotlin + Jetpack Compose + Room，采用悬浮玻璃拟态（Glassmorphism）设计，数据保存在本地，不依赖网页套壳。
 
-当前版本：**v1.45.48**（versionCode 122）
+当前版本：**v1.45.49**（versionCode 123）
 
 > 版本规则：从 v1.5.0 起建立版本基线。每新增一个功能，`versionName` 递增次版本号、`versionCode` +1，并同步更新本文档的「版本记录」和 `releases/` 目录。
 
@@ -37,7 +37,7 @@
 - Google 账号登录（Credential Manager）：登录后展示 Google 头像与邮箱，支持退出登录。
 - Google 账号卡片登录后只展示 Google 头像、昵称、邮箱与退出登录（退出需二次确认），不再有「Google 账号 / 已登录」标题行；未登录时只有一个登录按钮。
 - 设置列表新增「账本备份」一行：显示最近备份时间，点击即备份到 Google Drive 隐藏目录（appDataFolder，旧备份文件保留不动）。
-- 全部功能免费：本地导出、上传网盘、从网盘恢复均不限次数；免费版在底栏上方展示一条 AdMob 横幅广告，开通 Pro 后广告不加载、不占位。
+- 全部功能免费且无内购：本地导出、上传网盘、从网盘恢复均不限次数；底栏上方常驻一条 AdMob 横幅广告（记账全屏页不显示）。
 - 广告初始化失败（无 GMS、无网络、无填充）时静默降级，不影响记账与导出。
 - 导出前可打开「导出后自动上传到 Google Drive」开关；上传成功才扣网盘额度，文件按「记账本导出/YYYY年/MM月/账单_维度_日期_时间.扩展名」归档。
 - Pro 专享「从 Google Drive 恢复数据」：下载最新 `ledger_backup.json`，先弹确认框展示备份时间与笔数，确认后覆盖本地账本并刷新统计。
@@ -347,6 +347,7 @@ JAVA_HOME=/home/user/buildenv/jdk-17.0.12+7 \
 | v1.45.39 | 2026-12-09 | Pro 自动上传支持试用 5 次：未付费用户可试用，成功后计数（本地 DataStore），用完再触发升级引导；Pro 卡显示剩余试用次数 |
 | v1.45.38 | 2026-12-09 | 移除导出次数限制（删除额度 UI、云端计数、超限拦截与 export_quota.json 读写）；新增 Pro 专享「导出后自动按年月上传到 Drive 可见目录 记账本导出/YYYY年/MM月/」；新增本地「模拟已付费 Pro」测试开关与升级引导弹窗；Drive 授权改为 drive.file + drive.appdata 双作用域 |
 | v1.45.37 | 2026-12-09 | 统一 App 身份标识：备份 JSON 改为 `"app":"记账本"` 并新增 `appPackage`，上传前后校验文件归属（同名文件不属于记账本时拒绝覆盖）；清理已删除资料卡残留的 `profileName` 死代码 |
+| v1.45.49 | 2026-12-10 | 删除全部付费功能：移除 Pro 卡、模拟开通开关、买断引导弹窗与 `pro_unlocked` 状态；云端卡片只保留「自动上传」与「从 Drive 恢复」；广告对所有用户常显（记账页除外） |
 | v1.45.48 | 2026-12-10 | 修复恢复/上传被「请先登录 Google 账号」误拦：去掉用本地邮箱做的前置判断（邮箱可能为空或已被清理），改为直接走 AuthorizationClient 授权，由 Google 账号选择器决定 |
 | v1.45.47 | 2026-12-10 | 改为「免费 + 广告 + Pro 去广告」：移除全部导出/上传额度与计数（含 export_quota.json 与备份镜像），接入 AdMob 横幅（底栏上方，未开通 Pro 时显示）与 UMP 同意流程，Pro 权益改为去广告；保留「模拟已开通 Pro」本地测试开关 |
 | v1.45.46 | 2026-12-10 | 额度计数加第三份镜像：`ledger_backup.json` 顶层写入 `quota{localExportUsed,driveUploadUsed}`，每次计数变化同步刷新；启动、上传、恢复时三处（本地 / export_quota.json / 备份镜像）取 max，删掉 export_quota.json 不再重置额度 |

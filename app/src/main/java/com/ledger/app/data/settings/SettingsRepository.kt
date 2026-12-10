@@ -36,7 +36,6 @@ class SettingsRepository(private val context: Context) {
         val googleName = stringPreferencesKey("google_display_name")
         val googleAvatar = stringPreferencesKey("google_avatar_url")
         val lastBackupAt = longPreferencesKey("drive_last_backup_at")
-        val proUnlocked = booleanPreferencesKey("pro_unlocked")
         /** 导出后是否自动按年月日上传到 Google Drive */
         val autoUploadExport = booleanPreferencesKey("auto_upload_export")
     }
@@ -55,8 +54,6 @@ class SettingsRepository(private val context: Context) {
     val googleEmail: Flow<String> = context.dataStore.data.map { it[Keys.googleEmail] ?: "" }
     val googleName: Flow<String> = context.dataStore.data.map { it[Keys.googleName] ?: "" }
     val googleAvatar: Flow<String> = context.dataStore.data.map { it[Keys.googleAvatar] ?: "" }
-    /** 本地测试开关：模拟已购买 Pro（后续接 Google Play 买断时替换为真实权益校验） */
-    val proUnlocked: Flow<Boolean> = context.dataStore.data.map { it[Keys.proUnlocked] ?: false }
     /** 导出后自动上传网盘开关（默认关，需手动打开） */
     val autoUploadExport: Flow<Boolean> = context.dataStore.data.map { it[Keys.autoUploadExport] ?: false }
     /** 最近一次成功备份到 Drive 的时间（毫秒）；0 表示从未备份 */
@@ -85,10 +82,6 @@ class SettingsRepository(private val context: Context) {
             it[Keys.googleName] = name
             it[Keys.googleAvatar] = avatar
         }
-    }
-
-    suspend fun setProUnlocked(value: Boolean) {
-        context.dataStore.edit { it[Keys.proUnlocked] = value }
     }
 
     suspend fun setAutoUploadExport(value: Boolean) {
