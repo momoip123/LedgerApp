@@ -36,9 +36,6 @@ class DriveRepository {
 
     data class RemoteFile(val id: String, val modifiedTime: Long)
 
-    /** appDataFolder 里的计数池：本地导出次数 + 网盘上传次数 */
-    data class ExportQuota(val localExportUsed: Int = 0, val driveUploadUsed: Int = 0)
-
     // ---------- 基础请求 ----------
 
     private fun requireToken(token: String?): String {
@@ -203,8 +200,7 @@ class DriveRepository {
 
     fun buildBackupPayload(
         transactions: List<TransactionEntity>,
-        customCurrencies: List<CurrencyInfo>,
-        quota: ExportQuota = ExportQuota()
+        customCurrencies: List<CurrencyInfo>
     ): String {
         val items = JSONArray()
         transactions.forEach { item ->
@@ -239,77 +235,9 @@ class DriveRepository {
             put("appPackage", APP_PACKAGE)
             put("exportedAt", System.currentTimeMillis())
             put("count", transactions.size)
-            // 计数镜像：即便用户删掉 export_quota.json，也能从这里把次数找回来
-            put("quota", JSONObject().apply {
-                put("localExportUsed", quota.localExportUsed)
-                put("driveUploadUsed", quota.driveUploadUsed)
-            })
             put("transactions", items)
             put("customCurrencies", currencies)
         }.toString()
-    }
-
-    // ---------- appDataFolder：计数池 export_quota.json ----------
-
-    fun parseQuota(raw: String): ExportQuota? = runCatching {
-        val json = JSONObject(raw)
-        ExportQuota(
-            // 旧版本文件里用 used 记录导出次数，沿用过来当作本地导出次数
-            localExportUsed = json.optInt("localExportUsed", json.optInt("used", 0)).coerceAtLeast(0),
-            driveUploadUsed = json.optInt("driveUploadUsed", 0).coerceAtLeast(0)
-        )
-    }.getOrNull()
-
-    /** 读云端计数；文件不存在或内容损坏时返回 null（视为云端还没有计数） */
-    suspend fun readQuota(token: String): ExportQuota? = withContext(Dispatchers.IO) {
-        val file = findFile(token, QUOTA_FILE) ?: return@withContext null
-        val raw = runCatching { download(token, file.id) }.getOrNull() ?: return@withContext null
-        parseQuota(raw)
-    }
-
-    /** 把合并后的计数写回 appDataFolder（覆盖同一个文件，不新建） */
-    suspend fun writeQuota(token: String, quota: ExportQuota) = withContext(Dispatchers.IO) {
-        val payload = JSONObject().apply {
-            put("schema", 1)
-            put("app", APP_DISPLAY_NAME)
-            put("appPackage", APP_PACKAGE)
-            put("localExportUsed", quota.localExportUsed)
-            put("driveUploadUsed", quota.driveUploadUsed)
-            put("updatedAt", System.currentTimeMillis())
-        }.toString()
-        val file = findFile(token, QUOTA_FILE)
-        uploadToAppData(token, QUOTA_FILE, payload, file?.id)
-        Unit
-    }
-
-    /** 从备份 JSON 顶层的 quota 字段读计数（老备份没有这个字段就返回 null） */
-    fun parseQuotaFromBackup(raw: String): ExportQuota? = runCatching {
-        val obj = JSONObject(raw).optJSONObject("quota") ?: return null
-        ExportQuota(
-            localExportUsed = obj.optInt("localExportUsed", 0).coerceAtLeast(0),
-            driveUploadUsed = obj.optInt("driveUploadUsed", 0).coerceAtLeast(0)
-        )
-    }.getOrNull()
-
-    /** 读云端备份里的计数镜像，用于三处取 max */
-    suspend fun readBackupQuota(token: String): ExportQuota? = withContext(Dispatchers.IO) {
-        val file = findFile(token, BACKUP_FILE) ?: return@withContext null
-        val raw = runCatching { download(token, file.id) }.getOrNull() ?: return@withContext null
-        parseQuotaFromBackup(raw)
-    }
-
-    /** 只更新备份 JSON 里的 quota 字段，避免计数变化后镜像落后（没有备份就跳过） */
-    suspend fun updateBackupQuota(token: String, quota: ExportQuota) = withContext(Dispatchers.IO) {
-        val file = findFile(token, BACKUP_FILE) ?: return@withContext
-        val raw = runCatching { download(token, file.id) }.getOrNull() ?: return@withContext
-        if (!isOwnBackup(raw)) return@withContext
-        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext
-        json.put("quota", JSONObject().apply {
-            put("localExportUsed", quota.localExportUsed)
-            put("driveUploadUsed", quota.driveUploadUsed)
-        })
-        uploadToAppData(token, BACKUP_FILE, json.toString(), file.id)
-        Unit
     }
 
     // ---------- appDataFolder：恢复备份 ----------
@@ -376,7 +304,6 @@ class DriveRepository {
 
     companion object {
         const val BACKUP_FILE = "ledger_backup.json"
-        const val QUOTA_FILE = "export_quota.json"
         const val ROOT_FOLDER = "记账本导出"
         /** 与 strings.xml 的 app_name 保持一致 */
         const val APP_DISPLAY_NAME = "记账本"

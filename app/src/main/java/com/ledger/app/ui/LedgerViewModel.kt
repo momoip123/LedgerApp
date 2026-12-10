@@ -75,10 +75,6 @@ data class LedgerState(
     val googleAvatar: String = "",
     /** 买断（终身版）是否已解锁（当前由本地测试开关模拟，后续接 Google Play 买断） */
     val proUnlocked: Boolean = false,
-    /** 本地导出已用次数（上限 LOCAL_EXPORT_LIMIT，买断后不限制） */
-    val localExportUsed: Int = 0,
-    /** 网盘上传已用次数（上限 DRIVE_UPLOAD_LIMIT，买断后不限制） */
-    val driveUploadUsed: Int = 0,
     /** 导出后自动上传网盘开关 */
     val autoUploadExport: Boolean = false,
     /** 最近一次备份成功时间（毫秒），0 表示从未备份 */
@@ -99,12 +95,6 @@ data class LedgerState(
 }
 
 private const val TOKEN_TTL_MS = 50 * 60 * 1000L
-
-/** 未买断用户本地导出的免费次数上限（所有时间范围共用这一个池） */
-const val LOCAL_EXPORT_LIMIT = 5
-
-/** 未买断用户网盘上传（自动 + 手动合计）的免费次数上限 */
-const val DRIVE_UPLOAD_LIMIT = 1
 
 /** 从云端恢复备份后交给界面确认的预览信息 */
 data class RestorePreview(
@@ -181,8 +171,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private data class DriveUi(
         val lastBackupAt: Long = 0L,
         val proUnlocked: Boolean = false,
-        val localExportUsed: Int = 0,
-        val driveUploadUsed: Int = 0,
         val autoUpload: Boolean = false,
         val ready: Boolean = false,
         val syncing: Boolean = false
@@ -191,19 +179,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val driveReadyFlow = MutableStateFlow(false)
     private val driveSyncingFlow = MutableStateFlow(false)
 
-    private data class QuotaUi(
-        val pro: Boolean,
-        val localUsed: Int,
-        val uploadUsed: Int,
-        val autoUpload: Boolean
-    )
+    private data class ProUi(val pro: Boolean, val autoUpload: Boolean)
 
     private val proFlow = combine(
         settings.proUnlocked,
-        settings.localExportUsed,
-        settings.driveUploadUsed,
         settings.autoUploadExport
-    ) { pro, local, upload, auto -> QuotaUi(pro, local, upload, auto) }
+    ) { pro, auto -> ProUi(pro, auto) }
 
     /** 最近一次本地导出的文件信息（用于手动上传），名称/大小/时间 + 缓存文件 */
     private data class PendingExport(val name: String, val size: Long, val at: Long, val label: String, val ext: String)
@@ -218,8 +199,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         DriveUi(
             lastBackupAt = at,
             proUnlocked = pro.pro,
-            localExportUsed = pro.localUsed,
-            driveUploadUsed = pro.uploadUsed,
             autoUpload = pro.autoUpload,
             ready = ready,
             syncing = syncing
@@ -300,8 +279,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             googleName = settings.googleName,
             googleAvatar = settings.googleAvatar,
             proUnlocked = drive.proUnlocked,
-            localExportUsed = drive.localExportUsed,
-            driveUploadUsed = drive.driveUploadUsed,
             autoUploadExport = drive.autoUpload,
             lastBackupAt = drive.lastBackupAt,
             driveReady = drive.ready,
@@ -494,7 +471,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     val token = acquireToken(null)
                     if (token != null) {
                         val list = transactions.transactions.first()
-                        val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies, currentQuota())
+                        val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies)
                         val at = driveRepo.writeBackup(token, payload)
                         settings.setLastBackupAt(at)
                     }
@@ -617,8 +594,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 val token = acquireToken(onConsent) ?: return@launch onDone(false, null)
-                // 拿到令牌后顺手把本地/云端计数按 max 合并一次，防止重装或换机丢计数
-                mergeQuotaWithCloud(token)
                 onDone(token.isNotBlank(), null)
             } catch (t: Throwable) {
                 // 启动阶段静默处理：未授权/离线是正常情况，不弹窗打扰
@@ -634,79 +609,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { settings.setProUnlocked(value) }
     }
 
-    /** 打开「导出后自动上传」：买断后直接开；未买断且 1 次体验已用完则弹买断引导 */
-    fun setAutoUploadExport(value: Boolean, onNeedPro: () -> Unit = {}) {
-        val snapshot = state.value
-        if (value && !snapshot.proUnlocked && snapshot.driveUploadUsed >= DRIVE_UPLOAD_LIMIT) {
-            onNeedPro()
-            return
-        }
+    /** 自动上传开关：现在免费开放，只保存偏好 */
+    fun setAutoUploadExport(value: Boolean) {
         viewModelScope.launch { settings.setAutoUploadExport(value) }
-    }
-
-    /** 本地导出前检查额度；返回 false 表示已用完，需要弹买断引导 */
-    fun requestLocalExport(onNeedPro: () -> Unit = {}): Boolean {
-        val snapshot = state.value
-        if (snapshot.proUnlocked || snapshot.localExportUsed < LOCAL_EXPORT_LIMIT) return true
-        onNeedPro()
-        return false
-    }
-
-    /** 本地导出成功后调用：未买断才计数，并同步回云端计数池 */
-    fun noteLocalExportSuccess() {
-        if (state.value.proUnlocked) return
-        viewModelScope.launch {
-            // 以磁盘上的最新值为准，避免连续导出时用界面里稍旧的状态重复计数
-            val current = settings.localExportUsed.first()
-            val next = (current + 1).coerceAtMost(LOCAL_EXPORT_LIMIT)
-            if (next == current) return@launch
-            settings.setLocalExportUsed(next)
-            pushQuotaToCloud(next, settings.driveUploadUsed.first())
-        }
-    }
-
-    /** 网盘上传成功后调用：未买断才计数 */
-    private suspend fun noteDriveUploadSuccess() {
-        val snapshot = state.value
-        if (snapshot.proUnlocked) return
-        val next = (snapshot.driveUploadUsed + 1).coerceAtMost(DRIVE_UPLOAD_LIMIT)
-        settings.setDriveUploadUsed(next)
-        pushQuotaToCloud(snapshot.localExportUsed, next)
-    }
-
-    /** 当前本地计数，用于写备份镜像 */
-    private suspend fun currentQuota(): DriveRepository.ExportQuota = DriveRepository.ExportQuota(
-        localExportUsed = settings.localExportUsed.first(),
-        driveUploadUsed = settings.driveUploadUsed.first()
-    )
-
-    /**
-     * 计数同步：本地与云端各存一份，取 max 作为真实值，再回写两边。
-     * 云端读失败按「云端没有计数」处理，写失败只记日志（下次再补），不打断导出/上传。
-     */
-    private suspend fun mergeQuotaWithCloud(token: String) {
-        val local = state.value
-        val cloud = runCatching { driveRepo.readQuota(token) }.getOrNull()
-        // 第三份镜像在账本备份 JSON 里，防止用户把 export_quota.json 删掉就把次数清零
-        val mirror = runCatching { driveRepo.readBackupQuota(token) }.getOrNull()
-        val mergedLocal = maxOf(local.localExportUsed, cloud?.localExportUsed ?: 0, mirror?.localExportUsed ?: 0)
-        val mergedUpload = maxOf(local.driveUploadUsed, cloud?.driveUploadUsed ?: 0, mirror?.driveUploadUsed ?: 0)
-        if (mergedLocal != local.localExportUsed) settings.setLocalExportUsed(mergedLocal)
-        if (mergedUpload != local.driveUploadUsed) settings.setDriveUploadUsed(mergedUpload)
-        if (cloud == null || mergedLocal != cloud.localExportUsed || mergedUpload != cloud.driveUploadUsed) {
-            runCatching { driveRepo.writeQuota(token, DriveRepository.ExportQuota(mergedLocal, mergedUpload)) }
-                .onFailure { android.util.Log.w("LedgerDrive", "quota write failed: " + it.message) }
-        }
-    }
-
-    private suspend fun pushQuotaToCloud(localUsed: Int, uploadUsed: Int) {
-        val token = validToken() ?: return
-        val quota = DriveRepository.ExportQuota(localUsed, uploadUsed)
-        runCatching { driveRepo.writeQuota(token, quota) }
-            .onFailure { android.util.Log.w("LedgerDrive", "quota write failed: " + it.message) }
-        // 顺手把备份 JSON 里的镜像也刷新，防止只删 export_quota.json 就把次数清零
-        runCatching { driveRepo.updateBackupQuota(token, quota) }
-            .onFailure { android.util.Log.w("LedgerDrive", "quota mirror failed: " + it.message) }
     }
 
     /**
@@ -770,16 +675,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     return@launch
                 }
 
-                stage = "检查免费额度"
-                val pro = state.value.proUnlocked
-                val used = settings.driveUploadUsed.first()
-                if (!pro && used >= DRIVE_UPLOAD_LIMIT) {
-                    // 免费额度用完：本地导出已经完成，这里只引导买断，不静默上传
-                    driveSyncingFlow.value = false
-                    onNeedPro()
-                    onDone(false, null)
-                    return@launch
-                }
 
                 stage = "检查 Google 账号"
                 if (settings.googleEmail.first().isBlank()) {
@@ -821,7 +716,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 stage = "上传到 Drive（$fileName）"
                 driveRepo.uploadExportFile(token, folderId, fileName, bytes)
 
-                noteDriveUploadSuccess()
                 driveSyncingFlow.value = false
                 onDone(true, fileName)
             } catch (t: Throwable) {
@@ -848,12 +742,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         onNeedPro: () -> Unit = {},
         onResult: (RestorePreview?, String?) -> Unit = { _, _ -> }
     ) {
-        val snapshot = state.value
-        if (!snapshot.proUnlocked) {
-            onNeedPro()
-            onResult(null, null)
-            return
-        }
         viewModelScope.launch {
             var stage = "准备恢复"
             try {
@@ -942,14 +830,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
 
-                stage = "同步计数镜像"
-                runCatching { driveRepo.parseQuotaFromBackup(preview.payload) }.getOrNull()?.let { q ->
-                    val mergedLocal = maxOf(settings.localExportUsed.first(), q.localExportUsed)
-                    val mergedUpload = maxOf(settings.driveUploadUsed.first(), q.driveUploadUsed)
-                    settings.setLocalExportUsed(mergedLocal)
-                    settings.setDriveUploadUsed(mergedUpload)
-                }
-
                 stage = "刷新备份状态"
                 settings.setLastBackupAt(preview.backupAt)
                 withContext(Dispatchers.Main) { onDone(true, items.size, null) }
@@ -1000,7 +880,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 val list = transactions.transactions.first()
 
                 stage = "生成备份 JSON（${list.size} 条账目）"
-                val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies, currentQuota())
+                val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies)
 
                 stage = "上传到 Drive appDataFolder"
                 val at = driveRepo.writeBackup(token, payload)
@@ -1033,7 +913,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         val token = validToken() ?: return@collect
                         driveSyncingFlow.value = true
                         val list = transactions.transactions.first()
-                        val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies, currentQuota())
+                        val payload = driveRepo.buildBackupPayload(list, state.value.customCurrencies)
                         val at = driveRepo.writeBackup(token, payload)
                         settings.setLastBackupAt(at)
                     } catch (t: Throwable) {

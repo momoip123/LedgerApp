@@ -71,8 +71,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ledger.app.ui.LedgerState
-import com.ledger.app.ui.DRIVE_UPLOAD_LIMIT
-import com.ledger.app.ui.LOCAL_EXPORT_LIMIT
 import com.ledger.app.data.local.TransactionEntity
 import com.ledger.app.ui.components.LedgerCard
 import com.ledger.app.ui.components.LedgerDatePickerDialog
@@ -163,8 +161,6 @@ fun ProfileScreen(
 
         ProCloudCard(
             proUnlocked = state.proUnlocked,
-            localExportUsed = state.localExportUsed,
-            driveUploadUsed = state.driveUploadUsed,
             autoUpload = state.autoUploadExport,
             signedIn = state.googleEmail.isNotBlank(),
             uploading = state.driveSyncing,
@@ -211,10 +207,7 @@ fun ProfileScreen(
         if (exportDialog) {
             ExportBillDialog(
                 transactions = state.transactions,
-                quotaNote = when {
-                    state.proUnlocked -> "已买断 · 本地导出不限次数"
-                    else -> "本地导出免费剩余 ${(LOCAL_EXPORT_LIMIT - state.localExportUsed).coerceAtLeast(0)} / $LOCAL_EXPORT_LIMIT 次"
-                },
+                quotaNote = "本地导出不限次数",
                 onPick = { format, startMillis, endMillis, label ->
                     exportDialog = false
                     onExport(format, startMillis, endMillis, label)
@@ -926,8 +919,6 @@ private fun GoogleAccountCard(
 @Composable
 private fun ProCloudCard(
     proUnlocked: Boolean,
-    localExportUsed: Int,
-    driveUploadUsed: Int,
     autoUpload: Boolean,
     signedIn: Boolean,
     uploading: Boolean,
@@ -936,8 +927,6 @@ private fun ProCloudCard(
     onShowProUpsell: () -> Unit,
     onRestoreFromDrive: () -> Unit
 ) {
-    val localLeft = (LOCAL_EXPORT_LIMIT - localExportUsed).coerceAtLeast(0)
-    val uploadLeft = (DRIVE_UPLOAD_LIMIT - driveUploadUsed).coerceAtLeast(0)
     LedgerCard {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -953,13 +942,11 @@ private fun ProCloudCard(
                 }
                 Spacer(Modifier.size(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("记账本 Pro · 终身版", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Navy)
+                    Text("记账本 Pro · 去广告", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Navy)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        when {
-                            proUnlocked -> "已买断 · 导出 / 上传 / 恢复均不限次数"
-                            else -> "免费额度：本地导出 $LOCAL_EXPORT_LIMIT 次 · 网盘上传 $DRIVE_UPLOAD_LIMIT 次"
-                        },
+                        if (proUnlocked) "已开通 · 界面无广告，导出/上传/恢复不限次数"
+                        else "免费版带横幅广告；开通 Pro 去除广告，其余功能不限次数",
                         fontSize = 11.sp,
                         color = Slate
                     )
@@ -971,15 +958,9 @@ private fun ProCloudCard(
 
             if (!proUnlocked) {
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    "本地导出剩余 $localLeft / $LOCAL_EXPORT_LIMIT 次 · 网盘上传剩余 $uploadLeft / $DRIVE_UPLOAD_LIMIT 次（自动与手动共用）",
-                    fontSize = 11.sp,
-                    color = if (localLeft == 0 || uploadLeft == 0) Color(0xFFE86A6A) else Slate
-                )
-                Spacer(Modifier.height(4.dp))
                 TextButton(onClick = onShowProUpsell, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                     Text(
-                        "一次性买断解锁 · 全部不限次数",
+                        "开通 Pro 去除广告",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Blue
@@ -1032,10 +1013,10 @@ private fun ProCloudCard(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("模拟已买断（终身版）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
+                    Text("模拟已开通 Pro（去广告）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Navy)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "仅本地生效，正式版接入 Google Play 一次性买断",
+                        "仅本地生效，正式版接入 Google Play 应用内购买",
                         fontSize = 11.sp,
                         color = Slate
                     )

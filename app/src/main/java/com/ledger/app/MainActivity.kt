@@ -87,6 +87,9 @@ import com.ledger.app.ui.screens.profile.ProfileScreen
 import com.ledger.app.ui.screens.bills.BillsStatsScreen
 import com.ledger.app.ui.theme.AppBg
 import com.ledger.app.ui.theme.ledgerBackdrop
+import com.ledger.app.ui.ads.ProBannerAd
+import com.ledger.app.ui.ads.initAds
+import com.ledger.app.ui.ads.requestAdConsent
 import com.ledger.app.ui.theme.LedgerTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -96,6 +99,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         I18n.init(applicationContext)
+        initAds(applicationContext)
+        requestAdConsent(this)
         enableEdgeToEdge()
         setContent {
             LedgerTheme {
@@ -150,7 +155,6 @@ class MainActivity : ComponentActivity() {
                             if (ok) {
                                 // 本地导出成功才扣 1 次；记下文件供自动/手动上传
                                 viewModel.rememberExportedFile(uri, exportFormat, exportLabel)
-                                viewModel.noteLocalExportSuccess()
                                 if (viewModel.state.value.autoUploadExport) {
                                     viewModel.autoUploadLastExport(
                                         onConsent = requestDrive,
@@ -259,7 +263,7 @@ class MainActivity : ComponentActivity() {
                         shape = RoundedCornerShape(24.dp),
                         title = {
                             Text(
-                                I18n.tr("一次性买断解锁"),
+                                I18n.tr("开通 Pro 去除广告"),
                                 color = com.ledger.app.ui.theme.Navy,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 17.sp
@@ -267,7 +271,7 @@ class MainActivity : ComponentActivity() {
                         },
                         text = {
                             Text(
-                                I18n.tr("本地导出免费 5 次、网盘上传免费 1 次已经用完。一次性买断终身版后，本地导出、自动/手动上传网盘、从网盘恢复数据都不限次数。"),
+                                I18n.tr("记账本所有功能免费使用：导出、上传网盘、从网盘恢复都不限次数。免费版界面带横幅广告，开通 Pro 即可去除广告。"),
                                 fontSize = 13.sp,
                                 color = com.ledger.app.ui.theme.Slate,
                                 lineHeight = 20.sp
@@ -460,24 +464,19 @@ class MainActivity : ComponentActivity() {
                                     onOpenCurrency = { tab = BottomTab.CURRENCY },
                                     onScrolledChange = { contentScrolled = it },
                                     onExport = { format, startMillis, endMillis, label ->
-                                        // 未买断时本地导出一共 5 次（周/月/年/自定义共用一个池）
-                                        if (viewModel.requestLocalExport(onNeedPro = { proUpsellVisible = true })) {
-                                            pendingExportFormat = format
-                                            pendingExportLabel = label
-                                            pendingExportStart = startMillis
-                                            pendingExportEnd = endMillis
-                                            val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
-                                            exportLauncher.launch("账单_${label}-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
-                                        }
+                                        // 导出不限次数（免费版与 Pro 一致）
+                                        pendingExportFormat = format
+                                        pendingExportLabel = label
+                                        pendingExportStart = startMillis
+                                        pendingExportEnd = endMillis
+                                        val ext = when (format) { 1 -> "xlsx"; 2 -> "pdf"; else -> "csv" }
+                                        exportLauncher.launch("账单_${label}-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())}.$ext")
                                     },
                                     onSetProUnlocked = viewModel::setProUnlocked,
-                                    onSetAutoUpload = { enabled ->
-                                        viewModel.setAutoUploadExport(enabled) { proUpsellVisible = true }
-                                    },
+                                    onSetAutoUpload = { enabled -> viewModel.setAutoUploadExport(enabled) },
                                     onRestoreFromDrive = {
                                         viewModel.fetchBackupForRestore(
-                                            onConsent = requestDrive,
-                                            onNeedPro = { proUpsellVisible = true }
+                                            onConsent = requestDrive
                                         ) { preview, error ->
                                             if (preview != null) restorePreview = preview
                                             else if (error != null) {
@@ -583,6 +582,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    // 免费版在底栏上方显示一条横幅广告；开通 Pro 后整块不占位
+                    val showBannerAd = !state.proUnlocked && tab != BottomTab.ADD
                     // 底部渐进模糊：覆盖底部导航与手势条（登录弹层打开时隐藏）
                     if (!signingIn) {
                         // 底部渐进模糊：覆盖底部导航与手势条，越靠屏幕下沿越强
@@ -590,7 +591,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(88.dp)
+                                .height(if (showBannerAd) 144.dp else 88.dp)
                                 .hazeBottomBar(hazeState)
                         ) {
                             // 底部白色渐隐层：导航栏下方不再透出列表文字，边缘柔和过渡
@@ -609,6 +610,7 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Bottom
                             ) {
+                                ProBannerAd(visible = showBannerAd)
                                 BottomBar(
                                     selected = tab,
                                     onSelect = { tab = it },
